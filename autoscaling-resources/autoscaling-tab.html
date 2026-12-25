@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AutoScaling Groups</title>
+    <link rel="stylesheet" href="https://unpkg.com/@patternfly/patternfly@4.224.2/patternfly.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+    <link rel="stylesheet" href="css/autoscaling.css">
+</head>
+<body>
+    <div class="autoscaling-container">
+        <div class="page-header">
+            <h1 class="page-title">
+                <i class="fas fa-chart-line"></i>
+                AutoScaling Groups
+            </h1>
+        </div>
+        
+        <div id="loading" class="loading">
+            <div class="loading-spinner"></div>
+            <p>Loading autoscaling groups...</p>
+        </div>
+        
+        <div id="error-container"></div>
+        <div id="groups-container"></div>
+    </div>
+    
+    <script src="js/api-client.js"></script>
+    <script src="js/main.js"></script>
+    <script>
+    initAPI();
+
+    window.addEventListener('DOMContentLoaded', () => {
+        loadAutoscalingGroups();
+        startAutoRefresh(15000); 
+    });
+
+    window.addEventListener('beforeunload', () => {
+        stopAutoRefresh();
+    });
+    </script>
+</body>
+</html>
