@@ -45,6 +45,7 @@ export type NotificationTargetUpdate = W['NotificationTargetUpdate'];
 export type NotificationTestResult = R['NotificationTestResult'];
 export type GroupNotification = R['GroupNotification'];
 export type Activity = R['Activity'];
+export type InstanceMetadata = R['InstanceMetadata'];
 export type InstanceHealth = W['InstanceHealth'];
 export type EnterStandby = W['EnterStandby'];
 export type InstanceMaintenancePolicy = W['InstanceMaintenancePolicy'];

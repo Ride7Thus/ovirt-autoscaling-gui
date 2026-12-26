@@ -732,6 +732,11 @@ export const en = {
   'lt.init.ignition': 'Ignition',
   'lt.init.sysprep': 'Sysprep',
   'lt.init.none': 'none',
+  'lt.lifecycleHelper': 'Lifecycle helper',
+  'lt.lifecycleHelperHelp':
+    'cloud-init installs the lifecycle helper with the metadata of the VM: it runs the scripts of /etc/ovirt-autoscaling/hooks.d on the termination warning, a rebalance recommendation and lifecycle hooks, and completes the hooks without a notification target.',
+  'lt.lifecycleHelperNotForKind': 'Only cloud-init guests get the lifecycle helper: the OS of this template does not use cloud-init.',
+  'lt.lifecycleHelperNotUsed': 'yes, but not used (no cloud-init)',
   'lt.initOverride': 'Set the initialization',
   'lt.initOverrideHelp': 'The fields given here are laid over the initialization of the template. The host name is always the VM name.',
   'lt.initFromTemplate': 'The VMs get the initialization of the template, with the VM name as the host name.',

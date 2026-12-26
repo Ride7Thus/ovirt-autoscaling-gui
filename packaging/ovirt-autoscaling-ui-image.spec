@@ -63,6 +63,9 @@ fi
 %{_datadir}/%{service}/image.tar
 
 %changelog
+* Sat Dec 26 2026 Ride7Thus <dred924@gmail.com> - 0.5.0-1
+- Image of ovirt-autoscaling-ui 0.5.0: the lifecycle helper of launch template versions
+
 * Sat Dec 26 2026 Ride7Thus <dred924@gmail.com> - 0.4.0-1
 - Image of ovirt-autoscaling-ui 0.4.0: instance refresh and maximum instance lifetime
 

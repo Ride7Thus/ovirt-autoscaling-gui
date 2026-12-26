@@ -132,6 +132,12 @@ export function versionRows(v: LaunchTemplateVersion, ctx: VersionCtx, t: T): Ve
       ),
       text: initText('nic_configurations'),
     },
+    {
+      key: 'lifecycleHelper',
+      label: t('lt.lifecycleHelper'),
+      view: v.lifecycle_helper === false ? t('common.no') : v.init_kind === 'sysprep' || v.init_kind === 'ignition' ? <Muted>{t('lt.lifecycleHelperNotUsed')}</Muted> : t('common.yes'),
+      text: text(v.lifecycle_helper ?? true),
+    },
     { key: 'tags', label: t('lt.tags'), view: <TagChips tags={v.tags} />, text: text(v.tags) },
     { key: 'created', label: t('common.createdAt'), view: formatTime(v.created_at), text: v.created_at },
   ];

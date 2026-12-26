@@ -106,6 +106,11 @@ Standalone (no `embedded=1`) the UI shows a login form and calls
   refresh has not ended (the service answers 409 too). Instances with
   `rebalance_recommended_at` (to be replaced by a refresh or by the maximum
   instance lifetime) are marked; the lifetime is edited in whole days.
+- Metadata of the instances. The UI only sets `lifecycle_helper` of a
+  launch template version (Initialization tab; shown in the version view and
+  compare): cloud-init guests then get the lifecycle helper with their
+  metadata. `GET /v2/instances/{vm_id}/metadata` is for the hypervisors and
+  the VMs themselves, not for the UI (excluded from the contract coverage).
 - Times without a time zone (`created_at` of the service) are read as UTC.
 
 ## Contract

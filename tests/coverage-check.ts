@@ -24,6 +24,7 @@ const EXCLUDED: Record<string, string> = {
   'asg:get_lifecycle_hook': 'hooks come with the list of the group; the UI has no hook page',
   'asg:get_notification_target': 'targets come with the list; the UI has no target page',
   'asg:get_instance_refresh': 'refreshes come with the list of the group; the UI has no refresh page',
+  'asg:get_instance_metadata': 'for the hypervisors and the instances themselves, not for users',
   'asg:complete_lifecycle_action': 'for the VM or the receiver of a message, by the action token; users complete by instance',
   'asg:record_lifecycle_action_heartbeat': 'for the VM or the receiver of a message, by the action token, not for users',
 };

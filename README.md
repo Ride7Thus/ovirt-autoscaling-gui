@@ -24,7 +24,8 @@ oVirt WebAdmin UI for [ovirt-autoscaling](https://github.com/Ride7Thus/ovirt-aut
   status; detach drains them first.
 - Launch templates: what the VMs of a group start with (oVirt template,
   size or instance type, vNIC profiles, placement, cloud-init / ignition /
-  sysprep, custom properties) in immutable versions; Default and Latest,
+  sysprep, custom properties, the lifecycle helper that cloud-init installs
+  with the metadata of the VM) in immutable versions; Default and Latest,
   compare two versions, new version with the objects of the engine.
 - Instances: lifecycle state (AWS names, with a countdown to the termination
   time under the notice), launch template version, VM status and host;

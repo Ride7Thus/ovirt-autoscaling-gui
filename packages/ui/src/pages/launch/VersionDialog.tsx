@@ -86,6 +86,7 @@ interface Form {
   regenerate: boolean | null;
   nicConfs: NicConfRow[];
   tags: TagRow[];
+  helper: boolean;
 }
 
 const str = (v: string | number | null | undefined) => (v == null ? '' : String(v));
@@ -127,6 +128,7 @@ function fromVersion(v?: LaunchTemplateVersion): Form {
       gateway: n.gateway ?? '',
     })),
     tags: tagRows(v?.tags),
+    helper: v?.lifecycle_helper ?? true,
   };
 }
 
@@ -170,6 +172,7 @@ function toData(f: Form, tags: Record<string, string>): LaunchTemplateData {
     custom_properties: f.props.map((p) => ({ name: p.name.trim(), value: p.value })),
     initialization,
     tags,
+    lifecycle_helper: f.helper,
   };
 }
 
@@ -565,6 +568,15 @@ export function VersionDialog({
 
   const init = (
     <>
+      <FormGroup fieldId="version-helper">
+        <Checkbox
+          id="version-helper"
+          label={t('lt.lifecycleHelper')}
+          description={kind === 'sysprep' || kind === 'ignition' ? t('lt.lifecycleHelperNotForKind') : t('lt.lifecycleHelperHelp')}
+          isChecked={f.helper}
+          onChange={(_e, v) => set('helper', v)}
+        />
+      </FormGroup>
       <FormGroup fieldId="version-init">
         <Checkbox id="version-init" label={t('lt.initOverride')} description={t('lt.initOverrideHelp')} isChecked={f.init} onChange={(_e, v) => set('init', v)} />
       </FormGroup>

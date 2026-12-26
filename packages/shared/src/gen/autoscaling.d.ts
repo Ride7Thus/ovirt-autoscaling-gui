@@ -99,6 +99,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/instances/{vm_id}/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Instance Metadata
+         * @description The metadata of an instance of a group, in the paths of the AWS instance metadata (404: the
+         *     VM is in no group). For ovirt-ovn-metadata-agent-autoscaling on the hypervisors (an SSO token
+         *     with the role [AUTH] metadata-reader-role-id) and the instance itself (its instance token,
+         *     {{ instance_token }}); users of the API may read it too. Built from the database only.
+         */
+        get: operations["get_instance_metadata"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/instances/{vm_id}/complete-lifecycle-action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete Instance Lifecycle Action
+         * @description Like AWS CompleteLifecycleAction with the instance id instead of the token: by a user of the
+         *     API or by the instance itself (its instance token)
+         */
+        post: operations["complete_instance_lifecycle_action"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/info": {
         parameters: {
             query?: never;
@@ -694,26 +738,6 @@ export interface paths {
         get: operations["list_instance_lifecycle_actions"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v2/instances/{vm_id}/complete-lifecycle-action": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Complete Instance Lifecycle Action
-         * @description Like AWS CompleteLifecycleAction with the instance id instead of the token
-         */
-        post: operations["complete_instance_lifecycle_action"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1502,6 +1526,26 @@ export interface components {
             max_healthy_percentage: number;
         };
         /**
+         * InstanceMetadata
+         * @description What the instance knows about itself, in the paths of the AWS instance metadata; tags: like
+         *     meta-data/tags/instance/ (aws:autoscaling:groupName and the tags of the instance)
+         */
+        InstanceMetadata: {
+            autoscaling: components["schemas"]["MetadataAutoscaling"];
+            spot?: components["schemas"]["MetadataSpot"] | null;
+            events?: components["schemas"]["MetadataEvents"] | null;
+            /** Tags */
+            tags: {
+                [key: string]: string;
+            };
+            lifecycle: components["schemas"]["MetadataLifecycle"];
+            /**
+             * Cloud-Init
+             * @description A cloud-init part that installs the lifecycle helper (cloud-init guests, lifecycle_helper of the launch template version); ovirt-ovn-metadata-agent applies it as vendor data
+             */
+            "cloud-init"?: string | null;
+        };
+        /**
          * InstanceProtection
          * @description Like AWS SetInstanceProtection
          */
@@ -1666,6 +1710,12 @@ export interface components {
             tags?: {
                 [key: string]: string;
             };
+            /**
+             * Lifecycle Helper
+             * @description Guests with cloud-init get the lifecycle helper (ovirt-asg-helper) through their metadata (vendor_data2.json of ovirt-ovn-metadata-agent): it runs the scripts of /etc/ovirt-autoscaling/hooks.d on the termination warning, a rebalance recommendation and lifecycle actions
+             * @default true
+             */
+            lifecycle_helper?: boolean;
         };
         /** LaunchTemplateUpdate */
         LaunchTemplateUpdate: {
@@ -1726,6 +1776,12 @@ export interface components {
             tags?: {
                 [key: string]: string;
             };
+            /**
+             * Lifecycle Helper
+             * @description Guests with cloud-init get the lifecycle helper (ovirt-asg-helper) through their metadata (vendor_data2.json of ovirt-ovn-metadata-agent): it runs the scripts of /etc/ovirt-autoscaling/hooks.d on the termination warning, a rebalance recommendation and lifecycle actions
+             * @default true
+             */
+            lifecycle_helper?: boolean;
             /**
              * Id
              * Format: uuid
@@ -1807,6 +1863,12 @@ export interface components {
             tags?: {
                 [key: string]: string;
             };
+            /**
+             * Lifecycle Helper
+             * @description Guests with cloud-init get the lifecycle helper (ovirt-asg-helper) through their metadata (vendor_data2.json of ovirt-ovn-metadata-agent): it runs the scripts of /etc/ovirt-autoscaling/hooks.d on the termination warning, a rebalance recommendation and lifecycle actions
+             * @default true
+             */
+            lifecycle_helper?: boolean;
             /** Source Version */
             source_version?: number | null;
         };
@@ -2125,6 +2187,87 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * MetadataAction
+         * @description A lifecycle action the instance waits for
+         */
+        MetadataAction: {
+            /** Id */
+            id: string;
+            /** Lifecycle-Hook-Name */
+            "lifecycle-hook-name": string;
+            /** Lifecycle-Transition */
+            "lifecycle-transition": string;
+            /** Expires-At */
+            "expires-at": string;
+            /**
+             * For-Instance
+             * @description The hook has no notification target: the instance completes it
+             */
+            "for-instance": boolean;
+        };
+        /** MetadataAutoscaling */
+        MetadataAutoscaling: {
+            /** Group-Name */
+            "group-name": string;
+            /**
+             * Target-Lifecycle-State
+             * @description Like meta-data/autoscaling/target-lifecycle-state
+             * @enum {string}
+             */
+            "target-lifecycle-state": "InService" | "Standby" | "Terminated" | "Detached";
+        };
+        /**
+         * MetadataEvents
+         * @description Like meta-data/events/recommendations/rebalance: the instance is scheduled to be replaced
+         */
+        MetadataEvents: {
+            recommendations: components["schemas"]["MetadataRecommendations"];
+        };
+        /** MetadataInstanceAction */
+        MetadataInstanceAction: {
+            /**
+             * Action
+             * @constant
+             */
+            action: "terminate";
+            /** Time */
+            time: string;
+        };
+        /** MetadataLifecycle */
+        MetadataLifecycle: {
+            /** Api-Url */
+            "api-url"?: string | null;
+            /** Vm-Id */
+            "vm-id": string;
+            /**
+             * Instance-Token
+             * @description Reads this metadata and completes the actions of the instance
+             */
+            "instance-token"?: string | null;
+            /** Complete-Url */
+            "complete-url"?: string | null;
+            /** Actions */
+            actions: components["schemas"]["MetadataAction"][];
+        };
+        /** MetadataRebalance */
+        MetadataRebalance: {
+            /** Noticetime */
+            noticeTime: string;
+        };
+        /** MetadataRecommendations */
+        MetadataRecommendations: {
+            rebalance: components["schemas"]["MetadataRebalance"];
+        };
+        /**
+         * MetadataSpot
+         * @description Like meta-data/spot/: while the instance is warned of its termination
+         */
+        MetadataSpot: {
+            "instance-action": components["schemas"]["MetadataInstanceAction"];
+            /** Termination-Time */
+            "termination-time": string;
         };
         /**
          * NicConfiguration
@@ -2724,6 +2867,171 @@ export interface operations {
             };
             /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_instance_metadata: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceMetadata"];
+                };
+            };
+            /** @description No token, or neither the engine nor the instance accepts it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user may not do this, or the token is the one of another instance */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    complete_instance_lifecycle_action: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstanceLifecycleActionResult"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LifecycleAction"];
+                };
+            };
+            /** @description No token, or neither the engine nor the instance accepts it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user may not do this, or the token is the one of another instance */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Already completed, or several hooks wait: name one */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6326,95 +6634,6 @@ export interface operations {
             };
             /** @description No such object */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The engine is not reachable */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The engine did not answer in time */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    complete_instance_lifecycle_action: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vm_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InstanceLifecycleActionResult"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LifecycleAction"];
-                };
-            };
-            /** @description No token, or the engine does not accept it */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The user is not allowed to manage autoscaling */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description No such object */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Already completed, or several hooks wait: name one */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

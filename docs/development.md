@@ -53,7 +53,9 @@ group, members, draining with the deregistration delay, set-health,
 standby, the instance maintenance policy) and instance refresh (start with
 the defaults of the group resolved, one active refresh per group, cancel,
 rollback, the launch template of the group locked, the maximum instance
-lifetime). Without a controller a refresh stays where the API leaves it
+lifetime) and the metadata of an instance (the tree of
+`GET /v2/instances/{vm_id}/metadata`, without instance token and cloud-init
+part). Without a controller a refresh stays where the API leaves it
 (Pending, Cancelling, RollbackInProgress); the seed has one in progress on
 `web-frontend` (its VM of version 1 to be replaced) and history on
 `batch-workers`. The fake ovirt-provider-ovn of

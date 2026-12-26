@@ -166,6 +166,9 @@ systemctl enable %{service}.service >/dev/null 2>&1 || :
 %{_unitdir}/%{service}.service
 
 %changelog
+* Sat Dec 26 2026 Ride7Thus <dred924@gmail.com> - 0.5.0-1
+- Launch template versions: the lifecycle helper of the instance metadata (on by default)
+
 * Sat Dec 26 2026 Ride7Thus <dred924@gmail.com> - 0.4.0-1
 - Instance refresh: start (new launch template version, batches, warmup, checkpoints, auto rollback), progress, history, cancel, rollback
 - Maximum instance lifetime of a group; instances to be replaced are marked

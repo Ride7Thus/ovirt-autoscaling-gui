@@ -138,7 +138,7 @@ describe('launch templates', () => {
       initialization: { custom_script: '#cloud-config\nhostname: {{ vm_name }}\n', nic_configurations: [{ name: 'eth0', boot_protocol: 'static', address: '10.0.0.5', netmask: '255.255.255.0' }] },
     });
     expect(r.statusCode).toBe(201);
-    expect(r.json()).toMatchObject({ version_number: 4, template_id: v1.template_id, memory_gb: 12, vnic_profiles: v1.vnic_profiles, tags: { tier: 'web' } });
+    expect(r.json()).toMatchObject({ version_number: 4, template_id: v1.template_id, memory_gb: 12, vnic_profiles: v1.vnic_profiles, tags: { tier: 'web' }, lifecycle_helper: true });
     expect(r.json().warnings).toEqual([expect.stringMatching(/static address 10\.0\.0\.5/)]);
     expect((await call('GET', `/v2/launch-templates/${web}`)).json()).toMatchObject({ default_version: 2, latest_version: 4 });
   });
@@ -279,6 +279,22 @@ describe('lifecycle', () => {
     expect((await call('GET', `/v2/groups/${batch}/notifications`)).json()).toHaveLength(1);
     expect((await call('DELETE', `/v2/groups/${batch}/notifications/${target.id}`)).statusCode).toBe(204);
     expect((await call('DELETE', `/v2/groups/${batch}/notifications/${target.id}`)).statusCode).toBe(404);
+  });
+
+  it('gives the metadata of an instance in the paths of AWS', async () => {
+    const web = await group('web-frontend');
+    const all = await instances(web);
+    const notice = all.find((i) => i.lifecycle_state === 'InService:TerminationNotice')!;
+    const meta = (await call('GET', `/v2/instances/${notice.instance_id}/metadata`)).json();
+    expect(meta.autoscaling).toEqual({ 'group-name': 'web-frontend', 'target-lifecycle-state': 'Terminated' });
+    expect(meta.spot['termination-time']).toBe(meta.spot['instance-action'].time);
+    expect(meta.tags['aws:autoscaling:groupName']).toBe('web-frontend');
+    expect(meta.lifecycle['complete-url']).toMatch(new RegExp(`/v2/instances/${notice.instance_id}/complete-lifecycle-action$`));
+    const serving = all.find((i) => i.lifecycle_state === 'InService')!;
+    const quiet = (await call('GET', `/v2/instances/${serving.instance_id}/metadata`)).json();
+    expect(quiet.autoscaling['target-lifecycle-state']).toBe('InService');
+    expect(quiet.spot).toBeUndefined();
+    expect((await call('GET', '/v2/instances/00000000-0000-4000-8000-000000000000/metadata')).statusCode).toBe(404);
   });
 
   it('answers inside the contract', async () => {

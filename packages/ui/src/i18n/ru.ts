@@ -720,6 +720,11 @@ export const ru: Partial<Record<MessageKey, string>> = {
   'lt.initKind': 'Инициализация',
   'lt.init.none': 'нет',
   'lt.initOverride': 'Задать инициализацию',
+  'lt.lifecycleHelper': 'Помощник жизненного цикла',
+  'lt.lifecycleHelperHelp':
+    'cloud-init устанавливает помощник вместе с метаданными ВМ. Он запускает скрипты из /etc/ovirt-autoscaling/hooks.d при предупреждении о сокращении, рекомендации о замене и lifecycle-хуках, а хуки без получателя уведомлений завершает сам.',
+  'lt.lifecycleHelperNotForKind': 'Помощник ставится только в гостевые ОС с cloud-init, а ОС этого шаблона его не использует.',
+  'lt.lifecycleHelperNotUsed': 'да, но не используется (нет cloud-init)',
   'lt.initOverrideHelp': 'Заданные здесь поля накладываются на инициализацию шаблона. Имя хоста всегда равно имени ВМ.',
   'lt.initFromTemplate': 'ВМ получают инициализацию шаблона, имя хоста — имя ВМ.',
   'lt.initFields': 'Поля',

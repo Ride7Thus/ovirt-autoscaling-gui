@@ -6,7 +6,7 @@
 // abandoned or Terminating:Wait -> Terminating:Proceed). "Sent" messages are
 // recorded in Session.sent; a test notification to a host with "unreachable"
 // in its name fails like a refused connection.
-import type { Activity, Group, Instance, LifecycleAction, LifecycleHook, NotificationTarget, Transition } from '@asg-ui/shared';
+import type { Activity, Group, Instance, InstanceMetadata, LifecycleAction, LifecycleHook, NotificationTarget, Transition } from '@asg-ui/shared';
 import type { Handler } from './autoscaling';
 import { drainForDetach } from './balancing';
 import { HttpError, notFound, type Session } from './state';
@@ -146,6 +146,50 @@ export function startAction(s: Session, h: LifecycleHook, i: Instance, at = s.no
 
 const open = (s: Session, vmId: string) => s.actions.filter((a) => a.instance_id === vmId && !a.result);
 
+// ---------------------------------------------------------------------------
+// Metadata of an instance (ovirt_autoscaling/metadata.py): the paths of the AWS
+// instance metadata. The mock has no instance tokens and no cloud-init part.
+
+const API_URL = 'https://engine.example.com/ovirt-autoscaling-api';
+
+type TargetState = InstanceMetadata['autoscaling']['target-lifecycle-state'];
+
+function targetState(i: Instance): TargetState {
+  const state = i.lifecycle_state ?? '';
+  if (state === 'EnteringStandby' || state === 'Standby') return 'Standby';
+  if (state === 'Detaching') return 'Detached';
+  if (i.status === 'terminating' || i.status === 'failed' || state === 'InService:TerminationNotice' || state.startsWith('Terminating')) return 'Terminated';
+  return 'InService';
+}
+
+function instanceMetadata(s: Session, i: Instance): InstanceMetadata {
+  const g = group(s, i.autoscaling_group_id ?? '');
+  const version = i.launch_template_id && i.launch_template_version != null ? s.launchVersions.get(i.launch_template_id)?.get(i.launch_template_version) : undefined;
+  const target = targetState(i);
+  const tree: InstanceMetadata = {
+    autoscaling: { 'group-name': g.name, 'target-lifecycle-state': target },
+    tags: { ...(version?.tags ?? {}), ...(g.tags ?? {}), 'aws:autoscaling:groupName': g.name },
+    lifecycle: {
+      'api-url': API_URL,
+      'vm-id': i.instance_id,
+      'complete-url': `${API_URL}/v2/instances/${i.instance_id}/complete-lifecycle-action`,
+      actions: open(s, i.instance_id).map((a) => ({
+        // the service gives the id of the action row; the mock has none
+        id: `${a.instance_id}:${a.lifecycle_hook_name}:${a.started_at}`,
+        'lifecycle-hook-name': a.lifecycle_hook_name,
+        'lifecycle-transition': a.transition,
+        'expires-at': a.expires_at,
+        'for-instance': !(a.lifecycle_hook_id && s.hooks.get(a.lifecycle_hook_id)?.notification_target_id),
+      })),
+    },
+  };
+  if (target === 'Terminated' && i.termination_time) {
+    tree.spot = { 'instance-action': { action: 'terminate', time: i.termination_time }, 'termination-time': i.termination_time };
+  }
+  if (i.rebalance_recommended_at) tree.events = { recommendations: { rebalance: { noticeTime: i.rebalance_recommended_at } } };
+  return tree;
+}
+
 /** The instance moves on once no action of its transition is open (what the controller does). */
 function afterActions(s: Session, vmId: string) {
   const i = s.instances.get(vmId);
@@ -225,6 +269,7 @@ export const lifecycleHandlers: Record<string, Handler> = {
     instance(s, r.params.vm_id);
     return ok(s.actions.filter((a) => a.instance_id === r.params.vm_id).map(publicAction));
   },
+  get_instance_metadata: (s, r) => ok(instanceMetadata(s, instance(s, r.params.vm_id))),
   complete_instance_lifecycle_action: (s, r) => {
     instance(s, r.params.vm_id);
     const name = r.body.lifecycle_hook_name as string | undefined;

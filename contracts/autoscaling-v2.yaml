@@ -174,6 +174,148 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /v2/instances/{vm_id}/metadata:
+    get:
+      tags:
+      - metadata
+      summary: Get Instance Metadata
+      description: |-
+        The metadata of an instance of a group, in the paths of the AWS instance metadata (404: the
+        VM is in no group). For ovirt-ovn-metadata-agent-autoscaling on the hypervisors (an SSO token
+        with the role [AUTH] metadata-reader-role-id) and the instance itself (its instance token,
+        {{ instance_token }}); users of the API may read it too. Built from the database only.
+      operationId: get_instance_metadata
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: vm_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Vm Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstanceMetadata'
+        '401':
+          description: No token, or neither the engine nor the instance accepts it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user may not do this, or the token is the one of another instance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/instances/{vm_id}/complete-lifecycle-action:
+    post:
+      tags:
+      - lifecycle
+      summary: Complete Instance Lifecycle Action
+      description: |-
+        Like AWS CompleteLifecycleAction with the instance id instead of the token: by a user of the
+        API or by the instance itself (its instance token)
+      operationId: complete_instance_lifecycle_action
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: vm_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Vm Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstanceLifecycleActionResult'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LifecycleAction'
+        '401':
+          description: No token, or neither the engine nor the instance accepts it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user may not do this, or the token is the one of another instance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 'Already completed, or several hooks wait: name one'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /v2/info:
     get:
       tags:
@@ -3191,80 +3333,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-  /v2/instances/{vm_id}/complete-lifecycle-action:
-    post:
-      tags:
-      - lifecycle
-      summary: Complete Instance Lifecycle Action
-      description: Like AWS CompleteLifecycleAction with the instance id instead of the token
-      operationId: complete_instance_lifecycle_action
-      security:
-      - HTTPBearer: []
-      - APIKeyHeader: []
-      parameters:
-      - name: vm_id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-          title: Vm Id
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/InstanceLifecycleActionResult'
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LifecycleAction'
-        '401':
-          description: No token, or the engine does not accept it
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          description: The user is not allowed to manage autoscaling
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '422':
-          description: 'The request is outside the schema (detail: the list of problems), or a value is
-            not allowed (detail: the message)'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '502':
-          description: The engine is not reachable
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '504':
-          description: The engine did not answer in time
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: No such object
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '409':
-          description: 'Already completed, or several hooks wait: name one'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
   /v2/groups/{group_id}/lifecycle-hooks:
     get:
       tags:
@@ -5177,6 +5245,41 @@ components:
         set-health Unhealthy): above 100 % maximum a replacement is launched and in service before
         the instance it replaces is terminated; otherwise the instance is terminated first, at most
         as many at a time as keep the minimum in service (always at least one).
+    InstanceMetadata:
+      properties:
+        autoscaling:
+          $ref: '#/components/schemas/MetadataAutoscaling'
+        spot:
+          anyOf:
+          - $ref: '#/components/schemas/MetadataSpot'
+          - type: 'null'
+        events:
+          anyOf:
+          - $ref: '#/components/schemas/MetadataEvents'
+          - type: 'null'
+        tags:
+          additionalProperties:
+            type: string
+          type: object
+          title: Tags
+        lifecycle:
+          $ref: '#/components/schemas/MetadataLifecycle'
+        cloud-init:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cloud-Init
+          description: A cloud-init part that installs the lifecycle helper (cloud-init guests, lifecycle_helper
+            of the launch template version); ovirt-ovn-metadata-agent applies it as vendor data
+      type: object
+      required:
+      - autoscaling
+      - tags
+      - lifecycle
+      title: InstanceMetadata
+      description: |-
+        What the instance knows about itself, in the paths of the AWS instance metadata; tags: like
+        meta-data/tags/instance/ (aws:autoscaling:groupName and the tags of the instance)
     InstanceProtection:
       properties:
         protected_from_scale_in:
@@ -5430,6 +5533,13 @@ components:
           type: object
           title: Tags
           description: Tags of the instances; a group tag with the same key wins
+        lifecycle_helper:
+          type: boolean
+          title: Lifecycle Helper
+          description: 'Guests with cloud-init get the lifecycle helper (ovirt-asg-helper) through their
+            metadata (vendor_data2.json of ovirt-ovn-metadata-agent): it runs the scripts of /etc/ovirt-autoscaling/hooks.d
+            on the termination warning, a rebalance recommendation and lifecycle actions'
+          default: true
       type: object
       required:
       - template_id
@@ -5540,6 +5650,13 @@ components:
           type: object
           title: Tags
           description: Tags of the instances; a group tag with the same key wins
+        lifecycle_helper:
+          type: boolean
+          title: Lifecycle Helper
+          description: 'Guests with cloud-init get the lifecycle helper (ovirt-asg-helper) through their
+            metadata (vendor_data2.json of ovirt-ovn-metadata-agent): it runs the scripts of /etc/ovirt-autoscaling/hooks.d
+            on the termination warning, a rebalance recommendation and lifecycle actions'
+          default: true
         id:
           type: string
           format: uuid
@@ -5663,6 +5780,13 @@ components:
           type: object
           title: Tags
           description: Tags of the instances; a group tag with the same key wins
+        lifecycle_helper:
+          type: boolean
+          title: Lifecycle Helper
+          description: 'Guests with cloud-init get the lifecycle helper (ovirt-asg-helper) through their
+            metadata (vendor_data2.json of ovirt-ovn-metadata-agent): it runs the scripts of /etc/ovirt-autoscaling/hooks.d
+            on the termination warning, a rebalance recommendation and lifecycle actions'
+          default: true
         source_version:
           anyOf:
           - type: integer
@@ -6118,6 +6242,136 @@ components:
       - updated_at
       title: LoadBalancerMember
       description: The member of one instance in the pool
+    MetadataAction:
+      properties:
+        id:
+          type: string
+          title: Id
+        lifecycle-hook-name:
+          type: string
+          title: Lifecycle-Hook-Name
+        lifecycle-transition:
+          type: string
+          title: Lifecycle-Transition
+        expires-at:
+          type: string
+          title: Expires-At
+        for-instance:
+          type: boolean
+          title: For-Instance
+          description: 'The hook has no notification target: the instance completes it'
+      type: object
+      required:
+      - id
+      - lifecycle-hook-name
+      - lifecycle-transition
+      - expires-at
+      - for-instance
+      title: MetadataAction
+      description: A lifecycle action the instance waits for
+    MetadataAutoscaling:
+      properties:
+        group-name:
+          type: string
+          title: Group-Name
+        target-lifecycle-state:
+          type: string
+          enum:
+          - InService
+          - Standby
+          - Terminated
+          - Detached
+          title: Target-Lifecycle-State
+          description: Like meta-data/autoscaling/target-lifecycle-state
+      type: object
+      required:
+      - group-name
+      - target-lifecycle-state
+      title: MetadataAutoscaling
+    MetadataEvents:
+      properties:
+        recommendations:
+          $ref: '#/components/schemas/MetadataRecommendations'
+      type: object
+      required:
+      - recommendations
+      title: MetadataEvents
+      description: 'Like meta-data/events/recommendations/rebalance: the instance is scheduled to be replaced'
+    MetadataInstanceAction:
+      properties:
+        action:
+          type: string
+          const: terminate
+          title: Action
+        time:
+          type: string
+          title: Time
+      type: object
+      required:
+      - action
+      - time
+      title: MetadataInstanceAction
+    MetadataLifecycle:
+      properties:
+        api-url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Api-Url
+        vm-id:
+          type: string
+          title: Vm-Id
+        instance-token:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Instance-Token
+          description: Reads this metadata and completes the actions of the instance
+        complete-url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Complete-Url
+        actions:
+          items:
+            $ref: '#/components/schemas/MetadataAction'
+          type: array
+          title: Actions
+      type: object
+      required:
+      - vm-id
+      - actions
+      title: MetadataLifecycle
+    MetadataRebalance:
+      properties:
+        noticeTime:
+          type: string
+          title: Noticetime
+      type: object
+      required:
+      - noticeTime
+      title: MetadataRebalance
+    MetadataRecommendations:
+      properties:
+        rebalance:
+          $ref: '#/components/schemas/MetadataRebalance'
+      type: object
+      required:
+      - rebalance
+      title: MetadataRecommendations
+    MetadataSpot:
+      properties:
+        instance-action:
+          $ref: '#/components/schemas/MetadataInstanceAction'
+        termination-time:
+          type: string
+          title: Termination-Time
+      type: object
+      required:
+      - instance-action
+      - termination-time
+      title: MetadataSpot
+      description: 'Like meta-data/spot/: while the instance is warned of its termination'
     NicConfiguration:
       properties:
         name:
@@ -6773,6 +7027,7 @@ components:
       scheme: bearer
     APIKeyHeader:
       type: apiKey
-      description: SSO token of the engine
+      description: SSO token of the engine; on /v2/instances/{vm_id}/metadata and complete-lifecycle-action
+        also the instance token of that VM
       in: header
       name: X-Auth-Token

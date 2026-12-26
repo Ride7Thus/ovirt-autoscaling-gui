@@ -26,6 +26,7 @@ const DATA_DEFAULTS: Required<LaunchTemplateData> = {
   custom_properties: [],
   initialization: null,
   tags: {},
+  lifecycle_helper: true,
 };
 
 const PLACEHOLDER = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*(?:\.[^\s{}]+)?)\s*\}\}/g;

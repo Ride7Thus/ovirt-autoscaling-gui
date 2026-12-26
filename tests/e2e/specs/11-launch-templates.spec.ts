@@ -57,6 +57,7 @@ test.describe('Launch templates', () => {
     await expect(view).toContainText('web-frontend, version 3');
     await expect(view).toContainText('{{ vm_name }} in {{ group }}');
     await expect(view).toContainText('prod-limited');
+    await expect(view).toContainText('Lifecycle helper');
     await shot(page, S, '05-version-details');
     await view.getByTestId('dialog-cancel').click();
 
@@ -97,6 +98,7 @@ test.describe('Launch templates', () => {
     await expect(page.getByTestId('diff-script')).toHaveAttribute('data-changed', 'true');
     await expect(page.getByTestId('diff-cpuProfile')).toHaveAttribute('data-changed', 'true');
     await expect(page.getByTestId('diff-cpu')).toHaveAttribute('data-changed', 'false');
+    await expect(page.getByTestId('diff-lifecycleHelper')).toHaveAttribute('data-changed', 'false');
     await shot(page, S, '08-compare');
 
     // from the list: the selected version with the default one
@@ -153,6 +155,9 @@ test.describe('Launch templates', () => {
     await shot(page, S, '13-new-version-placement');
 
     await d.getByTestId('vtab-init').click();
+    await expect(d.locator('#version-helper')).toBeChecked();
+    await expect(d).toContainText('cloud-init installs the lifecycle helper');
+    await d.locator('#version-helper').uncheck();
     await expect(d.locator('#version-init')).toBeChecked();
     await expect(d.locator('#version-script')).toHaveValue(/nginx/);
     await d.locator('#version-script').fill('#cloud-config\nhostname: {{ hostname }}\n');
@@ -191,6 +196,7 @@ test.describe('Launch templates', () => {
       custom_properties: [{ name: 'sap_agent', value: 'true' }],
       initialization: { timezone: 'Europe/Berlin', nic_configurations: [{ name: 'eth0', boot_protocol: 'static', address: '10.0.0.5', netmask: '255.255.255.0' }] },
       tags: { tier: 'web' },
+      lifecycle_helper: false,
     });
   });
 
