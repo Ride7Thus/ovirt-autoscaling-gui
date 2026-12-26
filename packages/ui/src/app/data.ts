@@ -1,0 +1,157 @@
+// Data hooks: one query per collection of the API, shared by all pages. The
+// lists are small (no paging in the API), so pages filter on the client.
+import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
+import { ApiError, instanceName, type ClusterProfile, type EngineTemplate, type EngineVm, type Group, type Instance, type Policy } from '@asg-ui/shared';
+import { useApi, useAuth } from './auth';
+import { useAutoRefresh } from './refresh';
+import { useNotify } from '../components/Notifications';
+
+export const keys = {
+  groups: ['asg', 'groups'] as const,
+  instances: ['asg', 'instances'] as const,
+  policies: ['asg', 'policies'] as const,
+  profiles: ['asg', 'cluster-profiles'] as const,
+  info: ['asg', 'info'] as const,
+  vms: ['engine', 'vms'] as const,
+  templates: ['engine', 'templates'] as const,
+};
+
+function useList<T>(key: QueryKey, fn: () => Promise<T[]>, enabled = true) {
+  const { interval } = useAutoRefresh();
+  return useQuery({ queryKey: key, queryFn: fn, refetchInterval: interval, enabled });
+}
+
+export function useGroups() {
+  const api = useApi();
+  return useList<Group>(keys.groups, async () => (await api.asg.GET('/v2/groups')).data!);
+}
+
+/** One group (GET /v2/groups/{id}); the list entry is the placeholder so the page renders at once. */
+export function useGroup(id: string | undefined) {
+  const api = useApi();
+  const { interval } = useAutoRefresh();
+  const list = useQueryClient().getQueryData<Group[]>(keys.groups);
+  return useQuery<Group>({
+    queryKey: [...keys.groups, 'one', id],
+    queryFn: async () => (await api.asg.GET('/v2/groups/{group_id}', { params: { path: { group_id: id! } } })).data!,
+    enabled: !!id,
+    placeholderData: list?.find((g) => g.id === id),
+    refetchInterval: interval,
+    retry: false,
+  });
+}
+
+/** All instances (GET /v2/instances). */
+export function useInstances() {
+  const api = useApi();
+  return useList<Instance>(keys.instances, async () => (await api.asg.GET('/v2/instances')).data!);
+}
+
+/** Instances of one group (GET /v2/groups/{id}/instances). */
+export function useGroupInstances(groupId: string | undefined) {
+  const api = useApi();
+  return useList<Instance>(
+    [...keys.instances, 'group', groupId],
+    async () => (await api.asg.GET('/v2/groups/{group_id}/instances', { params: { path: { group_id: groupId! } } })).data!,
+    !!groupId,
+  );
+}
+
+export function useInstance(vmId: string | undefined) {
+  const api = useApi();
+  const { interval } = useAutoRefresh();
+  const list = useQueryClient().getQueryData<Instance[]>(keys.instances);
+  return useQuery<Instance>({
+    queryKey: [...keys.instances, 'one', vmId],
+    queryFn: async () => (await api.asg.GET('/v2/instances/{vm_id}', { params: { path: { vm_id: vmId! } } })).data!,
+    enabled: !!vmId,
+    placeholderData: list?.find((i) => i.instance_id === vmId),
+    refetchInterval: interval,
+    retry: false,
+  });
+}
+
+export function usePolicies(groupId: string | undefined) {
+  const api = useApi();
+  return useList<Policy>(
+    [...keys.policies, groupId],
+    async () => (await api.asg.GET('/v2/groups/{group_id}/policies', { params: { path: { group_id: groupId! } } })).data!,
+    !!groupId,
+  );
+}
+
+export function useProfiles() {
+  const api = useApi();
+  return useList<ClusterProfile>(keys.profiles, async () => (await api.asg.GET('/v2/cluster-profiles')).data!);
+}
+
+export function useInfo() {
+  const api = useApi();
+  const { interval } = useAutoRefresh();
+  return useQuery({ queryKey: keys.info, queryFn: async () => (await api.asg.GET('/v2/info')).data!, refetchInterval: interval });
+}
+
+/** GET of a BFF engine list with the token; a 401 asks WebAdmin for a fresh token. */
+function useEngineList<T>(key: readonly string[], path: string, field: string) {
+  const { state, refreshToken } = useAuth();
+  const token = state.status === 'ready' ? state.token : '';
+  const { interval } = useAutoRefresh();
+  return useQuery({
+    queryKey: [...key, token],
+    queryFn: async (): Promise<T[]> => {
+      const r = await fetch(path, { headers: { 'X-Auth-Token': token } });
+      const body = await r.json().catch(() => null);
+      if (r.status === 401) refreshToken();
+      if (!r.ok) throw ApiError.fromBody(r.status, body);
+      return body[field];
+    },
+    enabled: !!token,
+    retry: false,
+    refetchInterval: interval ? interval * 3 : false,
+  });
+}
+
+/**
+ * VMs from the engine (names, status, host of instances). Optional: errors
+ * leave the map empty and the UI falls back to the name the controller gives.
+ */
+export function useVms() {
+  const q = useEngineList<EngineVm>(keys.vms, './api/engine/vms', 'vms');
+  const byId = new Map((q.data ?? []).map((v) => [v.id, v]));
+  return { ...q, byId };
+}
+
+/** Templates from the engine (names for template_id, the choice in the group dialog). */
+export function useTemplates() {
+  const q = useEngineList<EngineTemplate>(keys.templates, './api/engine/templates', 'templates');
+  const byId = new Map((q.data ?? []).map((v) => [v.id, v]));
+  return { ...q, byId };
+}
+
+/**
+ * Mutation with a toast on success, invalidating the given collections.
+ * Errors are returned to the caller (dialogs show them inline).
+ */
+export function useApiMutation<A, R>(fn: (args: A) => Promise<R>, opts: { invalidate: QueryKey[]; success?: (args: A, result: R) => string }) {
+  const qc = useQueryClient();
+  const notify = useNotify();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: async (result, args) => {
+      await Promise.all(opts.invalidate.map((k) => qc.invalidateQueries({ queryKey: k })));
+      if (opts.success) notify.success(opts.success(args, result));
+    },
+  });
+}
+
+export function indexBy<T extends { id: string }>(items: T[] | undefined): Map<string, T> {
+  return new Map((items ?? []).map((i) => [i.id, i]));
+}
+
+/** The VM name of an instance: from the engine, else as the controller makes it. */
+export function nameOf(i: Instance, vms: Map<string, EngineVm>, groups: Map<string, Group>): string {
+  const vm = vms.get(i.instance_id);
+  if (vm) return vm.name;
+  const g = i.autoscaling_group_id ? groups.get(i.autoscaling_group_id) : undefined;
+  return g ? instanceName(g.naming_template, i.id) : i.instance_id.slice(0, 8);
+}

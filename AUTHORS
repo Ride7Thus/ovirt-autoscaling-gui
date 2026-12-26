@@ -1,0 +1,15 @@
+         ovirt-autoscaling-gui Author Credits
+         ====================================
+
+The ovirt-autoscaling-gui project current primary maintainers with commit
+access are:
+
+   Ride7Thus <dred924@gmail.com>
+
+Parts of the code were written with Claude (Anthropic), as the
+Co-Authored-By lines of the commits record.
+
+The structure of the UI, the WebAdmin plugin and the packaging follow
+ovirt-provider-ovn-ui-plugin by the same maintainers.
+
+   [....send patches to get your name here....]

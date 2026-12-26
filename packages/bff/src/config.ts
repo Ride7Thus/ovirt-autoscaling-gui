@@ -1,0 +1,37 @@
+import { resolve } from 'node:path';
+
+export interface Config {
+  host: string;
+  port: number;
+  /** The ovirt-autoscaling API, without /v2, e.g. http://127.0.0.1:8098 */
+  autoscalingUrl: string;
+  /** Engine base URL incl. context, e.g. https://engine.example.com/ovirt-engine; empty = no VM and template names. */
+  engineUrl: string;
+  caFile?: string;
+  tlsInsecure: boolean;
+  staticDir?: string;
+  /** seconds the engine VMs and templates of a token are kept */
+  engineCacheSeconds: number;
+  timeoutMs: number;
+  version: string;
+  build: { commit: string; date: string };
+  logLevel: string;
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const strip = (s: string | undefined) => (s ?? '').trim().replace(/\/+$/, '');
+  return {
+    host: env.BFF_HOST ?? '0.0.0.0',
+    port: Number(env.BFF_PORT ?? 8097),
+    autoscalingUrl: strip(env.AUTOSCALING_URL ?? 'http://127.0.0.1:8098'),
+    engineUrl: strip(env.ENGINE_URL ?? ''),
+    caFile: env.CA_FILE || undefined,
+    tlsInsecure: env.TLS_INSECURE === '1' || env.TLS_INSECURE === 'true',
+    staticDir: env.STATIC_DIR ? resolve(env.STATIC_DIR) : undefined,
+    engineCacheSeconds: Number(env.ENGINE_CACHE_SECONDS ?? 30),
+    timeoutMs: Number(env.UPSTREAM_TIMEOUT_MS ?? 30000),
+    version: env.APP_VERSION ?? '0.0.0-dev',
+    build: { commit: env.APP_COMMIT || 'dev', date: env.APP_BUILD_DATE || '' },
+    logLevel: env.LOG_LEVEL ?? 'info',
+  };
+}

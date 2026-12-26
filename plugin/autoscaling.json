@@ -1,0 +1,13 @@
+{
+  "name": "AutoscalingPlugin",
+  "url": "plugin/AutoscalingPlugin/plugin.html",
+  "resourcePath": "autoscaling-resources",
+  "lazyLoad": false,
+  "config": {
+    "uiUrl": "/ovirt-autoscaling-ui/?embedded=1",
+    "menuContainerId": "compute",
+    "menuLabel": "Autoscaling",
+    "menuPriority": 1000,
+    "allowedMessageOrigins": []
+  }
+}

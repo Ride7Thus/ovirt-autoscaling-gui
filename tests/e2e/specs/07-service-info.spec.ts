@@ -1,0 +1,40 @@
+import { expect, shot, test } from '../helpers/fixtures';
+import { injectFault, newSession } from '../helpers/mock';
+
+const S = '07-service-info';
+
+test.describe('Service info', () => {
+  test('service, controller and UI', async ({ page, openApp }) => {
+    await openApp('/service');
+    const backend = page.getByTestId('service-backend');
+    await expect(page.getByTestId('controller-state')).toContainText('Healthy');
+    await expect(backend).toContainText('prometheus');
+    await expect(backend).toContainText('1 min');
+    const ui = page.getByTestId('service-ui');
+    await expect(ui).toContainText('0.1.0-test');
+    await expect(ui).toContainText('1a2b3c4');
+    await expect(page.getByTestId('engine-state')).toContainText('available (4 templates)');
+    await shot(page, S, '01-service-info');
+  });
+
+  test('DWH metrics', async ({ page, openApp }) => {
+    await openApp('/service', { scenario: 'dwh' });
+    await expect(page.getByTestId('service-backend')).toContainText('dwh');
+    await expect(page.getByTestId('service-backend')).toContainText('2 min');
+    await shot(page, S, '02-dwh');
+  });
+
+  test('standby controller', async ({ page, openApp }) => {
+    await openApp('/service', { scenario: 'standby' });
+    await expect(page.getByTestId('service-backend').getByRole('definition').nth(2)).toHaveText('No');
+    await shot(page, S, '03-standby');
+  });
+
+  test('engine API not reachable', async ({ page, openApp }) => {
+    const token = await newSession();
+    await injectFault(token, 'engine:listTemplates', 503, 'Service Unavailable', 5);
+    await openApp('/service', { token });
+    await expect(page.getByTestId('engine-state')).toContainText('not reachable');
+    await shot(page, S, '04-engine-error');
+  });
+});

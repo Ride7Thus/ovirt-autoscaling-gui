@@ -1,0 +1,20 @@
+{
+  "name": "@asg-ui/mock-backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "In-memory ovirt-autoscaling API v2 + fake engine API (VMs, templates), validated against contracts/autoscaling-v2.yaml",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "start": "tsx src/main.ts"
+  },
+  "dependencies": {
+    "@asg-ui/shared": "*",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "fastify": "^5.12.8",
+    "yaml": "^2.9.1"
+  }
+}

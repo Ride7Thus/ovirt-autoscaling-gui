@@ -1,0 +1,45 @@
+# Quadlet unit (podman >= 4.4, package ovirt-autoscaling-ui-plugin-podman):
+# systemd generates ovirt-autoscaling-ui.service.
+# Local changes go to ovirt-autoscaling-ui.container.d/*.conf drop-ins,
+# for example another Image=.
+[Unit]
+Description=oVirt Autoscaling UI (web UI of ovirt-autoscaling)
+Documentation=https://github.com/Ride7Thus/ovirt-autoscaling-gui
+Wants=network-online.target
+After=network-online.target ovirt-autoscaling.service
+# writes /run/ovirt-autoscaling-ui/auto.env before the env files are read
+Requires=ovirt-autoscaling-ui-prepare.service
+After=ovirt-autoscaling-ui-prepare.service
+
+[Container]
+# a local image (podman resolves the short name to localhost/...): build it,
+# load it (the -image RPM) or pull it and tag it with this name. A missing
+# image is not pulled: short names are not resolved without a TTY. (No
+# Pull=never: quadlet of podman < 4.7 rejects the key.)
+Image=@IMAGE@
+ContainerName=ovirt-autoscaling-ui
+# host network: the autoscaling API (127.0.0.1:8098) and the engine are
+# reached as on the host; the BFF listens on 127.0.0.1:8097 (BFF_HOST/BFF_PORT
+# in auto.env)
+Network=host
+# written by ovirt-autoscaling-ui-prepare.service
+EnvironmentFile=/run/ovirt-autoscaling-ui/auto.env
+# local overrides (all commented out by default)
+EnvironmentFile=/etc/ovirt-autoscaling-ui/ui.env
+Environment=CA_FILE=/config/ca.pem
+Volume=/run/ovirt-autoscaling-ui:/config:ro,Z
+User=1001
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=ALL
+HealthCmd=/bin/sh -c 'curl -fsS http://127.0.0.1:$${BFF_PORT:-8097}/healthz'
+HealthInterval=30s
+HealthStartPeriod=20s
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

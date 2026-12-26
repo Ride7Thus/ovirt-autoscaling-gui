@@ -1,0 +1,9 @@
+[Unit]
+Description=Prepare the configuration of the oVirt Autoscaling UI container
+Documentation=https://github.com/Ride7Thus/ovirt-autoscaling-gui
+# runs again on every (re)start of ovirt-autoscaling-ui.service (Requires=)
+Before=ovirt-autoscaling-ui.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/ovirt-autoscaling-ui/prepare

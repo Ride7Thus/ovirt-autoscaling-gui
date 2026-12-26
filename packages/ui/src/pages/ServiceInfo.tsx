@@ -1,0 +1,98 @@
+// Service info: the autoscaling service (GET /v2/info), its controller, the
+// engine API of the BFF and the version of this UI.
+import { Card, CardBody, CardTitle, Grid, GridItem, PageSection } from '@patternfly/react-core';
+import { useCapabilities } from '../app/capabilities';
+import { useInfo, useTemplates } from '../app/data';
+import { formatTime } from '../app/format';
+import { Mono, Muted, UpDown, YesNo } from '../components/Bits';
+import { Fields } from '../components/Details';
+import { PageHeader } from '../components/PageHeader';
+import { ErrorAlert, Loading } from '../components/States';
+import { useT } from '../i18n';
+import { errorMessage } from '@asg-ui/shared';
+
+export function ServiceInfo() {
+  const { t } = useT();
+  const info = useInfo();
+  const caps = useCapabilities();
+  const templates = useTemplates();
+
+  const engineState = !caps.data ? (
+    <Muted>—</Muted>
+  ) : !caps.data.engine ? (
+    <span>
+      <UpDown up={null} /> {t('service.engineOff')}
+    </span>
+  ) : templates.isError ? (
+    <span>
+      <UpDown up={false} /> {t('service.engineError', { error: errorMessage(templates.error) })}
+    </span>
+  ) : templates.data ? (
+    <span>
+      <UpDown up /> {t('service.engineOk', { n: templates.data.length })}
+    </span>
+  ) : (
+    <Muted>{t('common.loading')}</Muted>
+  );
+
+  return (
+    <>
+      <PageHeader title={t('nav.service')} crumbs={[{ label: t('nav.service') }]} />
+      <PageSection>
+        <Grid hasGutter>
+          <GridItem lg={6} md={12}>
+            <Card isCompact className="asg-card-accent" data-testid="service-backend">
+              <CardTitle>{t('service.backend')}</CardTitle>
+              <CardBody>
+                {info.error ? (
+                  <ErrorAlert error={info.error} onRetry={() => info.refetch()} />
+                ) : !info.data ? (
+                  <Loading />
+                ) : (
+                  <Fields
+                    columns={1}
+                    items={[
+                      [t('service.version'), <Mono key="v">{info.data.version}</Mono>],
+                      [
+                        t('service.controller'),
+                        <span key="c" data-testid="controller-state">
+                          <UpDown up={info.data.controller.healthy} /> {t(info.data.controller.healthy ? 'service.healthy' : 'service.unhealthy')}
+                        </span>,
+                      ],
+                      [t('service.leader'), <YesNo key="l" value={info.data.controller.leader} />],
+                      [t('service.metricsSource'), info.data.metrics_source],
+                      [t('service.minPeriod'), t('common.minutes', { n: info.data.min_evaluation_period })],
+                      [t('service.authPlugin'), info.data.auth_plugin],
+                    ]}
+                  />
+                )}
+              </CardBody>
+            </Card>
+          </GridItem>
+          <GridItem lg={6} md={12}>
+            <Card isCompact className="asg-card-accent" data-testid="service-ui">
+              <CardTitle>{t('service.ui')}</CardTitle>
+              <CardBody>
+                {caps.error ? (
+                  <ErrorAlert error={caps.error} />
+                ) : !caps.data ? (
+                  <Loading />
+                ) : (
+                  <Fields
+                    columns={1}
+                    items={[
+                      [t('service.version'), <Mono key="v">{caps.data.version}</Mono>],
+                      [t('service.commit'), <Mono key="c">{caps.data.build.commit}</Mono>],
+                      [t('service.buildDate'), formatTime(caps.data.build.date)],
+                      [t('service.engineApi'), <span key="e" data-testid="engine-state">{engineState}</span>],
+                    ]}
+                  />
+                )}
+              </CardBody>
+            </Card>
+          </GridItem>
+        </Grid>
+      </PageSection>
+    </>
+  );
+}

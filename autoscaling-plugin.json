@@ -1,9 +1,0 @@
-{
-  "name": "autoscaling-plugin",
-  "url": "/ovirt-engine/webadmin/plugin/autoscaling-plugin/plugin.html",
-  "resourcePath": "autoscaling-resources",
-  "lazyLoad": false,
-  "config": {
-    "apiBaseUrl": "/autoscaling-api"
-  }
-}
