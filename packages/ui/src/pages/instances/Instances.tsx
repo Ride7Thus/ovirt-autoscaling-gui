@@ -2,14 +2,14 @@ import { Button, PageSection } from '@patternfly/react-core';
 import { useMemo, useState } from 'react';
 import { Route, Routes, useParams } from 'react-router-dom';
 import { lifecycleState, type Instance } from '@asg-ui/shared';
-import { indexBy, nameOf, useGroups, useInstance, useInstances, useVms } from '../../app/data';
+import { indexBy, nameOf, useGroups, useInstance, useInstances, useLaunchTemplates, useVms } from '../../app/data';
 import { formatTime } from '../../app/format';
 import { LifecycleLabel, Mono, Muted, NameLink, Tag, VmStatus } from '../../components/Bits';
 import { DetailsPage, Fields } from '../../components/Details';
 import { PageHeader } from '../../components/PageHeader';
 import { ResourceList } from '../../components/ResourceList';
 import { useT } from '../../i18n';
-import { instanceColumns, instanceSearchText, type InstanceCtx } from './instanceColumns';
+import { instanceColumns, instanceSearchText, InstanceVersion, type InstanceCtx } from './instanceColumns';
 import { TerminateDialog } from './TerminateDialog';
 
 export function InstancesSection() {
@@ -24,8 +24,10 @@ export function InstancesSection() {
 export function useInstanceCtx(): InstanceCtx & { vmsQuery: ReturnType<typeof useVms>; groupsQuery: ReturnType<typeof useGroups> } {
   const vms = useVms();
   const groups = useGroups();
+  const launchTemplates = useLaunchTemplates();
   const byGroup = useMemo(() => indexBy(groups.data), [groups.data]);
-  return { vms: vms.byId, groups: byGroup, vmsQuery: vms, groupsQuery: groups };
+  const byTemplate = useMemo(() => indexBy(launchTemplates.data), [launchTemplates.data]);
+  return { vms: vms.byId, groups: byGroup, launchTemplates: byTemplate, vmsQuery: vms, groupsQuery: groups };
 }
 
 function InstancesList() {
@@ -42,7 +44,7 @@ function InstancesList() {
           id="instances"
           rows={instances.data}
           rowId={(i) => i.instance_id}
-          columns={instanceColumns(ctx, t, ['state', 'name', 'group', 'vm', 'host', 'removal', 'inService'])}
+          columns={instanceColumns(ctx, t, ['state', 'name', 'group', 'version', 'vm', 'host', 'removal', 'inService'])}
           isLoading={instances.isLoading}
           error={instances.error}
           onRetry={() => instances.refetch()}
@@ -95,6 +97,7 @@ function InstanceDetails() {
         [t('instance.vmStatus'), <VmStatus key="vs" vm={vm} />],
         [t('instance.cluster'), vm?.cluster ?? <Muted>—</Muted>],
         [t('instance.host'), vm?.host ?? <Muted>—</Muted>],
+        [t('instance.launchVersion'), <InstanceVersion key="lt" instance={i} ctx={ctx} t={t} />],
         [t('instance.created'), formatTime(i.created_at)],
         [t('instance.inServiceSince'), i.provisioned_at ? formatTime(i.provisioned_at) : <Muted>—</Muted>],
         [t('instance.statusRaw'), <Mono key="raw">{i.status}</Mono>],

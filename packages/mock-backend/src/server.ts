@@ -1,6 +1,6 @@
 // Mock ovirt-autoscaling on one port:
 //   /autoscaling/...                       API v2 (real backend: 127.0.0.1:8098)
-//   /engine/ovirt-engine/api/{vms,templates,clusters,hosts}   fake engine REST API
+//   /engine/ovirt-engine/api/...           fake engine REST API (engine.ts)
 //   /__mock/...                            test control: sessions, faults, call log
 // Every request and response of the API is validated against
 // contracts/autoscaling-v2.yaml; any violation is recorded and served by
@@ -11,7 +11,18 @@
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { asgHandlers } from './autoscaling';
 import { API, Contracts } from './contracts';
-import { engineClusters, engineHosts, engineTemplates, engineVms } from './engine';
+import {
+  engineAffinityGroups,
+  engineAffinityLabels,
+  engineClusters,
+  engineCpuProfiles,
+  engineHosts,
+  engineInstanceTypes,
+  engineNetworks,
+  engineTemplates,
+  engineVms,
+  engineVnicProfiles,
+} from './engine';
 import { SCENARIOS, seed } from './seed';
 import { HttpError, Session } from './state';
 
@@ -128,7 +139,7 @@ export function buildMock(opts: MockOptions = {}): FastifyInstance {
     return reply.code(500).send({ detail: err instanceof Error ? err.message : String(err) });
   });
 
-  const engine = (path: string, op: string, body: (s: Session) => unknown) =>
+  const engine = (path: string, op: string, body: (s: Session, params: Record<string, string>) => unknown) =>
     app.get(`/engine/ovirt-engine/api/${path}`, async (req, reply) => {
       const auth = String(req.headers.authorization ?? '');
       const s = sessions.get(auth.replace(/^Bearer\s+/i, ''));
@@ -137,12 +148,20 @@ export function buildMock(opts: MockOptions = {}): FastifyInstance {
       count(`engine:${op}`);
       const fault = s.takeFault(`engine:${op}`);
       if (fault) return reply.code(fault.status).send({ fault: { reason: fault.message } });
-      return body(s);
+      const out = body(s, req.params as Record<string, string>);
+      if (out === null) return reply.code(404).send({ fault: { reason: 'Not Found' } });
+      return out;
     });
   engine('vms', 'listVms', engineVms);
   engine('templates', 'listTemplates', engineTemplates);
   engine('clusters', 'listClusters', engineClusters);
   engine('hosts', 'listHosts', engineHosts);
+  engine('instancetypes', 'listInstanceTypes', engineInstanceTypes);
+  engine('networks', 'listNetworks', engineNetworks);
+  engine('vnicprofiles', 'listVnicProfiles', engineVnicProfiles);
+  engine('cpuprofiles', 'listCpuProfiles', engineCpuProfiles);
+  engine('affinitylabels', 'listAffinityLabels', engineAffinityLabels);
+  engine('clusters/:cluster_id/affinitygroups', 'listAffinityGroups', (s, p) => engineAffinityGroups(s, p.cluster_id));
 
   app.post('/__mock/sessions', async (req) => {
     const scenario = ((req.body as { scenario?: string }) ?? {}).scenario ?? 'default';
@@ -160,7 +179,15 @@ export function buildMock(opts: MockOptions = {}): FastifyInstance {
     const s = sessions.get((req.params as { token: string }).token);
     if (!s) return reply.code(404).send({ error: 'no session' });
     const dump = (m: Map<string, unknown>) => [...m.values()];
-    return { groups: dump(s.groups), policies: dump(s.policies), profiles: dump(s.profiles), instances: dump(s.instances), vms: dump(s.vms) };
+    return {
+      groups: dump(s.groups),
+      policies: dump(s.policies),
+      profiles: dump(s.profiles),
+      instances: dump(s.instances),
+      vms: dump(s.vms),
+      launchTemplates: dump(s.launchTemplates),
+      launchVersions: [...s.launchVersions.values()].flatMap((m) => [...m.values()]),
+    };
   });
   app.get('/__mock/calls', async () => ({
     calls: Object.fromEntries([...calls.entries()].sort()),

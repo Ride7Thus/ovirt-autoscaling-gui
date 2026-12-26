@@ -2,14 +2,15 @@ import { Alert, Button, Stack, StackItem } from '@patternfly/react-core';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { instanceName, lifecycleState, type Instance } from '@asg-ui/shared';
-import { nameOf, useGroup, useGroupInstances, usePolicies } from '../../app/data';
-import { formatTime, profileLabel, templateDetails, templateName } from '../../app/format';
-import { Capacity, ModeLabel, Mono, Muted, TagChips, YesNo } from '../../components/Bits';
+import { nameOf, useGroup, useGroupInstances, useLaunchVersion, usePolicies } from '../../app/data';
+import { DEFAULT_VERSION, formatTime, profileLabel, refLabel, sizeSummary, templateName } from '../../app/format';
+import { Capacity, ModeLabel, Mono, Muted, NameLink, TagChips, YesNo } from '../../components/Bits';
 import { DetailsPage, Fields } from '../../components/Details';
 import { ResourceList } from '../../components/ResourceList';
 import { useT } from '../../i18n';
 import { instanceColumns, instanceSearchText } from '../instances/instanceColumns';
 import { useInstanceCtx } from '../instances/Instances';
+import { useVersionCtx } from '../launch/versionView';
 import { TerminateDialog } from '../instances/TerminateDialog';
 import { CapacityDialog } from './CapacityDialog';
 import { GroupDialog } from './GroupDialog';
@@ -33,7 +34,10 @@ export function GroupDetails() {
   const counts = countByState(instances.data);
   const total = instances.data?.length ?? 0;
   const title = g?.name ?? id;
-  const tpl = g ? gctx.templates.byId.get(g.template_id) : undefined;
+  const lt = g ? gctx.launchTemplateById.get(g.launch_template_id) : undefined;
+  const launched = useLaunchVersion(g?.launch_template_id, g?.launch_template_version ?? DEFAULT_VERSION);
+  const vctx = useVersionCtx();
+  const v = launched.data;
   const profile = g ? gctx.profileById.get(g.cluster_configuration_profile_id) : undefined;
 
   const general = g && (
@@ -53,13 +57,32 @@ export function GroupDetails() {
             [t('group.capacity'), <Capacity key="cap" inService={counts.InService} desired={g.desired_capacity} max={g.max_size} testId="group-capacity" />],
             [t('group.sizes'), t('group.sizesValue', { min: g.min_size, desired: g.desired_capacity, max: g.max_size })],
             [t('group.instanceStates'), t('group.instanceStatesValue', { pending: counts.Pending, terminating: counts.Terminating, failed: counts.Failed })],
-            [t('group.template'), tpl ? `${templateName(tpl)} — ${templateDetails(tpl, t)}` : <Mono key="tpl">{g.template_id}</Mono>],
+            [
+              t('group.launchTemplate'),
+              lt ? (
+                <NameLink key="lt" to={`/launch-templates/${lt.id}`} testId="group-lt">
+                  {lt.name}
+                </NameLink>
+              ) : (
+                <Mono key="lt">{g.launch_template_id}</Mono>
+              ),
+            ],
+            [t('group.launchVersion'), <span key="ver" data-testid="group-version">{refLabel(lt, g.launch_template_version, t)}</span>],
+            [
+              t('group.vmSize'),
+              v ? (
+                <span key="size" data-testid="group-size">
+                  {sizeSummary(v, vctx.templates.get(v.template_id), v.instance_type_id ? vctx.catalog.get(v.instance_type_id) : undefined, t)}
+                </span>
+              ) : (
+                <Muted key="size">—</Muted>
+              ),
+            ],
+            [t('lt.template'), v ? (vctx.templates.get(v.template_id) ? templateName(vctx.templates.get(v.template_id)!) : <Mono key="tpl">{v.template_id}</Mono>) : <Muted key="tpl">—</Muted>],
             [t('group.profile'), profile ? profileLabel(profile, t) : <Mono key="p">{g.cluster_configuration_profile_id}</Mono>],
             [t('group.naming'), <span key="n">
               <Mono>{g.naming_template}</Mono> <Muted>{t('group.namingExample', { example: instanceName(g.naming_template, '000000-3f9a2c') })}</Muted>
             </span>],
-            [t('group.vmCpu'), g.vm_cpu ?? <Muted>{t('group.fromTemplate')}</Muted>],
-            [t('group.vmRam'), g.vm_ram != null ? t('common.gib', { n: g.vm_ram }) : <Muted>{t('group.fromTemplate')}</Muted>],
             [t('group.kubernetes'), <YesNo key="k8s" value={g.kubernetes_node} />],
             [t('group.softScaleDown'), <YesNo key="soft" value={g.soft_scale_down_enabled} />],
             [t('group.tags'), <TagChips key="tags" tags={g.tags} />],
@@ -77,7 +100,7 @@ export function GroupDetails() {
       compact
       rows={instances.data}
       rowId={(i) => i.instance_id}
-      columns={instanceColumns(ictx, t, ['state', 'name', 'vm', 'host', 'removal', 'created', 'inService'])}
+      columns={instanceColumns(ictx, t, ['state', 'name', 'version', 'vm', 'host', 'removal', 'created', 'inService'])}
       isLoading={instances.isLoading}
       error={instances.error}
       onRetry={() => instances.refetch()}

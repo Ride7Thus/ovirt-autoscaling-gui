@@ -6,6 +6,7 @@ import { NoToken, WaitingForToken } from '../pages/AuthScreens';
 import { Dashboard } from '../pages/Dashboard';
 import { GroupsSection } from '../pages/groups/Groups';
 import { InstancesSection } from '../pages/instances/Instances';
+import { LaunchTemplatesSection } from '../pages/launch/LaunchTemplates';
 import { Profiles } from '../pages/profiles/Profiles';
 import { ServiceInfo } from '../pages/ServiceInfo';
 
@@ -21,6 +22,7 @@ export function App() {
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/groups/*" element={<GroupsSection />} />
         <Route path="/instances/*" element={<InstancesSection />} />
+        <Route path="/launch-templates/*" element={<LaunchTemplatesSection />} />
         <Route path="/cluster-profiles" element={<Profiles />} />
         <Route path="/service" element={<ServiceInfo />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />

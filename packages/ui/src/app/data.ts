@@ -1,7 +1,20 @@
 // Data hooks: one query per collection of the API, shared by all pages. The
 // lists are small (no paging in the API), so pages filter on the client.
 import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
-import { ApiError, instanceName, type ClusterProfile, type EngineTemplate, type EngineVm, type Group, type Instance, type Policy } from '@asg-ui/shared';
+import {
+  ApiError,
+  instanceName,
+  type ClusterProfile,
+  type EngineCatalog,
+  type EngineItem,
+  type EngineTemplate,
+  type EngineVm,
+  type Group,
+  type Instance,
+  type LaunchTemplate,
+  type LaunchTemplateVersion,
+  type Policy,
+} from '@asg-ui/shared';
 import { useApi, useAuth } from './auth';
 import { useAutoRefresh } from './refresh';
 import { useNotify } from '../components/Notifications';
@@ -12,8 +25,10 @@ export const keys = {
   policies: ['asg', 'policies'] as const,
   profiles: ['asg', 'cluster-profiles'] as const,
   info: ['asg', 'info'] as const,
+  launchTemplates: ['asg', 'launch-templates'] as const,
   vms: ['engine', 'vms'] as const,
   templates: ['engine', 'templates'] as const,
+  catalog: ['engine', 'catalog'] as const,
 };
 
 function useList<T>(key: QueryKey, fn: () => Promise<T[]>, enabled = true) {
@@ -91,19 +106,63 @@ export function useInfo() {
   return useQuery({ queryKey: keys.info, queryFn: async () => (await api.asg.GET('/v2/info')).data!, refetchInterval: interval });
 }
 
-/** GET of a BFF engine list with the token; a 401 asks WebAdmin for a fresh token. */
-function useEngineList<T>(key: readonly string[], path: string, field: string) {
+export function useLaunchTemplates() {
+  const api = useApi();
+  return useList<LaunchTemplate>(keys.launchTemplates, async () => (await api.asg.GET('/v2/launch-templates')).data!);
+}
+
+/** One launch template; the list entry is the placeholder. */
+export function useLaunchTemplate(id: string | undefined) {
+  const api = useApi();
+  const { interval } = useAutoRefresh();
+  const list = useQueryClient().getQueryData<LaunchTemplate[]>(keys.launchTemplates);
+  return useQuery<LaunchTemplate>({
+    queryKey: [...keys.launchTemplates, 'one', id],
+    queryFn: async () => (await api.asg.GET('/v2/launch-templates/{launch_template_id}', { params: { path: { launch_template_id: id! } } })).data!,
+    enabled: !!id,
+    placeholderData: list?.find((x) => x.id === id),
+    refetchInterval: interval,
+    retry: false,
+  });
+}
+
+/** Versions of a launch template, newest first. */
+export function useLaunchVersions(id: string | undefined) {
+  const api = useApi();
+  return useList<LaunchTemplateVersion>(
+    [...keys.launchTemplates, 'versions', id],
+    async () => (await api.asg.GET('/v2/launch-templates/{launch_template_id}/versions', { params: { path: { launch_template_id: id! } } })).data!,
+    !!id,
+  );
+}
+
+/** The version a reference stands for ('$Default', '$Latest' or a number), as the service resolves it. */
+export function useLaunchVersion(id: string | undefined, ref: string | undefined) {
+  const api = useApi();
+  const { interval } = useAutoRefresh();
+  return useQuery<LaunchTemplateVersion>({
+    queryKey: [...keys.launchTemplates, 'versions', id, 'ref', ref],
+    queryFn: async () =>
+      (await api.asg.GET('/v2/launch-templates/{launch_template_id}/versions/{version}', { params: { path: { launch_template_id: id!, version: ref! } } })).data!,
+    enabled: !!id && !!ref,
+    refetchInterval: interval,
+    retry: false,
+  });
+}
+
+/** GET of the BFF engine API with the token; a 401 asks WebAdmin for a fresh token. */
+function useEngine<T>(key: readonly string[], path: string, pick: (body: any) => T) {
   const { state, refreshToken } = useAuth();
   const token = state.status === 'ready' ? state.token : '';
   const { interval } = useAutoRefresh();
   return useQuery({
     queryKey: [...key, token],
-    queryFn: async (): Promise<T[]> => {
+    queryFn: async (): Promise<T> => {
       const r = await fetch(path, { headers: { 'X-Auth-Token': token } });
       const body = await r.json().catch(() => null);
       if (r.status === 401) refreshToken();
       if (!r.ok) throw ApiError.fromBody(r.status, body);
-      return body[field];
+      return pick(body);
     },
     enabled: !!token,
     retry: false,
@@ -116,16 +175,31 @@ function useEngineList<T>(key: readonly string[], path: string, field: string) {
  * leave the map empty and the UI falls back to the name the controller gives.
  */
 export function useVms() {
-  const q = useEngineList<EngineVm>(keys.vms, './api/engine/vms', 'vms');
+  const q = useEngine<EngineVm[]>(keys.vms, './api/engine/vms', (b) => b.vms);
   const byId = new Map((q.data ?? []).map((v) => [v.id, v]));
   return { ...q, byId };
 }
 
-/** Templates from the engine (names for template_id, the choice in the group dialog). */
+/** Templates from the engine (names for template_id, the choice in the launch template dialog). */
 export function useTemplates() {
-  const q = useEngineList<EngineTemplate>(keys.templates, './api/engine/templates', 'templates');
+  const q = useEngine<EngineTemplate[]>(keys.templates, './api/engine/templates', (b) => b.templates);
   const byId = new Map((q.data ?? []).map((v) => [v.id, v]));
   return { ...q, byId };
+}
+
+export type CatalogKind = Exclude<keyof EngineCatalog, 'unavailable'>;
+
+/**
+ * What a launch template version may name (clusters, hosts, profiles, affinity, instance
+ * types). `names` resolves an id of any kind; `has(kind)` tells whether the engine gave
+ * that list (without it the dialogs take IDs).
+ */
+export function useCatalog() {
+  const q = useEngine<EngineCatalog>(keys.catalog, './api/engine/catalog', (b) => b);
+  const byId = new Map<string, EngineItem>();
+  for (const [k, items] of Object.entries(q.data ?? {})) if (k !== 'unavailable') for (const x of items as EngineItem[]) byId.set(x.id, x);
+  const has = (kind: CatalogKind) => !!q.data && !q.data.unavailable.includes(kind);
+  return { ...q, byId, has };
 }
 
 /**

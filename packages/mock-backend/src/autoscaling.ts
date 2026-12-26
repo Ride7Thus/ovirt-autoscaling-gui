@@ -5,6 +5,7 @@
 // 404, 409). There is no controller: desired_capacity changes, instances do
 // not follow.
 import type { ClusterProfile, Group, Instance, Policy } from '@asg-ui/shared';
+import { checkLaunch, DEFAULT_VERSION, launchHandlers } from './launch';
 import { HttpError, notFound, type Session } from './state';
 
 export interface Req {
@@ -75,10 +76,13 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       const b = r.body;
       checkMinMax(b.min_size, b.max_size);
       checkProfile(s, b.cluster_configuration_profile_id);
+      const version = b.launch_template_version ?? DEFAULT_VERSION;
+      checkLaunch(s, b.launch_template_id, version, b.naming_template);
       const at = s.now();
       const g: Group = {
         name: b.name,
-        template_id: b.template_id,
+        launch_template_id: b.launch_template_id,
+        launch_template_version: version,
         cluster_configuration_profile_id: b.cluster_configuration_profile_id,
         min_size: b.min_size,
         max_size: b.max_size,
@@ -88,8 +92,6 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
         tags: b.tags ?? {},
         soft_scale_down_enabled: b.soft_scale_down_enabled ?? true,
         kubernetes_node: b.kubernetes_node ?? false,
-        vm_cpu: b.vm_cpu ?? null,
-        vm_ram: b.vm_ram ?? null,
         id: s.uuid(),
         marked_for_deletion: false,
         created_at: at,
@@ -103,12 +105,20 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       const g = group(s, r.params.group_id);
       const b = r.body as Record<string, unknown>;
       checkMinMax(b.min_size as number | null, b.max_size as number | null);
-      // like the API: null leaves a field as it is, but vm_cpu / vm_ram null means "the template's"
-      const data = Object.fromEntries(Object.entries(b).filter(([k, v]) => v !== null || k === 'vm_cpu' || k === 'vm_ram'));
+      // like the API: null leaves a field as it is
+      const data = Object.fromEntries(Object.entries(b).filter(([, v]) => v !== null));
       const min = (data.min_size as number | undefined) ?? g.min_size;
       const max = (data.max_size as number | undefined) ?? g.max_size;
       if (min > max) throw new HttpError(422, `min_size (${min}) must not exceed max_size (${max})`);
       if (data.cluster_configuration_profile_id) checkProfile(s, data.cluster_configuration_profile_id as string);
+      if (['launch_template_id', 'launch_template_version', 'naming_template'].some((k) => k in data)) {
+        checkLaunch(
+          s,
+          (data.launch_template_id as string | undefined) ?? g.launch_template_id,
+          (data.launch_template_version as string | undefined) ?? g.launch_template_version ?? DEFAULT_VERSION,
+          (data.naming_template as string | undefined) ?? g.naming_template,
+        );
+      }
       Object.assign(g, data, { updated_at: s.now() });
       return ok(g);
     },
@@ -226,5 +236,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       inst.updated_at = s.now();
       return ok(inst, 202);
     },
+
+    ...launchHandlers,
   };
 }

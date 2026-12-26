@@ -7,8 +7,13 @@ oVirt WebAdmin UI for [ovirt-autoscaling](https://github.com/Ride7Thus/ovirt-aut
   what needs attention.
 - Autoscaling groups: create, edit, set desired capacity, remove; details with
   instances and scaling policies.
-- Instances: lifecycle state, VM status and host, terminate (drain or
-  immediately, with or without decrementing the desired capacity).
+- Launch templates: what the VMs of a group start with (oVirt template,
+  size or instance type, vNIC profiles, placement, cloud-init / ignition /
+  sysprep, custom properties) in immutable versions; Default and Latest,
+  compare two versions, new version with the objects of the engine.
+- Instances: lifecycle state, launch template version, VM status and host,
+  terminate (drain or immediately, with or without decrementing the desired
+  capacity).
 - Cluster profiles and service info. English and Russian.
 
 The WebAdmin plugin only adds the menu item; the UI is a React + PatternFly 5

@@ -7,10 +7,11 @@ interface Toast {
   title: string;
 }
 
-const Ctx = createContext<{ success(t: string): void; error(t: string): void; info(t: string): void }>({
+const Ctx = createContext<{ success(t: string): void; error(t: string): void; info(t: string): void; warning(t: string): void }>({
   success: () => {},
   error: () => {},
   info: () => {},
+  warning: () => {},
 });
 
 let nextId = 1;
@@ -22,7 +23,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     setToasts((t) => [...t, { id, variant, title }]);
     window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 6000);
   }, []);
-  const api = useMemo(() => ({ success: (t: string) => push('success', t), error: (t: string) => push('danger', t), info: (t: string) => push('info', t) }), [push]);
+  const api = useMemo(
+    () => ({ success: (t: string) => push('success', t), error: (t: string) => push('danger', t), info: (t: string) => push('info', t), warning: (t: string) => push('warning', t) }),
+    [push],
+  );
   return (
     <Ctx.Provider value={api}>
       {children}

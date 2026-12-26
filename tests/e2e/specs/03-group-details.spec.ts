@@ -9,7 +9,10 @@ test.describe('Group details', () => {
     await page.getByTestId('link-web-frontend').click();
     await expect(page.getByTestId('page-title')).toHaveText('web-frontend');
     const fields = page.getByTestId('fields');
-    await expect(fields).toContainText('web-template — Production · 2 vCPU · 4 GiB');
+    await expect(page.getByTestId('group-lt')).toHaveText('web-frontend');
+    await expect(page.getByTestId('group-version')).toHaveText('Default (now 2)');
+    await expect(page.getByTestId('group-size')).toHaveText('4 vCPU · 8 GiB');
+    await expect(fields).toContainText('web-template');
     await expect(fields).toContainText('64 vCPU · 256 GiB');
     await expect(fields).toContainText('2 / 3 / 10');
     await expect(fields).toContainText('team=web');
@@ -34,6 +37,9 @@ test.describe('Group details', () => {
     await expect(list.getByRole('row')).toHaveCount(5);
     await expect(list.getByRole('row').filter({ hasText: 'Failed' })).toHaveCount(1);
     await expect(list.getByRole('row').filter({ hasText: 'Pending' })).toContainText('image_locked');
+    // the group launches version 1: every instance has the current version
+    await expect(list.getByTestId('instance-version-1')).toHaveCount(4);
+    await expect(list).not.toContainText('not current');
     await shot(page, S, '03-instances');
 
     await selectRow(page, 'group-instances', 'Failed');
@@ -64,7 +70,8 @@ test.describe('Group details', () => {
     await page.getByTestId('action-edit').click();
     const e = dialog(page, 'group');
     await expect(e.locator('#group-k8s')).toBeChecked();
-    await expect(e.locator('#group-template')).toHaveValue(/.+/);
+    await expect(e.locator('#group-lt')).toHaveValue(/.+/);
+    await expect(e.locator('#group-version')).toHaveValue('$Latest');
     await expect(e.locator('#tag-key-0')).toHaveValue('kubernetes.io/cluster');
     await expect(e.locator('#tag-value-0')).toHaveValue('staging');
     await shot(page, S, '05-edit-k8s-group');

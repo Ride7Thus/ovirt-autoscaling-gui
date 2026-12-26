@@ -16,7 +16,8 @@ export async function newSession(scenario: Scenario = 'default'): Promise<string
 /**
  * Makes the next `times` calls of an operation fail: "asg:list_groups" (an
  * operationId of the contract; use a status the contract documents, e.g.
- * 502) or "engine:listVms" / "engine:listTemplates" (the fake engine).
+ * 502) or "engine:listVms" / "engine:listTemplates" / "engine:listClusters" /
+ * "engine:listInstanceTypes" ... (the fake engine, see mock-backend/src/server.ts).
  */
 export async function injectFault(token: string, op: string, status = 502, message = 'Injected failure', times = 1) {
   const r = await fetch(`${MOCK_URL}/__mock/sessions/${token}/faults`, {
@@ -28,7 +29,20 @@ export async function injectFault(token: string, op: string, status = 502, messa
 }
 
 export interface MockState {
-  groups: { id: string; name: string; desired_capacity: number; min_size: number; max_size: number; marked_for_deletion: boolean; scaling_mode: string; tags: Record<string, string>; vm_cpu: number | null }[];
+  groups: {
+    id: string;
+    name: string;
+    desired_capacity: number;
+    min_size: number;
+    max_size: number;
+    marked_for_deletion: boolean;
+    scaling_mode: string;
+    tags: Record<string, string>;
+    launch_template_id: string;
+    launch_template_version: string;
+  }[];
+  launchTemplates: { id: string; name: string; description: string | null; default_version: number; latest_version: number }[];
+  launchVersions: (Record<string, unknown> & { launch_template_id: string; version_number: number })[];
   policies: { id: string; autoscaling_group_id: string; metric_name: string; threshold: number }[];
   profiles: { id: string; cpu_max: number; ram_max: number }[];
   instances: { instance_id: string; autoscaling_group_id: string | null; termination_requested: string | null }[];

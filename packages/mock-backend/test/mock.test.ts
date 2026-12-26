@@ -99,3 +99,94 @@ describe('mock backend', () => {
     expect(v.filter((x) => x.kind === 'request')).toHaveLength(1);
   });
 });
+
+describe('launch templates', () => {
+  let tok = '';
+  const call = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, body?: unknown) =>
+    mock.inject({
+      method,
+      url: `/autoscaling${url}`,
+      headers: { 'x-auth-token': tok, ...(body ? { 'content-type': 'application/json' } : {}) },
+      payload: body ? JSON.stringify(body) : undefined,
+    });
+  const template = async (name: string) => ((await call('GET', '/v2/launch-templates')).json() as { id: string; name: string }[]).find((x) => x.name === name)!.id;
+  const versions = async (id: string) => ((await call('GET', `/v2/launch-templates/${id}/versions`)).json() as { version_number: number }[]).map((v) => v.version_number);
+
+  beforeAll(async () => {
+    tok = (await mock.inject({ method: 'POST', url: '/__mock/sessions', payload: { scenario: 'default' } })).json().token;
+  });
+
+  it('resolves $Default and $Latest; lists versions newest first', async () => {
+    const web = await template('web-frontend');
+    expect((await call('GET', `/v2/launch-templates/${web}`)).json()).toMatchObject({ default_version: 2, latest_version: 3 });
+    expect((await call('GET', `/v2/launch-templates/${web}/versions/%24Latest`)).json().version_number).toBe(3);
+    expect((await call('GET', `/v2/launch-templates/${web}/versions/$Default`)).json()).toMatchObject({ version_number: 2, cpu: 4, memory_gb: 8, init_kind: 'cloud_init' });
+    expect(await versions(web)).toEqual([3, 2, 1]);
+    expect((await call('GET', `/v2/launch-templates/${web}/versions/7`)).statusCode).toBe(404);
+  });
+
+  it('makes a version from a source version; a static address is a warning', async () => {
+    const web = await template('web-frontend');
+    const v1 = (await call('GET', `/v2/launch-templates/${web}/versions/1`)).json();
+    const r = await call('POST', `/v2/launch-templates/${web}/versions`, {
+      source_version: 1,
+      memory_gb: 12,
+      initialization: { custom_script: '#cloud-config\nhostname: {{ vm_name }}\n', nic_configurations: [{ name: 'eth0', boot_protocol: 'static', address: '10.0.0.5', netmask: '255.255.255.0' }] },
+    });
+    expect(r.statusCode).toBe(201);
+    expect(r.json()).toMatchObject({ version_number: 4, template_id: v1.template_id, memory_gb: 12, vnic_profiles: v1.vnic_profiles, tags: { tier: 'web' } });
+    expect(r.json().warnings).toEqual([expect.stringMatching(/static address 10\.0\.0\.5/)]);
+    expect((await call('GET', `/v2/launch-templates/${web}`)).json()).toMatchObject({ default_version: 2, latest_version: 4 });
+  });
+
+  it('checks a new version against the engine', async () => {
+    const web = await template('web-frontend');
+    const bad = async (body: unknown, detail: RegExp) => {
+      const r = await call('POST', `/v2/launch-templates/${web}/versions`, { source_version: 2, ...(body as object) });
+      expect(r.statusCode).toBe(422);
+      expect(JSON.stringify(r.json().detail)).toMatch(detail);
+    };
+    await bad({ template_id: '00000000-0000-4000-8000-000000000000' }, /Not found in the engine: template/);
+    await bad({ disk_size_gb: 10 }, /disks only grow/);
+    await bad({ instance_type_id: '00000000-0000-4000-8000-000000000001' }, /together with instance_type_id/);
+    await bad({ initialization: { custom_script: 'echo {{ hostname }}' } }, /unknown placeholder\(s\) hostname/);
+    await bad({ initialization: { custom_script: '- a list' } }, /YAML mapping/);
+    const k8s = await template('k8s-node');
+    const r = await call('POST', `/v2/launch-templates/${k8s}/versions`, {
+      source_version: 1,
+      initialization: { custom_script: JSON.stringify({ storage: { files: [{ path: '/etc/hostname' }] } }) },
+    });
+    expect(r.json().detail).toMatch(/must not write \/etc\/hostname/);
+  });
+
+  it('keeps the versions groups and instances use', async () => {
+    const web = await template('web-frontend');
+    const del = (n: number) => call('DELETE', `/v2/launch-templates/${web}/versions/${n}`);
+    expect((await del(2)).json().detail).toMatch(/default version cannot be deleted/);
+    expect((await del(4)).json().detail).toMatch(/latest version cannot be deleted/);
+    expect((await del(1)).json().detail).toMatch(/Instances were created with version 1/);
+    expect((await del(3)).statusCode).toBe(204);
+    expect(await versions(web)).toEqual([4, 2, 1]);
+    expect((await call('DELETE', `/v2/launch-templates/${web}`)).json().detail).toMatch(/used by autoscaling group\(s\): web-frontend/);
+  });
+
+  it('launches groups from existing versions; sysprep names are short', async () => {
+    const groups = (await call('GET', '/v2/groups')).json() as { id: string; name: string; launch_template_id: string; cluster_configuration_profile_id: string }[];
+    const g = groups.find((x) => x.name === 'web-frontend')!;
+    const r = await call('PATCH', `/v2/groups/${g.id}`, { launch_template_version: '9' });
+    expect(r.statusCode).toBe(422);
+    expect(r.json().detail).toMatch(/has no version 9/);
+    const win = await template('windows-iis');
+    const group = { name: 'iis', launch_template_id: win, cluster_configuration_profile_id: g.cluster_configuration_profile_id, min_size: 0, max_size: 2, desired_capacity: 0 };
+    expect((await call('POST', '/v2/groups', { ...group, naming_template: 'iis-frontend' })).json().detail).toMatch(/naming_template may have at most 8/);
+    const created = await call('POST', '/v2/groups', { ...group, naming_template: 'iis' });
+    expect(created.statusCode).toBe(201);
+    expect(created.json()).toMatchObject({ launch_template_version: '$Default' });
+    expect((await call('DELETE', `/v2/launch-templates/${win}`)).statusCode).toBe(409);
+  });
+
+  it('answers inside the contract', async () => {
+    const v = (await violations()) as { kind: string; token?: string }[];
+    expect(v.filter((x) => x.token === tok)).toEqual([]);
+  });
+});

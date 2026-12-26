@@ -1172,6 +1172,588 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /v2/launch-templates:
+    get:
+      tags:
+      - launch templates
+      summary: List Launch Templates
+      operationId: list_launch_templates
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/LaunchTemplate'
+                type: array
+                title: Response List Launch Templates
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+    post:
+      tags:
+      - launch templates
+      summary: Create Launch Template
+      description: A launch template with its version 1, which is the default and the latest one
+      operationId: create_launch_template
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LaunchTemplateCreate'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LaunchTemplate'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The name is taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+  /v2/launch-templates/{launch_template_id}:
+    get:
+      tags:
+      - launch templates
+      summary: Get Launch Template
+      operationId: get_launch_template
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: launch_template_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Launch Template Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LaunchTemplate'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      tags:
+      - launch templates
+      summary: Update Launch Template
+      description: 'default_version: groups with ''$Default'' launch that version from now on'
+      operationId: update_launch_template
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: launch_template_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Launch Template Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LaunchTemplateUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LaunchTemplate'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The name is taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags:
+      - launch templates
+      summary: Delete Launch Template
+      operationId: delete_launch_template
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: launch_template_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Launch Template Id
+      responses:
+        '204':
+          description: Successful Response
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: A group uses the launch template
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/launch-templates/{launch_template_id}/versions:
+    get:
+      tags:
+      - launch templates
+      summary: List Launch Template Versions
+      description: The newest first
+      operationId: list_launch_template_versions
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: launch_template_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Launch Template Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LaunchTemplateVersion'
+                title: Response List Launch Template Versions
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      tags:
+      - launch templates
+      summary: Create Launch Template Version
+      description: |-
+        Versions are never changed: a change is a new version. It becomes the latest one, so groups
+        with '$Latest' launch it from now on; the default version stays.
+
+        The engine objects it names must exist; custom_script must be what the OS of the template
+        reads (cloud-config YAML, ignition JSON without /etc/hostname, sysprep XML). warnings tells
+        what is accepted but may not work as expected (a static IP address for more than one VM).
+      operationId: create_launch_template_version
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: launch_template_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Launch Template Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LaunchTemplateVersionCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LaunchTemplateVersion'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/launch-templates/{launch_template_id}/versions/{version}:
+    get:
+      tags:
+      - launch templates
+      summary: Get Launch Template Version
+      operationId: get_launch_template_version
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: launch_template_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Launch Template Id
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^(\$Default|\$Latest|[1-9][0-9]{0,8})$
+          description: A version number, '$Default' or '$Latest'
+          title: Version
+        description: A version number, '$Default' or '$Latest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LaunchTemplateVersion'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags:
+      - launch templates
+      summary: Delete Launch Template Version
+      operationId: delete_launch_template_version
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: launch_template_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Launch Template Id
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: integer
+          exclusiveMinimum: 0
+          title: Version
+      responses:
+        '204':
+          description: Successful Response
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The default or latest version, or one groups or instances use
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /v2/instances:
     get:
       tags:
@@ -1460,6 +2042,20 @@ components:
       - healthy
       - leader
       title: ControllerInfo
+    CustomProperty:
+      properties:
+        name:
+          type: string
+          minLength: 1
+          title: Name
+        value:
+          type: string
+          title: Value
+      type: object
+      required:
+      - name
+      - value
+      title: CustomProperty
     DesiredCapacity:
       properties:
         desired_capacity:
@@ -1518,10 +2114,16 @@ components:
         name:
           type: string
           title: Name
-        template_id:
+        launch_template_id:
           type: string
           format: uuid
-          title: Template Id
+          title: Launch Template Id
+        launch_template_version:
+          type: string
+          pattern: ^(\$Default|\$Latest|[1-9][0-9]{0,8})$
+          title: Launch Template Version
+          description: A version number, '$Default' or '$Latest'
+          default: $Default
         cluster_configuration_profile_id:
           type: string
           format: uuid
@@ -1562,16 +2164,6 @@ components:
           type: boolean
           title: Kubernetes Node
           default: false
-        vm_cpu:
-          anyOf:
-          - type: integer
-          - type: 'null'
-          title: Vm Cpu
-        vm_ram:
-          anyOf:
-          - type: integer
-          - type: 'null'
-          title: Vm Ram
         id:
           type: string
           format: uuid
@@ -1591,7 +2183,7 @@ components:
       type: object
       required:
       - name
-      - template_id
+      - launch_template_id
       - cluster_configuration_profile_id
       - min_size
       - max_size
@@ -1607,10 +2199,16 @@ components:
           type: string
           minLength: 1
           title: Name
-        template_id:
+        launch_template_id:
           type: string
           format: uuid
-          title: Template Id
+          title: Launch Template Id
+        launch_template_version:
+          type: string
+          pattern: ^(\$Default|\$Latest|[1-9][0-9]{0,8})$
+          title: Launch Template Version
+          description: A version number, '$Default' or '$Latest'
+          default: $Default
         cluster_configuration_profile_id:
           type: string
           format: uuid
@@ -1655,24 +2253,10 @@ components:
           type: boolean
           title: Kubernetes Node
           default: false
-        vm_cpu:
-          anyOf:
-          - type: integer
-            exclusiveMinimum: 0.0
-          - type: 'null'
-          title: Vm Cpu
-          description: vCPUs of new VMs instead of the template's
-        vm_ram:
-          anyOf:
-          - type: integer
-            exclusiveMinimum: 0.0
-          - type: 'null'
-          title: Vm Ram
-          description: GiB of RAM of new VMs instead of the template's
       type: object
       required:
       - name
-      - template_id
+      - launch_template_id
       - cluster_configuration_profile_id
       - min_size
       - max_size
@@ -1687,12 +2271,19 @@ components:
             minLength: 1
           - type: 'null'
           title: Name
-        template_id:
+        launch_template_id:
           anyOf:
           - type: string
             format: uuid
           - type: 'null'
-          title: Template Id
+          title: Launch Template Id
+        launch_template_version:
+          anyOf:
+          - type: string
+            pattern: ^(\$Default|\$Latest|[1-9][0-9]{0,8})$
+            description: A version number, '$Default' or '$Latest'
+          - type: 'null'
+          title: Launch Template Version
         cluster_configuration_profile_id:
           anyOf:
           - type: string
@@ -1752,21 +2343,9 @@ components:
           - type: boolean
           - type: 'null'
           title: Kubernetes Node
-        vm_cpu:
-          anyOf:
-          - type: integer
-            exclusiveMinimum: 0.0
-          - type: 'null'
-          title: Vm Cpu
-        vm_ram:
-          anyOf:
-          - type: integer
-            exclusiveMinimum: 0.0
-          - type: 'null'
-          title: Vm Ram
       type: object
       title: GroupUpdate
-      description: Only the fields given change; vm_cpu / vm_ram may be set to null (the template's again)
+      description: Only the fields given change
     Info:
       properties:
         version:
@@ -1795,6 +2374,61 @@ components:
       - auth_plugin
       - controller
       title: Info
+    Initialization:
+      properties:
+        custom_script:
+          anyOf:
+          - type: string
+            maxLength: 65536
+          - type: 'null'
+          title: Custom Script
+        user_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: User Name
+        authorized_ssh_keys:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Authorized Ssh Keys
+        dns_servers:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Dns Servers
+          description: Separated by spaces
+        dns_search:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Dns Search
+          description: Separated by spaces
+        timezone:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Timezone
+        regenerate_ssh_keys:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Regenerate Ssh Keys
+          description: True when not given
+        nic_configurations:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/NicConfiguration'
+            type: array
+          - type: 'null'
+          title: Nic Configurations
+      type: object
+      title: Initialization
+      description: |-
+        Laid over the initialization of the template: the fields given replace the template's, the
+        others stay. The VM name always becomes the host name. custom_script is cloud-init
+        cloud-config (YAML), an ignition config (JSON) or a sysprep answer file (XML), as the OS of
+        the template needs; it may use {{ vm_name }}, {{ vm_id }}, {{ group }} and {{ tags.<key> }}.
     Instance:
       properties:
         instance_id:
@@ -1814,6 +2448,17 @@ components:
             format: uuid
           - type: 'null'
           title: Autoscaling Group Id
+        launch_template_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Launch Template Id
+        launch_template_version:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Launch Template Version
         id:
           type: string
           format: uuid
@@ -1850,6 +2495,465 @@ components:
       title: Instance
       description: instance_id is the oVirt VM id; id is the row id (its last 6 characters end the VM
         name)
+    LaunchTemplate:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        description:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Description
+        default_version:
+          type: integer
+          title: Default Version
+        latest_version:
+          type: integer
+          title: Latest Version
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - id
+      - name
+      - default_version
+      - latest_version
+      - created_at
+      - updated_at
+      title: LaunchTemplate
+      description: default_version is what groups with '$Default' launch, latest_version what '$Latest'
+        ones do
+    LaunchTemplateCreate:
+      properties:
+        name:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Name
+        description:
+          anyOf:
+          - type: string
+            maxLength: 255
+          - type: 'null'
+          title: Description
+        version:
+          $ref: '#/components/schemas/LaunchTemplateData'
+          description: The data of version 1
+      type: object
+      required:
+      - name
+      - version
+      title: LaunchTemplateCreate
+    LaunchTemplateData:
+      properties:
+        description:
+          anyOf:
+          - type: string
+            maxLength: 255
+          - type: 'null'
+          title: Description
+        template_id:
+          type: string
+          format: uuid
+          title: Template Id
+          description: The oVirt template the VM is cloned from
+        cluster_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Cluster Id
+          description: The template's cluster when not given
+        cpu:
+          anyOf:
+          - type: integer
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Cpu
+          description: vCPUs instead of the template's
+        memory_gb:
+          anyOf:
+          - type: integer
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Memory Gb
+          description: GiB of RAM instead of the template's
+        instance_type_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Instance Type Id
+          description: Sizes the VM; not together with cpu / memory_gb
+        cpu_profile_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Cpu Profile Id
+        disk_size_gb:
+          anyOf:
+          - type: integer
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Disk Size Gb
+          description: The boot disk is grown to this size before the first start
+        vnic_profiles:
+          items:
+            $ref: '#/components/schemas/VnicProfileAssignment'
+          type: array
+          title: Vnic Profiles
+        placement:
+          anyOf:
+          - $ref: '#/components/schemas/Placement'
+          - type: 'null'
+        custom_properties:
+          items:
+            $ref: '#/components/schemas/CustomProperty'
+          type: array
+          title: Custom Properties
+        initialization:
+          anyOf:
+          - $ref: '#/components/schemas/Initialization'
+          - type: 'null'
+        tags:
+          additionalProperties:
+            type: string
+            maxLength: 256
+          propertyNames:
+            maxLength: 128
+            minLength: 1
+          type: object
+          title: Tags
+          description: Tags of the instances; a group tag with the same key wins
+      type: object
+      required:
+      - template_id
+      title: LaunchTemplateData
+      description: What a VM is started with, like the data of an EC2 launch template version
+    LaunchTemplateUpdate:
+      properties:
+        name:
+          anyOf:
+          - type: string
+            maxLength: 128
+            minLength: 1
+          - type: 'null'
+          title: Name
+        description:
+          anyOf:
+          - type: string
+            maxLength: 255
+          - type: 'null'
+          title: Description
+        default_version:
+          anyOf:
+          - type: integer
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Default Version
+      type: object
+      title: LaunchTemplateUpdate
+    LaunchTemplateVersion:
+      properties:
+        description:
+          anyOf:
+          - type: string
+            maxLength: 255
+          - type: 'null'
+          title: Description
+        template_id:
+          type: string
+          format: uuid
+          title: Template Id
+          description: The oVirt template the VM is cloned from
+        cluster_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Cluster Id
+          description: The template's cluster when not given
+        cpu:
+          anyOf:
+          - type: integer
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Cpu
+          description: vCPUs instead of the template's
+        memory_gb:
+          anyOf:
+          - type: integer
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Memory Gb
+          description: GiB of RAM instead of the template's
+        instance_type_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Instance Type Id
+          description: Sizes the VM; not together with cpu / memory_gb
+        cpu_profile_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Cpu Profile Id
+        disk_size_gb:
+          anyOf:
+          - type: integer
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Disk Size Gb
+          description: The boot disk is grown to this size before the first start
+        vnic_profiles:
+          items:
+            $ref: '#/components/schemas/VnicProfileAssignment'
+          type: array
+          title: Vnic Profiles
+        placement:
+          anyOf:
+          - $ref: '#/components/schemas/Placement'
+          - type: 'null'
+        custom_properties:
+          items:
+            $ref: '#/components/schemas/CustomProperty'
+          type: array
+          title: Custom Properties
+        initialization:
+          anyOf:
+          - $ref: '#/components/schemas/Initialization'
+          - type: 'null'
+        tags:
+          additionalProperties:
+            type: string
+            maxLength: 256
+          propertyNames:
+            maxLength: 128
+            minLength: 1
+          type: object
+          title: Tags
+          description: Tags of the instances; a group tag with the same key wins
+        id:
+          type: string
+          format: uuid
+          title: Id
+        launch_template_id:
+          type: string
+          format: uuid
+          title: Launch Template Id
+        version_number:
+          type: integer
+          title: Version Number
+        init_kind:
+          anyOf:
+          - type: string
+            enum:
+            - cloud_init
+            - ignition
+            - sysprep
+          - type: 'null'
+          title: Init Kind
+          description: From the OS type of the template
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        warnings:
+          items:
+            type: string
+          type: array
+          title: Warnings
+          description: 'Only in the answer to its creation: what may not work as expected'
+      type: object
+      required:
+      - template_id
+      - id
+      - launch_template_id
+      - version_number
+      - created_at
+      title: LaunchTemplateVersion
+    LaunchTemplateVersionCreate:
+      properties:
+        description:
+          anyOf:
+          - type: string
+            maxLength: 255
+          - type: 'null'
+          title: Description
+        template_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Template Id
+          description: Required without source_version
+        cluster_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Cluster Id
+          description: The template's cluster when not given
+        cpu:
+          anyOf:
+          - type: integer
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Cpu
+          description: vCPUs instead of the template's
+        memory_gb:
+          anyOf:
+          - type: integer
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Memory Gb
+          description: GiB of RAM instead of the template's
+        instance_type_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Instance Type Id
+          description: Sizes the VM; not together with cpu / memory_gb
+        cpu_profile_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Cpu Profile Id
+        disk_size_gb:
+          anyOf:
+          - type: integer
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Disk Size Gb
+          description: The boot disk is grown to this size before the first start
+        vnic_profiles:
+          items:
+            $ref: '#/components/schemas/VnicProfileAssignment'
+          type: array
+          title: Vnic Profiles
+        placement:
+          anyOf:
+          - $ref: '#/components/schemas/Placement'
+          - type: 'null'
+        custom_properties:
+          items:
+            $ref: '#/components/schemas/CustomProperty'
+          type: array
+          title: Custom Properties
+        initialization:
+          anyOf:
+          - $ref: '#/components/schemas/Initialization'
+          - type: 'null'
+        tags:
+          additionalProperties:
+            type: string
+            maxLength: 256
+          propertyNames:
+            maxLength: 128
+            minLength: 1
+          type: object
+          title: Tags
+          description: Tags of the instances; a group tag with the same key wins
+        source_version:
+          anyOf:
+          - type: integer
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Source Version
+      type: object
+      title: LaunchTemplateVersionCreate
+      description: |-
+        A new version, which becomes the latest: the data of source_version with the fields given
+        here laid over it, or, without source_version, these fields alone
+    NicConfiguration:
+      properties:
+        name:
+          type: string
+          minLength: 1
+          title: Name
+          description: NIC name in the guest, e.g. eth0
+        boot_protocol:
+          type: string
+          enum:
+          - dhcp
+          - static
+          - none
+          title: Boot Protocol
+          default: dhcp
+        address:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Address
+        netmask:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Netmask
+        gateway:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Gateway
+        on_boot:
+          type: boolean
+          title: On Boot
+          default: true
+      type: object
+      required:
+      - name
+      title: NicConfiguration
+      description: Network of a guest NIC set by cloud-init / sysprep
+    Placement:
+      properties:
+        affinity:
+          anyOf:
+          - type: string
+            enum:
+            - migratable
+            - user_migratable
+            - pinned
+          - type: 'null'
+          title: Affinity
+        host_ids:
+          items:
+            type: string
+            format: uuid
+          type: array
+          title: Host Ids
+          description: Hosts the VM may run on
+        affinity_group_ids:
+          items:
+            type: string
+            format: uuid
+          type: array
+          title: Affinity Group Ids
+          description: Affinity groups of the cluster the VM is added to
+        affinity_label_ids:
+          items:
+            type: string
+            format: uuid
+          type: array
+          title: Affinity Label Ids
+          description: Affinity labels of the VM
+      type: object
+      title: Placement
     Policy:
       properties:
         metric_name:
@@ -2031,6 +3135,23 @@ components:
       - username
       - password
       title: TokenRequest
+    VnicProfileAssignment:
+      properties:
+        nic:
+          type: string
+          minLength: 1
+          title: Nic
+          description: NIC name in oVirt, e.g. nic1
+        vnic_profile_id:
+          type: string
+          format: uuid
+          title: Vnic Profile Id
+      type: object
+      required:
+      - nic
+      - vnic_profile_id
+      title: VnicProfileAssignment
+      description: The vNIC profile of a VM NIC; a NIC the template does not have is added
   securitySchemes:
     HTTPBearer:
       type: http

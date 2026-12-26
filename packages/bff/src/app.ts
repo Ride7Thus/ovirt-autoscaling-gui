@@ -6,7 +6,9 @@
 //
 //   /api/autoscaling/*      -> AUTOSCALING_URL/* (the API v2 under /v2, /healthz)
 //   /api/engine/vms         -> names, status, cluster and host of the VMs
-//   /api/engine/templates   -> templates (not Blank) with cluster, vCPUs and memory
+//   /api/engine/templates   -> templates (not Blank) with cluster, vCPUs, memory and OS type
+//   /api/engine/catalog     -> what a launch template version may name: clusters, hosts,
+//                              instance types, vNIC profiles, CPU profiles, affinity groups / labels
 //   /api/capabilities, /healthz
 //
 // The engine lists are read without ?follow (the engine answers 500 for the
@@ -38,9 +40,30 @@ interface TemplateView {
   cluster?: string;
   cpus?: number;
   memoryMiB?: number;
+  os?: string;
+}
+
+interface CatalogItem {
+  id: string;
+  name: string;
+  cluster?: string;
+  clusterId?: string;
+  network?: string;
+  cpus?: number;
+  memoryMiB?: number;
 }
 
 type EngineList = Record<string, any[] | undefined>;
+
+/** vCPUs and MiB of a template or an instance type (the engine sends numbers as strings). */
+function size(x: { cpu?: { topology?: { sockets?: string; cores?: string; threads?: string } }; memory?: string }) {
+  const topo = x.cpu?.topology;
+  const cpus = topo ? Number(topo.sockets ?? 1) * Number(topo.cores ?? 1) * Number(topo.threads ?? 1) : undefined;
+  return {
+    cpus: cpus !== undefined && Number.isFinite(cpus) ? cpus : undefined,
+    memoryMiB: x.memory ? Math.round(Number(x.memory) / 1024 / 1024) : undefined,
+  };
+}
 
 export function buildApp(cfg: Config): FastifyInstance {
   const app = Fastify({ logger: { level: cfg.logLevel }, bodyLimit: 1024 * 1024 });
@@ -104,20 +127,21 @@ export function buildApp(cfg: Config): FastifyInstance {
     }
   }
 
-  function engineRoute<T>(path: string, load: (req: FastifyRequest, token: string) => Promise<T[]>, key: string) {
-    const cache = new Map<string, { at: number; items: T[] }>();
+  /** A GET of the BFF answered from the engine, kept per token for ENGINE_CACHE_SECONDS. */
+  function engineRoute<T extends object>(path: string, load: (req: FastifyRequest, token: string) => Promise<T>) {
+    const cache = new Map<string, { at: number; body: T }>();
     app.get(path, async (req, reply) => {
       if (!cfg.engineUrl) return fail(reply, 503, 'The engine API is not configured');
       const token = req.headers['x-auth-token'];
       if (typeof token !== 'string' || !token) return fail(reply, 401, 'An SSO token of the engine is required');
       const ckey = createHash('sha256').update(token).digest('hex');
       const hit = cache.get(ckey);
-      if (hit && Date.now() - hit.at < cfg.engineCacheSeconds * 1000) return { [key]: hit.items };
+      if (hit && Date.now() - hit.at < cfg.engineCacheSeconds * 1000) return hit.body;
       try {
-        const items = await load(req, token);
-        cache.set(ckey, { at: Date.now(), items });
+        const body = await load(req, token);
+        cache.set(ckey, { at: Date.now(), body });
         if (cache.size > 100) cache.delete(cache.keys().next().value as string);
-        return { [key]: items };
+        return body;
       } catch (e) {
         if (e instanceof EngineError) {
           req.log.warn({ status: e.status, url: e.url, body: e.body.slice(0, 500) }, 'engine answered an error');
@@ -130,43 +154,81 @@ export function buildApp(cfg: Config): FastifyInstance {
     });
   }
 
-  engineRoute<VmView>(
-    '/api/engine/vms',
-    async (req, token) => {
-      const [json, clusters, hosts] = await Promise.all([engineGet(token, 'vms'), namesOf(req, token, 'clusters', 'cluster'), namesOf(req, token, 'hosts', 'host')]);
-      return (json.vm ?? []).map((v) => ({
-        id: v.id,
-        name: v.name,
-        status: v.status,
-        cluster: v.cluster?.name ?? clusters.get(v.cluster?.id),
-        host: v.host?.name ?? hosts.get(v.host?.id),
-      }));
-    },
-    'vms',
-  );
+  engineRoute('/api/engine/vms', async (req, token) => {
+    const [json, clusters, hosts] = await Promise.all([engineGet(token, 'vms'), namesOf(req, token, 'clusters', 'cluster'), namesOf(req, token, 'hosts', 'host')]);
+    const vms: VmView[] = (json.vm ?? []).map((v) => ({
+      id: v.id,
+      name: v.name,
+      status: v.status,
+      cluster: v.cluster?.name ?? clusters.get(v.cluster?.id),
+      host: v.host?.name ?? hosts.get(v.host?.id),
+    }));
+    return { vms };
+  });
 
-  engineRoute<TemplateView>(
-    '/api/engine/templates',
-    async (req, token) => {
-      const [json, clusters] = await Promise.all([engineGet(token, 'templates'), namesOf(req, token, 'clusters', 'cluster')]);
-      return (json.template ?? [])
-        .filter((t) => t.id !== BLANK_TEMPLATE_ID)
-        .map((t) => {
-          const topo = t.cpu?.topology;
-          const cpus = topo ? Number(topo.sockets ?? 1) * Number(topo.cores ?? 1) * Number(topo.threads ?? 1) : undefined;
-          const number = t.version?.version_number;
-          return {
-            id: t.id,
-            name: t.name,
-            version: t.version?.version_name ?? (number && number !== '1' ? String(number) : undefined),
-            cluster: t.cluster?.name ?? clusters.get(t.cluster?.id),
-            cpus: Number.isFinite(cpus) ? cpus : undefined,
-            memoryMiB: t.memory ? Math.round(Number(t.memory) / 1024 / 1024) : undefined,
-          };
-        });
-    },
-    'templates',
-  );
+  engineRoute('/api/engine/templates', async (req, token) => {
+    const [json, clusters] = await Promise.all([engineGet(token, 'templates'), namesOf(req, token, 'clusters', 'cluster')]);
+    const templates: TemplateView[] = (json.template ?? [])
+      .filter((t) => t.id !== BLANK_TEMPLATE_ID)
+      .map((t) => {
+        const number = t.version?.version_number;
+        return {
+          id: t.id,
+          name: t.name,
+          version: t.version?.version_name ?? (number && number !== '1' ? String(number) : undefined),
+          cluster: t.cluster?.name ?? clusters.get(t.cluster?.id),
+          ...size(t),
+          os: t.os?.type,
+        };
+      });
+    return { templates };
+  });
+
+  // What a launch template version may name. Clusters are needed (affinity groups are read per
+  // cluster); every other list is optional: when the engine refuses it, it is empty and named in
+  // `unavailable`, and the dialog takes an ID there.
+  engineRoute('/api/engine/catalog', async (req, token) => {
+    const clusterList = (await engineGet(token, 'clusters')).cluster ?? [];
+    const clusterNames = new Map(clusterList.map((c) => [c.id as string, c.name as string]));
+    const unavailable: string[] = [];
+    const optional = async (what: string, load: () => Promise<CatalogItem[]>) => {
+      try {
+        return await load();
+      } catch (e) {
+        req.log.warn({ err: e }, `engine ${what} not available`);
+        unavailable.push(what);
+        return [];
+      }
+    };
+    const inCluster = (x: any): CatalogItem => ({ id: x.id, name: x.name, clusterId: x.cluster?.id, cluster: clusterNames.get(x.cluster?.id) });
+    const [hosts, instanceTypes, vnicProfiles, cpuProfiles, affinityGroups, affinityLabels] = await Promise.all([
+      optional('hosts', async () => ((await engineGet(token, 'hosts')).host ?? []).map(inCluster)),
+      optional('instanceTypes', async () => ((await engineGet(token, 'instancetypes')).instance_type ?? []).map((x) => ({ id: x.id, name: x.name, ...size(x) }))),
+      optional('vnicProfiles', async () => {
+        const [profiles, networks] = await Promise.all([engineGet(token, 'vnicprofiles'), namesOf(req, token, 'networks', 'network')]);
+        return (profiles.vnic_profile ?? []).map((x) => ({ id: x.id, name: x.name, network: networks.get(x.network?.id) }));
+      }),
+      optional('cpuProfiles', async () => ((await engineGet(token, 'cpuprofiles')).cpu_profile ?? []).map(inCluster)),
+      optional('affinityGroups', async () => {
+        const perCluster = await Promise.all(
+          clusterList.map(async (c) => ((await engineGet(token, `clusters/${c.id}/affinitygroups`)).affinity_group ?? []).map((x) => inCluster({ ...x, cluster: { id: c.id } }))),
+        );
+        return perCluster.flat();
+      }),
+      optional('affinityLabels', async () => ((await engineGet(token, 'affinitylabels')).affinity_label ?? []).map((x) => ({ id: x.id, name: x.name }))),
+    ]);
+    const byName = (a: CatalogItem, b: CatalogItem) => a.name.localeCompare(b.name);
+    return {
+      clusters: clusterList.map((c) => ({ id: c.id as string, name: c.name as string })).sort(byName),
+      hosts: hosts.sort(byName),
+      instanceTypes: instanceTypes.sort(byName),
+      vnicProfiles: vnicProfiles.sort(byName),
+      cpuProfiles: cpuProfiles.sort(byName),
+      affinityGroups: affinityGroups.sort(byName),
+      affinityLabels: affinityLabels.sort(byName),
+      unavailable,
+    };
+  });
 
   app.get('/api/capabilities', async () => ({ version: cfg.version, build: cfg.build, engine: !!cfg.engineUrl }));
   app.get('/healthz', async () => ({ ok: true, version: cfg.version, build: cfg.build }));

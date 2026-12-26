@@ -10,6 +10,10 @@ test.describe('Instances', () => {
     await expect(list.getByRole('row')).toHaveCount(12);
     await expect(list.getByRole('row').filter({ hasText: 'drain' })).toContainText('k8s-workers');
     await expect(list.getByRole('row').filter({ hasText: 'Terminating' })).toHaveCount(2);
+    // web-frontend launches version 2 now; one of its VMs still runs version 1
+    const old = list.getByRole('row').filter({ hasText: 'not current' });
+    await expect(old).toHaveCount(1);
+    await expect(old).toContainText('web-frontend Version 1');
     await shot(page, S, '01-list');
     await page.getByTestId('search').locator('input').fill('host-04');
     await expect(list.getByRole('row')).toHaveCount(4);

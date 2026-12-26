@@ -1,28 +1,27 @@
-// New / Edit group. The template comes from the engine (GET /api/engine/templates
-// of the BFF); without the engine API its ID is typed in. Edit sends only the
-// fields that changed; clearing vCPUs or RAM sends null: the template's again.
+// New / Edit group. The VMs start from a launch template version: a number,
+// $Default or $Latest (resolved when a VM is launched). Edit sends only the
+// fields that changed.
 import { Checkbox, FormGroup, FormSection, FormSelect, FormSelectOption, Radio, TextInput } from '@patternfly/react-core';
 import { useState } from 'react';
 import { instanceName, type Group, type GroupCreate, type GroupUpdate, type ScalingMode } from '@asg-ui/shared';
 import { useApi } from '../../app/auth';
-import { keys, useApiMutation, useProfiles, useTemplates } from '../../app/data';
-import { profileLabel, templateDetails, templateName } from '../../app/format';
+import { keys, useApiMutation, useLaunchTemplates, useLaunchVersions, useProfiles } from '../../app/data';
+import { DEFAULT_VERSION, LATEST_VERSION, profileLabel } from '../../app/format';
 import { FormModal } from '../../components/Dialogs';
 import { rowsToTags, tagRows, TagsEditor, type TagRow } from '../../components/TagsEditor';
 import { useT } from '../../i18n';
-import { digits, fieldError, fieldHelp, isInt, Narrow, UUID_RE } from './fields';
+import { digits, fieldError, fieldHelp, isInt, Narrow } from './fields';
 
 interface State {
   name: string;
-  templateId: string;
+  ltId: string;
+  ltVersion: string;
   profileId: string;
   naming: string;
   min: string;
   max: string;
   desired: string;
   mode: ScalingMode;
-  vmCpu: string;
-  vmRam: string;
   k8s: boolean;
   softScaleDown: boolean;
   tags: TagRow[];
@@ -31,15 +30,14 @@ interface State {
 function fromGroup(g?: Group): State {
   return {
     name: g?.name ?? '',
-    templateId: g?.template_id ?? '',
+    ltId: g?.launch_template_id ?? '',
+    ltVersion: g?.launch_template_version ?? DEFAULT_VERSION,
     profileId: g?.cluster_configuration_profile_id ?? '',
     naming: g?.naming_template ?? '',
     min: String(g?.min_size ?? 1),
     max: String(g?.max_size ?? 3),
     desired: String(g?.desired_capacity ?? 1),
     mode: g?.scaling_mode ?? 'manual',
-    vmCpu: g?.vm_cpu != null ? String(g.vm_cpu) : '',
-    vmRam: g?.vm_ram != null ? String(g.vm_ram) : '',
     k8s: g?.kubernetes_node ?? false,
     softScaleDown: g?.soft_scale_down_enabled ?? true,
     tags: tagRows(g?.tags),
@@ -51,12 +49,13 @@ const NAME_RE = /^[A-Za-z0-9_.-]+$/;
 export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onClose: () => void; onCreated?: (g: Group) => void }) {
   const { t } = useT();
   const api = useApi();
-  const templates = useTemplates();
+  const launchTemplates = useLaunchTemplates();
   const profiles = useProfiles();
   const [s, setS] = useState<State>(() => fromGroup(group));
   const set = <K extends keyof State>(k: K, v: State[K]) => setS((x) => ({ ...x, [k]: v }));
   const isNew = !group;
-  const engine = !templates.isError;
+  const lt = launchTemplates.data?.find((x) => x.id === s.ltId);
+  const ltVersions = useLaunchVersions(s.ltId || undefined);
 
   const min = Number(s.min);
   const max = Number(s.max);
@@ -64,14 +63,12 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
   const { tags, error: tagError } = rowsToTags(s.tags);
   const errors = {
     name: !s.name.trim() ? t('common.required') : undefined,
-    template: !UUID_RE.test(s.templateId.trim()) ? (engine ? t('group.chooseTemplate') : t('group.templateIdHelp')) : undefined,
+    lt: !s.ltId ? t('group.chooseLaunchTemplate') : undefined,
     profile: !s.profileId ? t('group.chooseProfile') : undefined,
     naming: !s.naming.trim() ? t('common.required') : !NAME_RE.test(s.naming.trim()) ? t('group.namingChars') : undefined,
     min: !isInt(s.min) ? t('common.required') : undefined,
     max: !isInt(s.max) ? t('common.required') : isInt(s.min) && min > max ? t('group.minMax') : undefined,
     desired: !isInt(s.desired) ? t('common.required') : isInt(s.min) && isInt(s.max) && min <= max && (desired < min || desired > max) ? t('group.desiredRange', { min, max }) : undefined,
-    vmCpu: s.vmCpu && !(isInt(s.vmCpu) && Number(s.vmCpu) > 0) ? t('common.positive') : undefined,
-    vmRam: s.vmRam && !(isInt(s.vmRam) && Number(s.vmRam) > 0) ? t('common.positive') : undefined,
     tags: !tagError ? undefined : tagError.kind === 'keyRequired' ? t('group.tagKeyRequired') : t('group.tagDuplicate', { key: tagError.key }),
   };
   const valid = !Object.values(errors).some(Boolean);
@@ -80,15 +77,14 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
     async (): Promise<Group> => {
       const full: GroupCreate = {
         name: s.name.trim(),
-        template_id: s.templateId.trim(),
+        launch_template_id: s.ltId,
+        launch_template_version: s.ltVersion,
         cluster_configuration_profile_id: s.profileId,
         naming_template: s.naming.trim(),
         min_size: min,
         max_size: max,
         desired_capacity: desired,
         scaling_mode: s.mode,
-        vm_cpu: s.vmCpu ? Number(s.vmCpu) : null,
-        vm_ram: s.vmRam ? Number(s.vmRam) : null,
         kubernetes_node: s.k8s,
         soft_scale_down_enabled: s.softScaleDown,
         tags,
@@ -100,15 +96,14 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
         if (s[f] !== before[f]) changed[k] = full[k as keyof GroupCreate] as GroupUpdate[K];
       };
       diff('name', 'name');
-      diff('template_id', 'templateId');
+      diff('launch_template_id', 'ltId');
+      diff('launch_template_version', 'ltVersion');
       diff('cluster_configuration_profile_id', 'profileId');
       diff('naming_template', 'naming');
       diff('min_size', 'min');
       diff('max_size', 'max');
       diff('desired_capacity', 'desired');
       diff('scaling_mode', 'mode');
-      diff('vm_cpu', 'vmCpu');
-      diff('vm_ram', 'vmRam');
       diff('kubernetes_node', 'k8s');
       diff('soft_scale_down_enabled', 'softScaleDown');
       if (JSON.stringify(tags) !== JSON.stringify(group.tags ?? {})) changed.tags = tags;
@@ -121,9 +116,7 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
     },
   );
 
-  const tplKnown = templates.byId.has(s.templateId);
-  const tpl = templates.byId.get(s.templateId);
-  const shown = (k: keyof typeof errors) => (k === 'template' || k === 'profile' ? !isNew || s[k === 'template' ? 'templateId' : 'profileId'] !== '' : true);
+  const noTemplates = launchTemplates.data?.length === 0;
 
   return (
     <FormModal
@@ -141,19 +134,34 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
       <FormGroup label={t('common.name')} fieldId="group-name" isRequired>
         <TextInput id="group-name" value={s.name} onChange={(_e, v) => set('name', v)} isRequired autoFocus />
       </FormGroup>
-      <FormGroup label={t('group.template')} fieldId="group-template" isRequired>
-        {engine ? (
-          <FormSelect id="group-template" value={s.templateId} onChange={(_e, v) => set('templateId', v)} validated={errors.template && shown('template') ? 'error' : 'default'}>
-            <FormSelectOption value="" label={templates.isLoading ? t('common.loading') : t('group.chooseTemplate')} isPlaceholder isDisabled />
-            {!tplKnown && s.templateId && <FormSelectOption value={s.templateId} label={s.templateId} />}
-            {(templates.data ?? []).map((x) => (
-              <FormSelectOption key={x.id} value={x.id} label={`${templateName(x)} — ${templateDetails(x, t)}`} />
+      <FormGroup label={t('group.launchTemplate')} fieldId="group-lt" isRequired>
+        <FormSelect
+          id="group-lt"
+          value={s.ltId}
+          onChange={(_e, v) => setS((x) => ({ ...x, ltId: v, ltVersion: DEFAULT_VERSION }))}
+          validated={noTemplates ? 'error' : 'default'}
+        >
+          <FormSelectOption value="" label={launchTemplates.isLoading ? t('common.loading') : noTemplates ? t('group.noLaunchTemplates') : t('group.chooseLaunchTemplate')} isPlaceholder isDisabled />
+          {(launchTemplates.data ?? []).map((x) => (
+            <FormSelectOption key={x.id} value={x.id} label={x.description ? `${x.name} — ${x.description}` : x.name} />
+          ))}
+        </FormSelect>
+        {noTemplates ? fieldError(t('group.noLaunchTemplates'), 'lt') : fieldHelp(t('group.launchTemplateHelp'))}
+      </FormGroup>
+      <FormGroup label={t('group.launchVersion')} fieldId="group-version" isRequired>
+        <Narrow width={420}>
+          <FormSelect id="group-version" value={s.ltVersion} onChange={(_e, v) => set('ltVersion', v)} isDisabled={!s.ltId}>
+            <FormSelectOption value={DEFAULT_VERSION} label={lt ? t('lt.refDefaultNow', { n: lt.default_version }) : t('lt.refDefault')} />
+            <FormSelectOption value={LATEST_VERSION} label={lt ? t('lt.refLatestNow', { n: lt.latest_version }) : t('lt.refLatest')} />
+            {s.ltVersion !== DEFAULT_VERSION && s.ltVersion !== LATEST_VERSION && !ltVersions.data?.some((v) => String(v.version_number) === s.ltVersion) && (
+              <FormSelectOption value={s.ltVersion} label={t('lt.versionN', { n: s.ltVersion })} />
+            )}
+            {(ltVersions.data ?? []).map((v) => (
+              <FormSelectOption key={v.version_number} value={String(v.version_number)} label={`${t('lt.versionN', { n: v.version_number })}${v.description ? ` — ${v.description}` : ''}`} />
             ))}
           </FormSelect>
-        ) : (
-          <TextInput id="group-template" value={s.templateId} onChange={(_e, v) => set('templateId', v)} placeholder="00000000-0000-0000-0000-000000000000" validated={errors.template && s.templateId ? 'error' : 'default'} />
-        )}
-        {!engine && fieldHelp(t('group.templateIdHelp'))}
+        </Narrow>
+        {fieldHelp(t('group.launchVersionHelp'))}
       </FormGroup>
       <FormGroup label={t('group.profile')} fieldId="group-profile" isRequired>
         <FormSelect id="group-profile" value={s.profileId} onChange={(_e, v) => set('profileId', v)}>
@@ -196,18 +204,6 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
       </FormSection>
 
       <FormSection title={t('group.sectionVm')}>
-        <FormGroup label={t('group.vmCpu')} fieldId="group-cpu">
-          <Narrow>
-            <TextInput id="group-cpu" value={s.vmCpu} onChange={(_e, v) => set('vmCpu', digits(v))} placeholder={tpl?.cpus ? String(tpl.cpus) : ''} />
-          </Narrow>
-          {fieldHelp(t('group.vmCpuHelp'))}
-        </FormGroup>
-        <FormGroup label={t('group.vmRam')} fieldId="group-ram">
-          <Narrow>
-            <TextInput id="group-ram" value={s.vmRam} onChange={(_e, v) => set('vmRam', digits(v))} placeholder={tpl?.memoryMiB ? String(Math.round(tpl.memoryMiB / 1024)) : ''} />
-          </Narrow>
-          {fieldHelp(t('group.vmRamHelp'))}
-        </FormGroup>
         <FormGroup fieldId="group-k8s">
           <Checkbox id="group-k8s" label={t('group.kubernetes')} description={t('group.kubernetesHelp')} isChecked={s.k8s} onChange={(_e, v) => set('k8s', v)} />
         </FormGroup>

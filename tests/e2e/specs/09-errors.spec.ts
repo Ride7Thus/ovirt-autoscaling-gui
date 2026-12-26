@@ -1,4 +1,4 @@
-import { expect, shot, test } from '../helpers/fixtures';
+import { dialog, expect, shot, test } from '../helpers/fixtures';
 import { injectFault, newSession } from '../helpers/mock';
 
 const S = '09-errors';
@@ -18,13 +18,20 @@ test.describe('service errors', () => {
 
   test('without the engine API the template is typed in and names fall back', async ({ page, openApp }) => {
     const token = await newSession();
-    await injectFault(token, 'engine:listTemplates', 503, 'Service Unavailable', 5);
-    await injectFault(token, 'engine:listVms', 503, 'Service Unavailable', 5);
-    await openApp('/groups', { token });
-    await expect(page.getByTestId('list-groups')).toContainText('web-frontend');
+    await injectFault(token, 'engine:listTemplates', 503, 'Service Unavailable', 20);
+    await injectFault(token, 'engine:listVms', 503, 'Service Unavailable', 20);
+    await injectFault(token, 'engine:listClusters', 503, 'Service Unavailable', 20);
+    await openApp('/launch-templates', { token });
+    await expect(page.getByTestId('list-launch-templates')).toContainText('web-frontend');
     await page.getByTestId('action-new').click();
-    await expect(page.locator('#group-template')).toHaveAttribute('placeholder', '00000000-0000-0000-0000-000000000000');
-    await expect(page.getByRole('dialog')).toContainText('The engine API is not available: enter the template ID.');
+    const d = dialog(page, 'version');
+    await expect(d.locator('#version-template')).toHaveAttribute('placeholder', '00000000-0000-0000-0000-000000000000');
+    await expect(d).toContainText('The engine API is not available: enter the template ID.');
     await shot(page, S, '02-no-engine-template-id');
+    await d.getByTestId('vtab-system').click();
+    await expect(d.locator('#version-cluster')).toHaveAttribute('placeholder', '00000000-0000-0000-0000-000000000000');
+    await d.locator('#version-cluster').fill('cluster-1');
+    await expect(d.getByTestId('error-cluster')).toHaveText('Not an ID (00000000-0000-0000-0000-000000000000)');
+    await shot(page, S, '03-no-engine-ids');
   });
 });

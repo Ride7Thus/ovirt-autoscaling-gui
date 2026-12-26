@@ -1,8 +1,8 @@
 // What the group pages show next to a group: instances by lifecycle state,
-// the template (engine) and the cluster profile.
+// the launch template and the cluster profile.
 import { useMemo } from 'react';
 import { lifecycleState, type Group, type Instance, type LifecycleState } from '@asg-ui/shared';
-import { indexBy, useInstances, useProfiles, useTemplates } from '../../app/data';
+import { indexBy, useInstances, useLaunchTemplates, useProfiles } from '../../app/data';
 
 export type Counts = Record<LifecycleState, number>;
 
@@ -14,7 +14,7 @@ export function countByState(instances: Instance[] | undefined, groupId?: string
 
 export function useGroupContext() {
   const instances = useInstances();
-  const templates = useTemplates();
+  const launchTemplates = useLaunchTemplates();
   const profiles = useProfiles();
   return useMemo(() => {
     const counts = new Map<string, Counts>();
@@ -26,10 +26,11 @@ export function useGroupContext() {
     }
     return {
       instances,
-      templates,
+      launchTemplates,
+      launchTemplateById: indexBy(launchTemplates.data),
       profiles,
       profileById: indexBy(profiles.data),
       counts: (g: Group): Counts => counts.get(g.id) ?? { InService: 0, Pending: 0, Terminating: 0, Failed: 0 },
     };
-  }, [instances, templates, profiles]);
+  }, [instances, launchTemplates, profiles]);
 }

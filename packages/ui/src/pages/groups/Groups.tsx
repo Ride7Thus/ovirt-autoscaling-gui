@@ -4,7 +4,7 @@ import { Route, Routes, useNavigate } from 'react-router-dom';
 import type { Group } from '@asg-ui/shared';
 import { useApi } from '../../app/auth';
 import { keys, useApiMutation, useGroups } from '../../app/data';
-import { profileLabel, templateName } from '../../app/format';
+import { profileLabel, refLabel } from '../../app/format';
 import { Capacity, ModeLabel, Mono, Muted, NameLink, Tag, YesNo } from '../../components/Bits';
 import { ConfirmRemove } from '../../components/Dialogs';
 import { PageHeader } from '../../components/PageHeader';
@@ -86,13 +86,18 @@ function GroupsList() {
     { key: 'min', title: t('group.min'), render: (g) => g.min_size, sort: (g) => g.min_size },
     { key: 'max', title: t('group.max'), render: (g) => g.max_size, sort: (g) => g.max_size },
     {
-      key: 'template',
-      title: t('group.template'),
+      key: 'launch',
+      title: t('group.launchTemplate'),
       render: (g) => {
-        const tpl = ctx.templates.byId.get(g.template_id);
-        return tpl ? templateName(tpl) : <Mono>{g.template_id.slice(0, 8)}…</Mono>;
+        const lt = ctx.launchTemplateById.get(g.launch_template_id);
+        return (
+          <span style={{ whiteSpace: 'nowrap' }}>
+            {lt ? <NameLink to={`/launch-templates/${lt.id}`}>{lt.name}</NameLink> : <Mono>{g.launch_template_id.slice(0, 8)}…</Mono>}{' '}
+            <Muted>{refLabel(lt, g.launch_template_version, t)}</Muted>
+          </span>
+        );
       },
-      sort: (g) => ctx.templates.byId.get(g.template_id)?.name ?? g.template_id,
+      sort: (g) => ctx.launchTemplateById.get(g.launch_template_id)?.name ?? g.launch_template_id,
     },
     {
       key: 'profile',

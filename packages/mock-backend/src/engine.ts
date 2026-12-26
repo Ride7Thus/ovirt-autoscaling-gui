@@ -1,15 +1,19 @@
 // Fake engine REST API in the engine JSON format: GET /ovirt-engine/api/vms,
-// /templates, /clusters and /hosts. Like the engine without ?follow, a VM or
-// a template refers to its cluster and host by id and href only.
-import type { Session } from './state';
+// /templates, /clusters, /hosts, /instancetypes, /networks, /vnicprofiles,
+// /cpuprofiles, /affinitylabels and /clusters/{id}/affinitygroups. Like the
+// engine without ?follow, an object refers to its cluster, host or network
+// by id and href only.
+import type { EngineKind, Session } from './state';
 
 const API = '/ovirt-engine/api';
-const ref = (kind: string, id: string) => ({ id, href: `${API}/${kind}/${id}` });
-const clusterId = (name: string) => `cluster-${name.toLowerCase()}`;
-const hostId = (name: string) => `host-${name.toLowerCase()}`;
+const ref = (kind: string, id: string | undefined) => (id ? { id, href: `${API}/${kind}/${id}` } : undefined);
 
 /** The Blank template every engine has: no cluster, never offered for a group. */
 export const BLANK_TEMPLATE_ID = '00000000-0000-0000-0000-000000000000';
+
+// the engine sends numbers as strings
+const topology = (cpus: number) => ({ topology: { sockets: String(cpus), cores: '1', threads: '1' } });
+const bytes = (mib: number) => String(mib * 1024 * 1024);
 
 export function engineVms(s: Session) {
   return {
@@ -18,8 +22,8 @@ export function engineVms(s: Session) {
       href: `${API}/vms/${v.id}`,
       name: v.name,
       status: v.status,
-      cluster: ref('clusters', clusterId(v.cluster)),
-      ...(v.host ? { host: ref('hosts', hostId(v.host)) } : {}),
+      cluster: ref('clusters', s.engineId('clusters', v.cluster)),
+      ...(v.host ? { host: ref('hosts', s.engineId('hosts', v.host)) } : {}),
     })),
   };
 }
@@ -27,27 +31,58 @@ export function engineVms(s: Session) {
 export function engineTemplates(s: Session) {
   return {
     template: [
-      { id: BLANK_TEMPLATE_ID, href: `${API}/templates/${BLANK_TEMPLATE_ID}`, name: 'Blank', version: { version_number: '1' }, cpu: { topology: { sockets: '1', cores: '1', threads: '1' } }, memory: String(1024 * 1024 * 1024) },
+      { id: BLANK_TEMPLATE_ID, href: `${API}/templates/${BLANK_TEMPLATE_ID}`, name: 'Blank', version: { version_number: '1' }, cpu: topology(1), memory: bytes(1024), os: { type: 'other' } },
       ...[...s.templates.values()].map((t) => ({
         id: t.id,
         href: `${API}/templates/${t.id}`,
         name: t.name,
         version: { version_number: String(t.versionNumber), ...(t.versionName ? { version_name: t.versionName } : {}) },
-        cluster: ref('clusters', clusterId(t.cluster)),
-        // the engine sends numbers as strings
-        cpu: { topology: { sockets: String(t.cpus), cores: '1', threads: '1' } },
-        memory: String(t.memoryMiB * 1024 * 1024),
+        cluster: ref('clusters', s.engineId('clusters', t.cluster)),
+        cpu: topology(t.cpus),
+        memory: bytes(t.memoryMiB),
+        os: { type: t.os },
       })),
     ],
   };
 }
 
+const list = (s: Session, kind: EngineKind) => [...s.engine[kind].values()];
+
 export function engineClusters(s: Session) {
-  const names = [...new Set([...s.vms.values()].map((v) => v.cluster).concat([...s.templates.values()].map((t) => t.cluster)))].sort();
-  return { cluster: names.map((n) => ({ ...ref('clusters', clusterId(n)), name: n })) };
+  return { cluster: list(s, 'clusters').map((c) => ({ ...ref('clusters', c.id), name: c.name })) };
 }
 
 export function engineHosts(s: Session) {
-  const names = [...new Set([...s.vms.values()].flatMap((v) => (v.host ? [v.host] : [])))].sort();
-  return { host: names.map((n) => ({ ...ref('hosts', hostId(n)), name: n })) };
+  return { host: list(s, 'hosts').map((h) => ({ ...ref('hosts', h.id), name: h.name, cluster: ref('clusters', s.engineId('clusters', h.cluster)) })) };
+}
+
+export function engineInstanceTypes(s: Session) {
+  return { instance_type: list(s, 'instanceTypes').map((x) => ({ ...ref('instancetypes', x.id), name: x.name, cpu: topology(x.cpus ?? 1), memory: bytes(x.memoryMiB ?? 1024) })) };
+}
+
+export function engineNetworks(s: Session) {
+  return { network: list(s, 'networks').map((x) => ({ ...ref('networks', x.id), name: x.name })) };
+}
+
+export function engineVnicProfiles(s: Session) {
+  return { vnic_profile: list(s, 'vnicProfiles').map((x) => ({ ...ref('vnicprofiles', x.id), name: x.name, network: ref('networks', s.engineId('networks', x.network)) })) };
+}
+
+export function engineCpuProfiles(s: Session) {
+  return { cpu_profile: list(s, 'cpuProfiles').map((x) => ({ ...ref('cpuprofiles', x.id), name: x.name, cluster: ref('clusters', s.engineId('clusters', x.cluster)) })) };
+}
+
+export function engineAffinityLabels(s: Session) {
+  return { affinity_label: list(s, 'affinityLabels').map((x) => ({ ...ref('affinitylabels', x.id), name: x.name })) };
+}
+
+/** null: no such cluster (the engine answers 404) */
+export function engineAffinityGroups(s: Session, clusterId: string) {
+  const cluster = s.engine.clusters.get(clusterId);
+  if (!cluster) return null;
+  return {
+    affinity_group: list(s, 'affinityGroups')
+      .filter((x) => x.cluster === cluster.name)
+      .map((x) => ({ id: x.id, href: `${API}/clusters/${clusterId}/affinitygroups/${x.id}`, name: x.name, cluster: ref('clusters', clusterId) })),
+  };
 }

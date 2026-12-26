@@ -55,6 +55,29 @@ describe('bff', () => {
     expect(templates.find((t) => t.name === 'web-template')).toMatchObject({ cluster: 'Production', cpus: 2, memoryMiB: 4096 });
     expect(templates.find((t) => t.version === 'kernel-6.12')).toMatchObject({ name: 'k8s-node' });
   });
+  it('serves the catalog of engine objects for launch templates', async () => {
+    const r = await bff.inject({ method: 'GET', url: '/api/engine/catalog', headers: auth });
+    expect(r.statusCode).toBe(200);
+    const c = r.json();
+    expect(c.unavailable).toEqual([]);
+    expect(c.clusters.map((x: { name: string }) => x.name)).toEqual(['Production', 'Staging']);
+    const staging = c.clusters[1].id;
+    expect(c.hosts.find((x: { name: string }) => x.name === 'host-04')).toMatchObject({ cluster: 'Staging', clusterId: staging });
+    expect(c.instanceTypes.find((x: { name: string }) => x.name === 'XLarge')).toMatchObject({ cpus: 4, memoryMiB: 16384 });
+    expect(c.vnicProfiles.find((x: { name: string }) => x.name === 'frontend')).toMatchObject({ network: 'prod-frontend' });
+    expect(c.affinityGroups.find((x: { name: string }) => x.name === 'k8s-spread')).toMatchObject({ cluster: 'Staging' });
+    expect(c.affinityLabels.map((x: { name: string }) => x.name)).toEqual(['gpu', 'rack-a', 'ssd']);
+    const templates = (await bff.inject({ method: 'GET', url: '/api/engine/templates', headers: auth })).json().templates;
+    expect(templates.find((x: { name: string }) => x.name === 'win2022-iis')).toMatchObject({ os: 'windows_2022' });
+  });
+  it('names the catalog lists the engine refused', async () => {
+    const token = (await mock.inject({ method: 'POST', url: '/__mock/sessions', payload: { scenario: 'default' } })).json().token;
+    await mock.inject({ method: 'POST', url: `/__mock/sessions/${token}/faults`, payload: { op: 'engine:listInstanceTypes', status: 403 } });
+    const r = await bff.inject({ method: 'GET', url: '/api/engine/catalog', headers: { 'x-auth-token': token } });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ unavailable: ['instanceTypes'], instanceTypes: [] });
+    expect(r.json().clusters).toHaveLength(2);
+  });
   it('needs a token for the engine', async () => {
     const r = await bff.inject({ method: 'GET', url: '/api/engine/vms' });
     expect(r.statusCode).toBe(401);

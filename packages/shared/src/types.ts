@@ -23,6 +23,18 @@ export type ClusterProfile = R['ClusterProfile'];
 export type ClusterProfileCreate = W['ClusterProfileCreate'];
 export type ClusterProfileUpdate = W['ClusterProfileUpdate'];
 export type Instance = R['Instance'];
+export type LaunchTemplate = R['LaunchTemplate'];
+export type LaunchTemplateCreate = W['LaunchTemplateCreate'];
+export type LaunchTemplateUpdate = W['LaunchTemplateUpdate'];
+export type LaunchTemplateVersion = R['LaunchTemplateVersion'];
+export type LaunchTemplateVersionCreate = W['LaunchTemplateVersionCreate'];
+export type LaunchTemplateData = W['LaunchTemplateData'];
+export type Initialization = W['Initialization'];
+export type NicConfiguration = W['NicConfiguration'];
+export type Placement = W['Placement'];
+export type VnicProfileAssignment = W['VnicProfileAssignment'];
+export type CustomProperty = W['CustomProperty'];
+export type InitKind = NonNullable<LaunchTemplateVersion['init_kind']>;
 export type Info = R['Info'];
 export type Token = R['Token'];
 export type TokenRequest = W['TokenRequest'];
@@ -50,6 +62,38 @@ export interface EngineTemplate {
   cluster?: string;
   cpus?: number;
   memoryMiB?: number;
+  /** OS type, e.g. rhel_9x64: it decides between cloud-init, ignition and sysprep */
+  os?: string;
+}
+
+/** An engine object as the catalog of the BFF lists it: id, name and what the dialogs show. */
+export interface EngineItem {
+  id: string;
+  name: string;
+  /** name of the cluster of a host, CPU profile or affinity group */
+  cluster?: string;
+  /** id of that cluster (to offer only what fits the chosen cluster) */
+  clusterId?: string;
+  /** network of a vNIC profile */
+  network?: string;
+  /** size of an instance type */
+  cpus?: number;
+  memoryMiB?: number;
+}
+
+/**
+ * GET /api/engine/catalog: what a launch template version may name. Lists the
+ * engine could not give are empty and named in `unavailable`.
+ */
+export interface EngineCatalog {
+  clusters: EngineItem[];
+  hosts: EngineItem[];
+  instanceTypes: EngineItem[];
+  vnicProfiles: EngineItem[];
+  cpuProfiles: EngineItem[];
+  affinityGroups: EngineItem[];
+  affinityLabels: EngineItem[];
+  unavailable: string[];
 }
 
 /** GET /api/capabilities of the BFF. */

@@ -9,7 +9,8 @@ test.describe('Autoscaling groups', () => {
     const list = page.getByTestId('list-groups');
     await expect(list.getByRole('row')).toHaveCount(5);
     const web = list.getByRole('row').filter({ hasText: 'web-frontend' });
-    await expect(web).toContainText('web-template');
+    await expect(web).toContainText('web-frontend Default (now 2)');
+    await expect(list.getByRole('row').filter({ hasText: 'batch-workers' })).toContainText('Version 1');
     await expect(web).toContainText('64 vCPU · 256 GiB');
     await expect(page.getByTestId('capacity-batch-workers')).toContainText('2 / 4');
     await expect(list.getByRole('row').filter({ hasText: 'legacy-api' })).toContainText('Deleting');
@@ -34,7 +35,11 @@ test.describe('Autoscaling groups', () => {
     await shot(page, S, '04-new-dialog');
 
     await d.locator('#group-name').fill('api-backend');
-    await selectByText(d.locator('#group-template'), 'web-template');
+    await expect(d.locator('#group-version')).toBeDisabled();
+    await selectByText(d.locator('#group-lt'), 'web-frontend');
+    await expect(d.locator('#group-version')).toHaveValue('$Default');
+    await expect(d.locator('#group-version option')).toHaveText(['Default (now 2)', 'Latest (now 3)', 'Version 3 — whoami page', 'Version 2 — More memory, spread over hosts', 'Version 1 — First version']);
+    await d.locator('#group-version').selectOption('$Latest');
     await selectByText(d.locator('#group-profile'), '16 vCPU');
     await d.locator('#group-naming').fill('api');
     await d.locator('#group-min').fill('3');
@@ -71,7 +76,8 @@ test.describe('Autoscaling groups', () => {
     await expect(page.getByTestId('page-title')).toHaveText('api-backend');
     await expect(page.getByTestId('toasts')).toContainText('Group api-backend created');
     const g = (await mockState(token)).groups.find((x) => x.name === 'api-backend')!;
-    expect(g).toMatchObject({ min_size: 3, max_size: 8, desired_capacity: 3, scaling_mode: 'metrics', tags: { team: 'api', env: 'prod' }, vm_cpu: null });
+    const lt = (await mockState(token)).launchTemplates.find((x) => x.name === 'web-frontend')!;
+    expect(g).toMatchObject({ min_size: 3, max_size: 8, desired_capacity: 3, scaling_mode: 'metrics', tags: { team: 'api', env: 'prod' }, launch_template_id: lt.id, launch_template_version: '$Latest' });
   });
 
   test('service error in the dialog', async ({ page, openApp }) => {
@@ -81,7 +87,7 @@ test.describe('Autoscaling groups', () => {
     await page.getByTestId('action-new').click();
     const d = dialog(page, 'group');
     await d.locator('#group-name').fill('broken');
-    await selectByText(d.locator('#group-template'), 'batch-worker');
+    await selectByText(d.locator('#group-lt'), 'batch-workers');
     await selectByText(d.locator('#group-profile'), '8 vCPU');
     await d.locator('#group-naming').fill('broken');
     await d.getByTestId('dialog-ok').click();
@@ -90,17 +96,17 @@ test.describe('Autoscaling groups', () => {
     await shot(page, S, '07-new-service-error');
   });
 
-  test('edit sends only what changed; an empty vCPU field goes back to the template', async ({ page, openApp }) => {
+  test('edit sends only what changed', async ({ page, openApp }) => {
     const token = await openApp('/groups');
     await selectRow(page, 'groups', 'batch-workers');
     await page.getByTestId('action-edit').click();
     const d = dialog(page, 'group');
-    await expect(d.locator('#group-cpu')).toHaveValue('8');
-    await expect(d.locator('#group-ram')).toHaveValue('16');
+    await expect(d.locator('#group-lt')).toHaveValue(/.+/);
+    await expect(d.locator('#group-version')).toHaveValue('1');
     await expect(d.locator('#group-mode-manual')).toBeChecked();
     await expect(d.getByTestId('tag-editor').locator('input')).toHaveCount(0);
     await shot(page, S, '08-edit-dialog');
-    await d.locator('#group-cpu').fill('');
+    await d.locator('#group-version').selectOption('2');
     await d.getByTestId('tag-add').click();
     await d.locator('#tag-key-0').fill('owner');
     await d.locator('#tag-value-0').fill('data-team');
@@ -111,7 +117,7 @@ test.describe('Autoscaling groups', () => {
     await expect(d).toBeHidden();
     await expect(page.getByTestId('toasts')).toContainText('Group batch-workers updated');
     const g = (await mockState(token)).groups.find((x) => x.name === 'batch-workers')!;
-    expect(g).toMatchObject({ vm_cpu: null, max_size: 12, desired_capacity: 4, tags: { owner: 'data-team' } });
+    expect(g).toMatchObject({ launch_template_version: '2', max_size: 12, desired_capacity: 4, tags: { owner: 'data-team' } });
   });
 
   test('set desired capacity: cooldown refused, then set', async ({ page, openApp }) => {

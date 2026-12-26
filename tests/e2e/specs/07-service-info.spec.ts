@@ -13,7 +13,7 @@ test.describe('Service info', () => {
     const ui = page.getByTestId('service-ui');
     await expect(ui).toContainText('0.1.0-test');
     await expect(ui).toContainText('1a2b3c4');
-    await expect(page.getByTestId('engine-state')).toContainText('available (4 templates)');
+    await expect(page.getByTestId('engine-state')).toContainText('available (5 templates)');
     await shot(page, S, '01-service-info');
   });
 

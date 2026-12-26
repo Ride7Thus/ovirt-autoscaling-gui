@@ -28,5 +28,19 @@ test.describe('Russian', () => {
     await page.getByTestId('action-terminate').click();
     await expect(dialog(page, 'terminate')).toContainText('Сначала вывести из работы');
     await shot(page, S, '05-terminate-dialog');
+    await dialog(page, 'terminate').getByTestId('dialog-cancel').click();
+
+    await page.getByTestId('asg-nav').getByRole('link', { name: 'Шаблоны запуска' }).click();
+    await expect(page.getByTestId('list-launch-templates')).toContainText('Версия по умолчанию');
+    await page.getByTestId('link-web-frontend').click();
+    await page.getByTestId('tab-compare').click();
+    await expect(page.getByTestId('diff-count')).toHaveText('Различаются полей: 3');
+    await shot(page, S, '06-launch-template-compare');
+    await page.getByTestId('tab-versions').click();
+    await page.getByTestId('action-new-version').click();
+    const v = dialog(page, 'version');
+    await v.getByTestId('vtab-init').click();
+    await expect(v).toContainText('Подстановки: {{ vm_name }}');
+    await shot(page, S, '07-version-dialog-init');
   });
 });

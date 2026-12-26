@@ -231,6 +231,96 @@ export interface paths {
         patch: operations["update_cluster_profile"];
         trace?: never;
     };
+    "/v2/launch-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Launch Templates */
+        get: operations["list_launch_templates"];
+        put?: never;
+        /**
+         * Create Launch Template
+         * @description A launch template with its version 1, which is the default and the latest one
+         */
+        post: operations["create_launch_template"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/launch-templates/{launch_template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Launch Template */
+        get: operations["get_launch_template"];
+        put?: never;
+        post?: never;
+        /** Delete Launch Template */
+        delete: operations["delete_launch_template"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Launch Template
+         * @description default_version: groups with '$Default' launch that version from now on
+         */
+        patch: operations["update_launch_template"];
+        trace?: never;
+    };
+    "/v2/launch-templates/{launch_template_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Launch Template Versions
+         * @description The newest first
+         */
+        get: operations["list_launch_template_versions"];
+        put?: never;
+        /**
+         * Create Launch Template Version
+         * @description Versions are never changed: a change is a new version. It becomes the latest one, so groups
+         *     with '$Latest' launch it from now on; the default version stays.
+         *
+         *     The engine objects it names must exist; custom_script must be what the OS of the template
+         *     reads (cloud-config YAML, ignition JSON without /etc/hostname, sysprep XML). warnings tells
+         *     what is accepted but may not work as expected (a static IP address for more than one VM).
+         */
+        post: operations["create_launch_template_version"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/launch-templates/{launch_template_id}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Launch Template Version */
+        get: operations["get_launch_template_version"];
+        put?: never;
+        post?: never;
+        /** Delete Launch Template Version */
+        delete: operations["delete_launch_template_version"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/instances": {
         parameters: {
             query?: never;
@@ -331,6 +421,13 @@ export interface components {
             /** Leader */
             leader: boolean;
         };
+        /** CustomProperty */
+        CustomProperty: {
+            /** Name */
+            name: string;
+            /** Value */
+            value: string;
+        };
         /** DesiredCapacity */
         DesiredCapacity: {
             /**
@@ -373,10 +470,16 @@ export interface components {
             /** Name */
             name: string;
             /**
-             * Template Id
+             * Launch Template Id
              * Format: uuid
              */
-            template_id: string;
+            launch_template_id: string;
+            /**
+             * Launch Template Version
+             * @description A version number, '$Default' or '$Latest'
+             * @default $Default
+             */
+            launch_template_version?: string;
             /**
              * Cluster Configuration Profile Id
              * Format: uuid
@@ -410,10 +513,6 @@ export interface components {
              * @default false
              */
             kubernetes_node?: boolean;
-            /** Vm Cpu */
-            vm_cpu?: number | null;
-            /** Vm Ram */
-            vm_ram?: number | null;
             /**
              * Id
              * Format: uuid
@@ -440,10 +539,16 @@ export interface components {
             /** Name */
             name: string;
             /**
-             * Template Id
+             * Launch Template Id
              * Format: uuid
              */
-            template_id: string;
+            launch_template_id: string;
+            /**
+             * Launch Template Version
+             * @description A version number, '$Default' or '$Latest'
+             * @default $Default
+             */
+            launch_template_version?: string;
             /**
              * Cluster Configuration Profile Id
              * Format: uuid
@@ -477,26 +582,18 @@ export interface components {
              * @default false
              */
             kubernetes_node?: boolean;
-            /**
-             * Vm Cpu
-             * @description vCPUs of new VMs instead of the template's
-             */
-            vm_cpu?: number | null;
-            /**
-             * Vm Ram
-             * @description GiB of RAM of new VMs instead of the template's
-             */
-            vm_ram?: number | null;
         };
         /**
          * GroupUpdate
-         * @description Only the fields given change; vm_cpu / vm_ram may be set to null (the template's again)
+         * @description Only the fields given change
          */
         GroupUpdate: {
             /** Name */
             name?: string | null;
-            /** Template Id */
-            template_id?: string | null;
+            /** Launch Template Id */
+            launch_template_id?: string | null;
+            /** Launch Template Version */
+            launch_template_version?: string | null;
             /** Cluster Configuration Profile Id */
             cluster_configuration_profile_id?: string | null;
             /** Min Size */
@@ -517,10 +614,6 @@ export interface components {
             soft_scale_down_enabled?: boolean | null;
             /** Kubernetes Node */
             kubernetes_node?: boolean | null;
-            /** Vm Cpu */
-            vm_cpu?: number | null;
-            /** Vm Ram */
-            vm_ram?: number | null;
         };
         /** Info */
         Info: {
@@ -541,6 +634,40 @@ export interface components {
             controller: components["schemas"]["ControllerInfo"];
         };
         /**
+         * Initialization
+         * @description Laid over the initialization of the template: the fields given replace the template's, the
+         *     others stay. The VM name always becomes the host name. custom_script is cloud-init
+         *     cloud-config (YAML), an ignition config (JSON) or a sysprep answer file (XML), as the OS of
+         *     the template needs; it may use {{ vm_name }}, {{ vm_id }}, {{ group }} and {{ tags.<key> }}.
+         */
+        Initialization: {
+            /** Custom Script */
+            custom_script?: string | null;
+            /** User Name */
+            user_name?: string | null;
+            /** Authorized Ssh Keys */
+            authorized_ssh_keys?: string | null;
+            /**
+             * Dns Servers
+             * @description Separated by spaces
+             */
+            dns_servers?: string | null;
+            /**
+             * Dns Search
+             * @description Separated by spaces
+             */
+            dns_search?: string | null;
+            /** Timezone */
+            timezone?: string | null;
+            /**
+             * Regenerate Ssh Keys
+             * @description True when not given
+             */
+            regenerate_ssh_keys?: boolean | null;
+            /** Nic Configurations */
+            nic_configurations?: components["schemas"]["NicConfiguration"][] | null;
+        };
+        /**
          * Instance
          * @description instance_id is the oVirt VM id; id is the row id (its last 6 characters end the VM name)
          */
@@ -559,6 +686,10 @@ export interface components {
             provisioned?: boolean;
             /** Autoscaling Group Id */
             autoscaling_group_id?: string | null;
+            /** Launch Template Id */
+            launch_template_id?: string | null;
+            /** Launch Template Version */
+            launch_template_version?: number | null;
             /**
              * Id
              * Format: uuid
@@ -578,6 +709,289 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * LaunchTemplate
+         * @description default_version is what groups with '$Default' launch, latest_version what '$Latest' ones do
+         */
+        LaunchTemplate: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description?: string | null;
+            /** Default Version */
+            default_version: number;
+            /** Latest Version */
+            latest_version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** LaunchTemplateCreate */
+        LaunchTemplateCreate: {
+            /** Name */
+            name: string;
+            /** Description */
+            description?: string | null;
+            /** @description The data of version 1 */
+            version: components["schemas"]["LaunchTemplateData"];
+        };
+        /**
+         * LaunchTemplateData
+         * @description What a VM is started with, like the data of an EC2 launch template version
+         */
+        LaunchTemplateData: {
+            /** Description */
+            description?: string | null;
+            /**
+             * Template Id
+             * Format: uuid
+             * @description The oVirt template the VM is cloned from
+             */
+            template_id: string;
+            /**
+             * Cluster Id
+             * @description The template's cluster when not given
+             */
+            cluster_id?: string | null;
+            /**
+             * Cpu
+             * @description vCPUs instead of the template's
+             */
+            cpu?: number | null;
+            /**
+             * Memory Gb
+             * @description GiB of RAM instead of the template's
+             */
+            memory_gb?: number | null;
+            /**
+             * Instance Type Id
+             * @description Sizes the VM; not together with cpu / memory_gb
+             */
+            instance_type_id?: string | null;
+            /** Cpu Profile Id */
+            cpu_profile_id?: string | null;
+            /**
+             * Disk Size Gb
+             * @description The boot disk is grown to this size before the first start
+             */
+            disk_size_gb?: number | null;
+            /** Vnic Profiles */
+            vnic_profiles?: components["schemas"]["VnicProfileAssignment"][];
+            placement?: components["schemas"]["Placement"] | null;
+            /** Custom Properties */
+            custom_properties?: components["schemas"]["CustomProperty"][];
+            initialization?: components["schemas"]["Initialization"] | null;
+            /**
+             * Tags
+             * @description Tags of the instances; a group tag with the same key wins
+             */
+            tags?: {
+                [key: string]: string;
+            };
+        };
+        /** LaunchTemplateUpdate */
+        LaunchTemplateUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Default Version */
+            default_version?: number | null;
+        };
+        /** LaunchTemplateVersion */
+        LaunchTemplateVersion: {
+            /** Description */
+            description?: string | null;
+            /**
+             * Template Id
+             * Format: uuid
+             * @description The oVirt template the VM is cloned from
+             */
+            template_id: string;
+            /**
+             * Cluster Id
+             * @description The template's cluster when not given
+             */
+            cluster_id?: string | null;
+            /**
+             * Cpu
+             * @description vCPUs instead of the template's
+             */
+            cpu?: number | null;
+            /**
+             * Memory Gb
+             * @description GiB of RAM instead of the template's
+             */
+            memory_gb?: number | null;
+            /**
+             * Instance Type Id
+             * @description Sizes the VM; not together with cpu / memory_gb
+             */
+            instance_type_id?: string | null;
+            /** Cpu Profile Id */
+            cpu_profile_id?: string | null;
+            /**
+             * Disk Size Gb
+             * @description The boot disk is grown to this size before the first start
+             */
+            disk_size_gb?: number | null;
+            /** Vnic Profiles */
+            vnic_profiles?: components["schemas"]["VnicProfileAssignment"][];
+            placement?: components["schemas"]["Placement"] | null;
+            /** Custom Properties */
+            custom_properties?: components["schemas"]["CustomProperty"][];
+            initialization?: components["schemas"]["Initialization"] | null;
+            /**
+             * Tags
+             * @description Tags of the instances; a group tag with the same key wins
+             */
+            tags?: {
+                [key: string]: string;
+            };
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Launch Template Id
+             * Format: uuid
+             */
+            launch_template_id: string;
+            /** Version Number */
+            version_number: number;
+            /**
+             * Init Kind
+             * @description From the OS type of the template
+             */
+            init_kind?: ("cloud_init" | "ignition" | "sysprep") | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Warnings
+             * @description Only in the answer to its creation: what may not work as expected
+             */
+            warnings?: string[];
+        };
+        /**
+         * LaunchTemplateVersionCreate
+         * @description A new version, which becomes the latest: the data of source_version with the fields given
+         *     here laid over it, or, without source_version, these fields alone
+         */
+        LaunchTemplateVersionCreate: {
+            /** Description */
+            description?: string | null;
+            /**
+             * Template Id
+             * @description Required without source_version
+             */
+            template_id?: string | null;
+            /**
+             * Cluster Id
+             * @description The template's cluster when not given
+             */
+            cluster_id?: string | null;
+            /**
+             * Cpu
+             * @description vCPUs instead of the template's
+             */
+            cpu?: number | null;
+            /**
+             * Memory Gb
+             * @description GiB of RAM instead of the template's
+             */
+            memory_gb?: number | null;
+            /**
+             * Instance Type Id
+             * @description Sizes the VM; not together with cpu / memory_gb
+             */
+            instance_type_id?: string | null;
+            /** Cpu Profile Id */
+            cpu_profile_id?: string | null;
+            /**
+             * Disk Size Gb
+             * @description The boot disk is grown to this size before the first start
+             */
+            disk_size_gb?: number | null;
+            /** Vnic Profiles */
+            vnic_profiles?: components["schemas"]["VnicProfileAssignment"][];
+            placement?: components["schemas"]["Placement"] | null;
+            /** Custom Properties */
+            custom_properties?: components["schemas"]["CustomProperty"][];
+            initialization?: components["schemas"]["Initialization"] | null;
+            /**
+             * Tags
+             * @description Tags of the instances; a group tag with the same key wins
+             */
+            tags?: {
+                [key: string]: string;
+            };
+            /** Source Version */
+            source_version?: number | null;
+        };
+        /**
+         * NicConfiguration
+         * @description Network of a guest NIC set by cloud-init / sysprep
+         */
+        NicConfiguration: {
+            /**
+             * Name
+             * @description NIC name in the guest, e.g. eth0
+             */
+            name: string;
+            /**
+             * Boot Protocol
+             * @default dhcp
+             * @enum {string}
+             */
+            boot_protocol?: "dhcp" | "static" | "none";
+            /** Address */
+            address?: string | null;
+            /** Netmask */
+            netmask?: string | null;
+            /** Gateway */
+            gateway?: string | null;
+            /**
+             * On Boot
+             * @default true
+             */
+            on_boot?: boolean;
+        };
+        /** Placement */
+        Placement: {
+            /** Affinity */
+            affinity?: ("migratable" | "user_migratable" | "pinned") | null;
+            /**
+             * Host Ids
+             * @description Hosts the VM may run on
+             */
+            host_ids?: string[];
+            /**
+             * Affinity Group Ids
+             * @description Affinity groups of the cluster the VM is added to
+             */
+            affinity_group_ids?: string[];
+            /**
+             * Affinity Label Ids
+             * @description Affinity labels of the VM
+             */
+            affinity_label_ids?: string[];
         };
         /** Policy */
         Policy: {
@@ -692,6 +1106,22 @@ export interface components {
             username: string;
             /** Password */
             password: string;
+        };
+        /**
+         * VnicProfileAssignment
+         * @description The vNIC profile of a VM NIC; a NIC the template does not have is added
+         */
+        VnicProfileAssignment: {
+            /**
+             * Nic
+             * @description NIC name in oVirt, e.g. nic1
+             */
+            nic: string;
+            /**
+             * Vnic Profile Id
+             * Format: uuid
+             */
+            vnic_profile_id: string;
         };
     };
     responses: never;
@@ -2130,6 +2560,715 @@ export interface operations {
             };
             /** @description No such object */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    list_launch_templates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaunchTemplate"][];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    create_launch_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LaunchTemplateCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaunchTemplate"];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The name is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_launch_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                launch_template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaunchTemplate"];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_launch_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                launch_template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A group uses the launch template */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    update_launch_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                launch_template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LaunchTemplateUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaunchTemplate"];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The name is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    list_launch_template_versions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                launch_template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaunchTemplateVersion"][];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    create_launch_template_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                launch_template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LaunchTemplateVersionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaunchTemplateVersion"];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_launch_template_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                launch_template_id: string;
+                /** @description A version number, '$Default' or '$Latest' */
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaunchTemplateVersion"];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_launch_template_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                launch_template_id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The default or latest version, or one groups or instances use */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

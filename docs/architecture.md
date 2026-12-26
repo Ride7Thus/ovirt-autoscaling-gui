@@ -4,7 +4,7 @@
 WebAdmin ──iframe──> /ovirt-autoscaling-ui/ (Apache ProxyPass) ──> BFF 127.0.0.1:8097 (container)
    │ AutoscalingPlugin                                              ├─ static SPA (packages/ui/dist)
    │ postMessage: token                                             ├─ /api/autoscaling/* ─> ovirt-autoscaling 127.0.0.1:8098
-   └──────────────────────────────────────────────────────────────  ├─ /api/engine/vms, /templates ─> engine /ovirt-engine/api
+   └──────────────────────────────────────────────────────────────  ├─ /api/engine/vms, /templates, /catalog ─> engine /ovirt-engine/api
                                                                     ├─ /api/capabilities (version, build, engine configured)
                                                                     └─ /healthz
 ```
@@ -15,7 +15,7 @@ WebAdmin ──iframe──> /ovirt-autoscaling-ui/ (Apache ProxyPass) ──> B
 |---|---|
 | `plugin/` | WebAdmin UI plugin: `autoscaling.json` (descriptor) and `autoscaling-resources/plugin.js` (ES5, no build) |
 | `packages/shared` | types generated from `contracts/autoscaling-v2.yaml`, API client (openapi-fetch), errors, lifecycle state |
-| `packages/bff` | Fastify: serves the SPA, proxies the autoscaling API with the token, joins engine VMs and templates |
+| `packages/bff` | Fastify: serves the SPA, proxies the autoscaling API with the token, joins engine VMs, templates and the catalog of engine objects |
 | `packages/mock-backend` | the autoscaling API and a fake engine with the semantics of the real service; validates all traffic against the contract |
 | `packages/ui` | React 18 + PatternFly 5 SPA |
 | `tests/e2e` | Playwright: fake WebAdmin harness, specs, screenshots |
@@ -44,6 +44,16 @@ Standalone (no `embedded=1`) the UI shows a login form and calls
 - Instance names come from the engine (`/api/engine/vms`); without the engine
   API the UI builds them like the controller: `<naming_template>-<last 6
   characters of the instance id>`.
+- `/api/engine/catalog` gives the launch template dialog its engine objects
+  in one answer: clusters, hosts, instance types, vNIC profiles (with the
+  network name), CPU profiles, affinity groups of every cluster, affinity
+  labels; each sorted by name. Clusters are required; a list the engine
+  refuses comes empty and is named in `unavailable`, and the dialog then
+  takes IDs typed in. The service checks every ID against the engine anyway.
+- A group refers to a launch template version by number, `$Default` or
+  `$Latest`; the UI shows `Default (now 2)`. An instance keeps the version it
+  was started from and is marked "not current" when the group now resolves
+  to another one.
 - Lifecycle state of an instance (`packages/shared/src/lifecycle.ts`), AWS
   names: `Terminating` (status `terminating`), `Failed`, `InService`
   (`provisioned`), else `Pending`.

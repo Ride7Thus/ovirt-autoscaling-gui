@@ -1,5 +1,5 @@
 // In-memory state of one mock session (one token = one isolated backend + engine).
-import type { ClusterProfile, Group, Instance, Policy } from '@asg-ui/shared';
+import type { ClusterProfile, Group, Instance, LaunchTemplate, LaunchTemplateVersion, Policy } from '@asg-ui/shared';
 
 export class HttpError extends Error {
   constructor(
@@ -27,7 +27,27 @@ export interface EngineTemplateRec {
   cluster: string;
   cpus: number;
   memoryMiB: number;
+  /** OS type: windows_* -> sysprep, *rhcos* / *coreos* / *fcos* -> ignition, else cloud-init */
+  os: string;
+  /** size of the boot disk: a version may only grow it */
+  diskGb: number;
+  /** initialization of the template (new VMs inherit it) */
+  init?: { custom_script?: string } | null;
 }
+
+/** An engine object of the catalog: cluster, host, instance type, vNIC profile, ... */
+export interface EngineObjectRec {
+  id: string;
+  name: string;
+  /** cluster name (hosts, CPU profiles, affinity groups) */
+  cluster?: string;
+  /** network name (vNIC profiles) */
+  network?: string;
+  cpus?: number;
+  memoryMiB?: number;
+}
+
+export type EngineKind = 'clusters' | 'hosts' | 'instanceTypes' | 'networks' | 'vnicProfiles' | 'cpuProfiles' | 'affinityGroups' | 'affinityLabels';
 
 export interface Fault {
   /** "asg:<operationId>", e.g. "asg:list_groups", or "engine:listVms" */
@@ -49,6 +69,14 @@ function prng(seed: number) {
   };
 }
 
+function uuidFrom(rnd: () => number): string {
+  const hex = Array.from({ length: 32 }, () => Math.floor(rnd() * 16).toString(16));
+  hex[12] = '4';
+  hex[16] = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
+  const h = hex.join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
 export class Session {
   readonly token: string;
   readonly scenario: string;
@@ -59,19 +87,53 @@ export class Session {
   instances = new Map<string, Instance>();
   vms = new Map<string, EngineVmRec>();
   templates = new Map<string, EngineTemplateRec>();
+  /** engine objects by kind, each keyed by id */
+  engine: Record<EngineKind, Map<string, EngineObjectRec>> = {
+    clusters: new Map(),
+    hosts: new Map(),
+    instanceTypes: new Map(),
+    networks: new Map(),
+    vnicProfiles: new Map(),
+    cpuProfiles: new Map(),
+    affinityGroups: new Map(),
+    affinityLabels: new Map(),
+  };
+  launchTemplates = new Map<string, LaunchTemplate>();
+  /** versions of a launch template, keyed by version_number */
+  launchVersions = new Map<string, Map<number, LaunchTemplateVersion>>();
   /** groups in their scaling cooldown: set-desired-capacity with honor_cooldown answers 409 */
   cooldown = new Set<string>();
   metricsSource: 'prometheus' | 'dwh' = 'prometheus';
   controller = { healthy: true, leader: true };
   faults: Fault[] = [];
   private rnd: () => number;
+  /** ids of what came with 2.0 (engine catalog, launch templates): their own sequence keeps the ids of the rest as they were */
+  private rnd2: () => number;
   private clock: number;
 
   constructor(token: string, scenario: string, seed = 20261225) {
     this.token = token;
     this.scenario = scenario;
     this.rnd = prng(seed);
+    this.rnd2 = prng(seed + 7);
     this.clock = Date.parse('2026-12-20T09:00:00Z');
+  }
+
+  /** Id of an engine object by kind and name (undefined when the engine has none). */
+  engineId(kind: EngineKind, name: string | undefined): string | undefined {
+    if (!name) return undefined;
+    for (const o of this.engine[kind].values()) if (o.name === name) return o.id;
+    return undefined;
+  }
+
+  addEngine(kind: EngineKind, o: Omit<EngineObjectRec, 'id'>): string {
+    const id = this.uuid2();
+    this.engine[kind].set(id, { id, ...o });
+    return id;
+  }
+
+  uuid2(): string {
+    return uuidFrom(this.rnd2);
   }
 
   /** Minutes a cpu / ram policy has to cover at least (DWH samples about once a minute). */
@@ -80,11 +142,7 @@ export class Session {
   }
 
   uuid(): string {
-    const hex = Array.from({ length: 32 }, () => Math.floor(this.rnd() * 16).toString(16));
-    hex[12] = '4';
-    hex[16] = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
-    const h = hex.join('');
-    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+    return uuidFrom(this.rnd);
   }
 
   /** Advances the fake clock by `minutes` and returns an ISO timestamp with a Z suffix. */

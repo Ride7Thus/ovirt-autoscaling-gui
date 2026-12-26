@@ -1,7 +1,8 @@
 // Columns of instance lists (all instances, instances of a group).
-import { lifecycleState, type EngineVm, type Group, type Instance } from '@asg-ui/shared';
+import { Tooltip } from '@patternfly/react-core';
+import { lifecycleState, type EngineVm, type Group, type Instance, type LaunchTemplate } from '@asg-ui/shared';
 import { nameOf } from '../../app/data';
-import { formatTime } from '../../app/format';
+import { formatTime, resolveRef } from '../../app/format';
 import { LifecycleLabel, Muted, NameLink, Tag, VmStatus } from '../../components/Bits';
 import type { Column } from '../../components/ResourceList';
 import type { T } from '../../i18n';
@@ -9,11 +10,39 @@ import type { T } from '../../i18n';
 export interface InstanceCtx {
   vms: Map<string, EngineVm>;
   groups: Map<string, Group>;
+  launchTemplates: Map<string, LaunchTemplate>;
 }
 
 const STATE_ORDER = { InService: 0, Pending: 1, Terminating: 2, Failed: 3 };
 
-export function instanceColumns(ctx: InstanceCtx, t: T, which: ('state' | 'name' | 'group' | 'vm' | 'host' | 'removal' | 'created' | 'inService')[]): Column<Instance>[] {
+/**
+ * The launch template version an instance was created with, marked when its
+ * group launches another version now.
+ */
+export function InstanceVersion({ instance, ctx, t }: { instance: Instance; ctx: InstanceCtx; t: T }) {
+  const n = instance.launch_template_version;
+  if (n == null || !instance.launch_template_id) return <Muted>—</Muted>;
+  const lt = ctx.launchTemplates.get(instance.launch_template_id);
+  const g = instance.autoscaling_group_id ? ctx.groups.get(instance.autoscaling_group_id) : undefined;
+  const current = g && g.launch_template_id === instance.launch_template_id ? resolveRef(lt, g.launch_template_version) : undefined;
+  return (
+    <span style={{ whiteSpace: 'nowrap' }} data-testid={`instance-version-${n}`}>
+      {lt ? <NameLink to={`/launch-templates/${lt.id}/versions`}>{lt.name}</NameLink> : null} {t('lt.versionN', { n })}
+      {g && lt && current !== n && (
+        <>
+          {' '}
+          <Tooltip content={t('instance.versionOldHelp', { n: current ?? '?' })}>
+            <span>
+              <Tag color="gold">{t('instance.versionOld')}</Tag>
+            </span>
+          </Tooltip>
+        </>
+      )}
+    </span>
+  );
+}
+
+export function instanceColumns(ctx: InstanceCtx, t: T, which: ('state' | 'name' | 'group' | 'version' | 'vm' | 'host' | 'removal' | 'created' | 'inService')[]): Column<Instance>[] {
   const all: Record<string, Column<Instance>> = {
     state: { key: 'state', title: t('instance.state'), render: (i) => <LifecycleLabel state={lifecycleState(i)} />, sort: (i) => STATE_ORDER[lifecycleState(i)], nowrap: true },
     name: {
@@ -35,6 +64,12 @@ export function instanceColumns(ctx: InstanceCtx, t: T, which: ('state' | 'name'
         return g ? <NameLink to={`/groups/${g.id}`}>{g.name}</NameLink> : <Muted>{t('instance.noGroup')}</Muted>;
       },
       sort: (i) => (i.autoscaling_group_id ? ctx.groups.get(i.autoscaling_group_id)?.name : null),
+    },
+    version: {
+      key: 'version',
+      title: t('instance.launchVersion'),
+      render: (i) => <InstanceVersion instance={i} ctx={ctx} t={t} />,
+      sort: (i) => `${ctx.launchTemplates.get(i.launch_template_id ?? '')?.name ?? ''} ${String(i.launch_template_version ?? 0).padStart(9, '0')}`,
     },
     vm: { key: 'vm', title: t('instance.vmStatus'), render: (i) => <VmStatus vm={ctx.vms.get(i.instance_id)} />, sort: (i) => ctx.vms.get(i.instance_id)?.status },
     host: { key: 'host', title: t('instance.host'), render: (i) => ctx.vms.get(i.instance_id)?.host ?? <Muted>—</Muted>, sort: (i) => ctx.vms.get(i.instance_id)?.host },

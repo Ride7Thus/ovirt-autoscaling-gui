@@ -44,9 +44,15 @@ the changed images before committing.
 
 `packages/mock-backend` answers like ovirt-autoscaling 2.0: the same 404, 409
 and 422 messages, the cooldown of `set-desired-capacity`, profiles in use,
-groups being deleted. Each test gets its own session (`POST /__mock/sessions`
-with a scenario: `default`, `empty`, `dwh`, `standby`); faults are injected per
-operation (`asg:<operationId>`, `engine:listVms`, `engine:listTemplates`) with
+groups being deleted, the launch template rules (immutable versions,
+`$Default`/`$Latest`, versions in use cannot be removed, engine IDs checked
+against the fake engine, init scripts parsed). Each test gets its own session
+(`POST /__mock/sessions` with a scenario: `default`, `empty`, `dwh`,
+`standby`); faults are injected per operation (`asg:<operationId>`,
+`engine:listVms`, `engine:listTemplates`, `engine:listClusters`,
+`engine:listHosts`, `engine:listInstanceTypes`, `engine:listNetworks`,
+`engine:listVnicProfiles`, `engine:listCpuProfiles`,
+`engine:listAffinityGroups`, `engine:listAffinityLabels`) with
 `POST /__mock/sessions/<token>/faults`. Use statuses the contract documents
 (e.g. 502), otherwise the answer is recorded as a contract violation.
 When the service changes, change the mock too.
