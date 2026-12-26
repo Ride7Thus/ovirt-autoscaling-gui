@@ -18,7 +18,7 @@ test.describe('WebAdmin integration: Compute -> Autoscaling', () => {
     const frame = page.frameLocator('[data-testid="place-autoscaling"]');
     await expect(frame.getByTestId('page-title')).toHaveText('Dashboard');
     await expect(frame.getByTestId('logout')).toHaveCount(0);
-    await expect(frame.getByTestId('tile-groups')).toContainText('4');
+    await expect(frame.getByTestId('tile-groups')).toContainText('5');
     await expect(page).toHaveURL(/#autoscaling$/);
     await shot(page, S, '02-autoscaling-place-opened');
 

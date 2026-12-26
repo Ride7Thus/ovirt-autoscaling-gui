@@ -1,8 +1,9 @@
 // Service info: the autoscaling service (GET /v2/info), its controller, the
-// engine API of the BFF and the version of this UI.
+// engine API and ovirt-provider-ovn as the BFF reaches them, and the version
+// of this UI.
 import { Card, CardBody, CardTitle, Grid, GridItem, PageSection } from '@patternfly/react-core';
 import { useCapabilities } from '../app/capabilities';
-import { useInfo, useTemplates } from '../app/data';
+import { useInfo, useProviderCatalog, useTemplates } from '../app/data';
 import { formatTime } from '../app/format';
 import { Mono, Muted, UpDown, YesNo } from '../components/Bits';
 import { Fields } from '../components/Details';
@@ -16,6 +17,7 @@ export function ServiceInfo() {
   const info = useInfo();
   const caps = useCapabilities();
   const templates = useTemplates();
+  const provider = useProviderCatalog();
 
   const engineState = !caps.data ? (
     <Muted>—</Muted>
@@ -30,6 +32,24 @@ export function ServiceInfo() {
   ) : templates.data ? (
     <span>
       <UpDown up /> {t('service.engineOk', { n: templates.data.length })}
+    </span>
+  ) : (
+    <Muted>{t('common.loading')}</Muted>
+  );
+
+  const providerState = !caps.data ? (
+    <Muted>—</Muted>
+  ) : !caps.data.provider ? (
+    <span>
+      <UpDown up={null} /> {t('service.providerOff')}
+    </span>
+  ) : provider.isError ? (
+    <span>
+      <UpDown up={false} /> {t('service.engineError', { error: errorMessage(provider.error) })}
+    </span>
+  ) : provider.data ? (
+    <span>
+      <UpDown up /> {t('service.providerOk', { n: provider.data.loadBalancers.length })}
     </span>
   ) : (
     <Muted>{t('common.loading')}</Muted>
@@ -85,6 +105,7 @@ export function ServiceInfo() {
                       [t('service.commit'), <Mono key="c">{caps.data.build.commit}</Mono>],
                       [t('service.buildDate'), formatTime(caps.data.build.date)],
                       [t('service.engineApi'), <span key="e" data-testid="engine-state">{engineState}</span>],
+                      [t('service.providerApi'), <span key="p" data-testid="provider-state">{providerState}</span>],
                     ]}
                   />
                 )}

@@ -48,7 +48,13 @@ groups being deleted, the launch template rules (immutable versions,
 `$Default`/`$Latest`, versions in use cannot be removed, engine IDs checked
 against the fake engine, init scripts parsed) and the lifecycle (hooks and
 their actions, termination notice, detach, protection, notification targets,
-group notifications, activities). Notifications are not sent anywhere: the
+group notifications, activities) and load balancing (pools attached to a
+group, members, draining with the deregistration delay, set-health,
+standby, the instance maintenance policy). The fake ovirt-provider-ovn of
+the mock (`/provider/keystone/v2.0/tokens`, `/provider/octavia/...`,
+`/provider/neutron/...`) takes the session token as the SSO token; the
+group `orders-api` of the seed sits behind `api-pool` with one unhealthy
+instance, its replacement and one in standby. Notifications are not sent anywhere: the
 session records `[target, event]` in `sent` of its state
 (`GET /__mock/sessions/<token>/state`), and a target whose URL or endpoint
 contains `unreachable` fails like a host that cannot be reached. The pages of
@@ -60,7 +66,10 @@ uses real time for what it creates. Each test gets its own session
 `engine:listVms`, `engine:listTemplates`, `engine:listClusters`,
 `engine:listHosts`, `engine:listInstanceTypes`, `engine:listNetworks`,
 `engine:listVnicProfiles`, `engine:listCpuProfiles`,
-`engine:listAffinityGroups`, `engine:listAffinityLabels`) with
+`engine:listAffinityGroups`, `engine:listAffinityLabels`,
+`provider:createToken`, `provider:listLoadBalancers`,
+`provider:listListeners`, `provider:listPools`, `provider:listSubnets`,
+`provider:listNetworks`) with
 `POST /__mock/sessions/<token>/faults`. Use statuses the contract documents
 (e.g. 502), otherwise the answer is recorded as a contract violation.
 When the service changes, change the mock too.

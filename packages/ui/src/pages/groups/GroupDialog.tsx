@@ -1,16 +1,24 @@
 // New / Edit group. The VMs start from a launch template version: a number,
 // $Default or $Latest (resolved when a VM is launched). Edit sends only the
-// fields that changed.
+// fields that changed; a removed instance maintenance policy is sent as null.
 import { Checkbox, FormGroup, FormSection, FormSelect, FormSelectOption, Radio, TextInput } from '@patternfly/react-core';
 import { useState } from 'react';
-import { instanceName, type Group, type GroupCreate, type GroupUpdate, type ScalingMode } from '@asg-ui/shared';
+import { instanceName, type Group, type GroupCreate, type GroupUpdate, type HealthCheckType, type ScalingMode } from '@asg-ui/shared';
 import { useApi } from '../../app/auth';
 import { keys, useApiMutation, useLaunchTemplates, useLaunchVersions, useProfiles } from '../../app/data';
 import { DEFAULT_VERSION, LATEST_VERSION, profileLabel } from '../../app/format';
 import { FormModal } from '../../components/Dialogs';
 import { rowsToTags, tagRows, TagsEditor, type TagRow } from '../../components/TagsEditor';
-import { useT } from '../../i18n';
+import { useT, type T } from '../../i18n';
 import { digits, fieldError, fieldHelp, isInt, Narrow } from './fields';
+
+/** The instance maintenance policy of a group in words. */
+export function maintenanceText(g: Pick<Group, 'instance_maintenance_policy'>, t: T): string {
+  const p = g.instance_maintenance_policy;
+  if (!p) return t('group.maintenanceNone');
+  const how = p.max_healthy_percentage > 100 ? t('group.maintenanceLaunchFirst') : t('group.maintenanceTerminateFirst');
+  return t('group.maintenanceValue', { min: p.min_healthy_percentage, max: p.max_healthy_percentage, how });
+}
 
 interface State {
   name: string;
@@ -26,10 +34,16 @@ interface State {
   softScaleDown: boolean;
   notice: string;
   protectNew: boolean;
+  healthCheck: HealthCheckType;
+  grace: string;
+  maintenance: boolean;
+  minHealthy: string;
+  maxHealthy: string;
   tags: TagRow[];
 }
 
 function fromGroup(g?: Group): State {
+  const p = g?.instance_maintenance_policy;
   return {
     name: g?.name ?? '',
     ltId: g?.launch_template_id ?? '',
@@ -44,8 +58,26 @@ function fromGroup(g?: Group): State {
     softScaleDown: g?.soft_scale_down_enabled ?? true,
     notice: String(g?.termination_notice_seconds ?? 120),
     protectNew: g?.new_instances_protected_from_scale_in ?? false,
+    healthCheck: g?.health_check_type ?? 'ovirt',
+    grace: String(g?.health_check_grace_period ?? 300),
+    maintenance: !!p,
+    // AWS proposes 90 / 120 for a new policy
+    minHealthy: String(p?.min_healthy_percentage ?? 90),
+    maxHealthy: String(p?.max_healthy_percentage ?? 120),
     tags: tagRows(g?.tags),
   };
+}
+
+/** The checks of InstanceMaintenancePolicy (ranges and its model_validator). */
+function maintenanceError(s: State, t: T): string | undefined {
+  if (!s.maintenance) return undefined;
+  const min = Number(s.minHealthy);
+  const max = Number(s.maxHealthy);
+  if (!isInt(s.minHealthy) || min > 100) return t('group.minHealthyRange');
+  if (!isInt(s.maxHealthy) || max < 100 || max > 200) return t('group.maxHealthyRange');
+  if (min === 100 && max === 100) return t('group.maintenanceBoth100');
+  if (max - min > 100) return t('group.maintenanceSpread');
+  return undefined;
 }
 
 const NAME_RE = /^[A-Za-z0-9_.-]+$/;
@@ -75,8 +107,11 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
     desired: !isInt(s.desired) ? t('common.required') : isInt(s.min) && isInt(s.max) && min <= max && (desired < min || desired > max) ? t('group.desiredRange', { min, max }) : undefined,
     tags: !tagError ? undefined : tagError.kind === 'keyRequired' ? t('group.tagKeyRequired') : t('group.tagDuplicate', { key: tagError.key }),
     notice: !isInt(s.notice) || (Number(s.notice) !== 0 && (Number(s.notice) < 60 || Number(s.notice) > 3600)) ? t('group.noticeRange') : undefined,
+    grace: !isInt(s.grace) || Number(s.grace) > 7200 ? t('group.graceRange') : undefined,
+    maintenance: maintenanceError(s, t),
   };
   const valid = !Object.values(errors).some(Boolean);
+  const policy = s.maintenance ? { min_healthy_percentage: Number(s.minHealthy), max_healthy_percentage: Number(s.maxHealthy) } : null;
 
   const save = useApiMutation(
     async (): Promise<Group> => {
@@ -94,12 +129,15 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
         soft_scale_down_enabled: s.softScaleDown,
         termination_notice_seconds: Number(s.notice),
         new_instances_protected_from_scale_in: s.protectNew,
+        health_check_type: s.healthCheck,
+        health_check_grace_period: Number(s.grace),
+        instance_maintenance_policy: policy,
         tags,
       };
       if (isNew) return (await api.asg.POST('/v2/groups', { body: full })).data!;
       const before = fromGroup(group);
       const changed: GroupUpdate = {};
-      const diff = <K extends keyof GroupUpdate>(k: K, f: Exclude<keyof State, 'tags'>) => {
+      const diff = <K extends keyof GroupUpdate>(k: K, f: Exclude<keyof State, 'tags' | 'maintenance' | 'minHealthy' | 'maxHealthy'>) => {
         if (s[f] !== before[f]) changed[k] = full[k as keyof GroupCreate] as GroupUpdate[K];
       };
       diff('name', 'name');
@@ -115,6 +153,9 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
       diff('soft_scale_down_enabled', 'softScaleDown');
       diff('termination_notice_seconds', 'notice');
       diff('new_instances_protected_from_scale_in', 'protectNew');
+      diff('health_check_type', 'healthCheck');
+      diff('health_check_grace_period', 'grace');
+      if (JSON.stringify(policy) !== JSON.stringify(group.instance_maintenance_policy ?? null)) changed.instance_maintenance_policy = policy;
       if (JSON.stringify(tags) !== JSON.stringify(group.tags ?? {})) changed.tags = tags;
       if (!Object.keys(changed).length) return group;
       return (await api.asg.PATCH('/v2/groups/{group_id}', { params: { path: { group_id: group.id } }, body: changed })).data!;
@@ -222,6 +263,43 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
         <FormGroup fieldId="group-protect-new">
           <Checkbox id="group-protect-new" label={t('group.protectNew')} description={t('group.protectNewHelp')} isChecked={s.protectNew} onChange={(_e, v) => set('protectNew', v)} />
         </FormGroup>
+      </FormSection>
+
+      <FormSection title={t('group.sectionHealth')}>
+        <FormGroup label={t('group.healthCheck')} fieldId="group-health" role="radiogroup">
+          <Radio id="group-health-ovirt" name="group-health" label={t('group.healthCheckOvirt')} description={t('group.healthCheckOvirtHelp')} isChecked={s.healthCheck === 'ovirt'} onChange={() => set('healthCheck', 'ovirt')} />
+          <Radio id="group-health-lb" name="group-health" label={t('group.healthCheckLb')} description={t('group.healthCheckLbHelp')} isChecked={s.healthCheck === 'lb'} onChange={() => set('healthCheck', 'lb')} />
+        </FormGroup>
+        <FormGroup label={t('group.graceLabel')} fieldId="group-grace" isRequired>
+          <Narrow>
+            <TextInput id="group-grace" value={s.grace} onChange={(_e, v) => set('grace', digits(v))} validated={errors.grace ? 'error' : 'default'} />
+          </Narrow>
+          {errors.grace ? fieldError(errors.grace, 'grace') : fieldHelp(t('group.graceHelp'))}
+        </FormGroup>
+        <FormGroup fieldId="group-maintenance">
+          <Checkbox id="group-maintenance" label={t('group.maintenanceOn')} description={t('group.maintenanceHelp')} isChecked={s.maintenance} onChange={(_e, v) => set('maintenance', v)} />
+        </FormGroup>
+        {s.maintenance && (
+          <>
+            <FormGroup label={t('group.minHealthy')} fieldId="group-min-healthy" isRequired>
+              <Narrow>
+                <TextInput id="group-min-healthy" value={s.minHealthy} onChange={(_e, v) => set('minHealthy', digits(v))} validated={errors.maintenance ? 'error' : 'default'} />
+              </Narrow>
+            </FormGroup>
+            <FormGroup label={t('group.maxHealthy')} fieldId="group-max-healthy" isRequired>
+              <Narrow>
+                <TextInput id="group-max-healthy" value={s.maxHealthy} onChange={(_e, v) => set('maxHealthy', digits(v))} validated={errors.maintenance ? 'error' : 'default'} />
+              </Narrow>
+              {errors.maintenance
+                ? fieldError(errors.maintenance, 'maintenance')
+                : fieldHelp(
+                    <span data-testid="maintenance-preview">
+                      {maintenanceText({ instance_maintenance_policy: policy }, t)}
+                    </span>,
+                  )}
+            </FormGroup>
+          </>
+        )}
       </FormSection>
 
       <FormSection title={t('group.sectionVm')}>

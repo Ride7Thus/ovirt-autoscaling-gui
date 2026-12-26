@@ -4,7 +4,7 @@
 # use (no registry access needed on the engine host). Podman resolves the
 # short name to localhost/..., docker gets a tag with the short name.
 #
-#   rpmbuild -bb --define 'ui_version 0.2.0'--target x86_64 ...
+#   rpmbuild -bb --define 'ui_version 0.3.0' --target x86_64 ...
 
 %{!?ui_version: %global ui_version 0.0.0}
 %global service ovirt-autoscaling-ui
@@ -63,6 +63,9 @@ fi
 %{_datadir}/%{service}/image.tar
 
 %changelog
+* Sat Dec 26 2026 Ride7Thus <dred924@gmail.com> - 0.3.0-1
+- Image of ovirt-autoscaling-ui 0.3.0: load balancing, instance health and standby
+
 * Sat Dec 26 2026 Ride7Thus <dred924@gmail.com> - 0.2.0-1
 - Image of ovirt-autoscaling-ui 0.2.0: launch templates and lifecycle
 

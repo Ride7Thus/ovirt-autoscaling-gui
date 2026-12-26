@@ -45,6 +45,15 @@ export type NotificationTargetUpdate = W['NotificationTargetUpdate'];
 export type NotificationTestResult = R['NotificationTestResult'];
 export type GroupNotification = R['GroupNotification'];
 export type Activity = R['Activity'];
+export type InstanceHealth = W['InstanceHealth'];
+export type EnterStandby = W['EnterStandby'];
+export type InstanceMaintenancePolicy = W['InstanceMaintenancePolicy'];
+export type LoadBalancerAttachment = R['LoadBalancerAttachment'];
+export type LoadBalancerAttachmentCreate = W['LoadBalancerAttachmentCreate'];
+export type LoadBalancerAttachmentUpdate = W['LoadBalancerAttachmentUpdate'];
+export type LoadBalancerMember = R['LoadBalancerMember'];
+export type HealthCheckType = NonNullable<Group['health_check_type']>;
+export type HealthStatus = NonNullable<Instance['health_status']>;
 export type Transition = LifecycleHook['transition'];
 export type LifecycleResult = NonNullable<LifecycleHook['default_result']>;
 export type TargetType = NotificationTarget['type'];
@@ -112,6 +121,59 @@ export interface EngineCatalog {
   unavailable: string[];
 }
 
+/** A load balancer of ovirt-provider-ovn (Octavia API) as the provider catalog of the BFF lists it. */
+export interface ProviderLoadBalancer {
+  id: string;
+  name: string;
+  vipAddress?: string;
+  vipSubnetId?: string;
+  provisioningStatus?: string;
+  operatingStatus?: string;
+}
+
+export interface ProviderListener {
+  id: string;
+  name: string;
+  loadBalancerId?: string;
+  protocol?: string;
+  port?: number;
+  defaultPoolId?: string;
+}
+
+export interface ProviderPool {
+  id: string;
+  name: string;
+  loadBalancerId?: string;
+  listenerIds: string[];
+  protocol?: string;
+  algorithm?: string;
+  healthMonitorId?: string;
+  /** members of the pool, the ones of the autoscaling groups and the others */
+  members: number;
+}
+
+export interface ProviderSubnet {
+  id: string;
+  name: string;
+  cidr?: string;
+  networkId?: string;
+  /** name of the network: the NICs of the VMs need a vNIC profile on it */
+  network?: string;
+}
+
+/**
+ * GET /api/provider/catalog: load balancers, listeners, pools and subnets of
+ * ovirt-provider-ovn, for the attach dialog and the names of attachments.
+ * Subnets the provider could not give are empty and named in `unavailable`.
+ */
+export interface ProviderCatalog {
+  loadBalancers: ProviderLoadBalancer[];
+  listeners: ProviderListener[];
+  pools: ProviderPool[];
+  subnets: ProviderSubnet[];
+  unavailable: string[];
+}
+
 /** GET /api/capabilities of the BFF. */
 export interface Capabilities {
   version: string;
@@ -119,4 +181,6 @@ export interface Capabilities {
   build: { commit: string; date: string };
   /** the engine API is configured (VM and template names) */
   engine: boolean;
+  /** the Keystone of ovirt-provider-ovn is configured (names of load balancers and pools) */
+  provider: boolean;
 }

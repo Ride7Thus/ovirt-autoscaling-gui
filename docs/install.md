@@ -74,6 +74,10 @@ Browser ──https──> Apache (engine) ──/ovirt-autoscaling-ui/──> 1
     (default `http://127.0.0.1:8098`);
   - `ENGINE_URL`: `https://<ENGINE_FQDN>/ovirt-engine` from
     `/etc/ovirt-engine/engine.conf.d`;
+  - `PROVIDER_KEYSTONE_URL`: `[LOAD_BALANCING] keystone-url` of
+    ovirt-autoscaling, when it is set. Otherwise the BFF uses
+    `https://<host of ENGINE_URL>:35357/v2.0`, the Keystone of
+    ovirt-provider-ovn on the engine host;
 
   and copies the engine CA (`/etc/pki/ovirt-engine/ca.pem`).
 - `/etc/ovirt-autoscaling-ui/ui.env`: overrides of those values.
@@ -84,8 +88,12 @@ The UI uses the SSO token of the WebAdmin session (handed over by the UI
 plugin) as `X-Auth-Token`. The autoscaling service checks it with its auth
 plugin (`[AUTH] auth-plugin` of ovirt-autoscaling, by default the SuperUser
 role). The BFF reads VM and template names from the engine API with the same
-token. Opened on its own (`https://<engine>/ovirt-autoscaling-ui/`), the UI
-asks for a user name and password and gets a token from `POST /v2/tokens`.
+token, and the names of load balancers, listeners, pools and subnets from
+ovirt-provider-ovn: its Keystone v2.0 exchanges the SSO token for a provider
+token (`PROVIDER_KEYSTONE_URL`; set it empty in `ui.env` to turn this off,
+the UI then shows IDs). The CA of the engine is used for both. Opened on its
+own (`https://<engine>/ovirt-autoscaling-ui/`), the UI asks for a user name
+and password and gets a token from `POST /v2/tokens`.
 
 ## The image
 
@@ -135,7 +143,9 @@ journalctl -u ovirt-autoscaling-ui
 
 `502` in the UI with "The autoscaling service is not reachable": check
 `systemctl status ovirt-autoscaling` and `AUTOSCALING_URL` in `auto.env`.
-Service info shows whether the engine API (VM and template names) works.
+Service info shows whether the engine API (VM and template names) and
+ovirt-provider-ovn (names of load balancers and pools) work; the latter needs
+the user to be allowed by the auth plugin of the provider.
 
 ## Building
 

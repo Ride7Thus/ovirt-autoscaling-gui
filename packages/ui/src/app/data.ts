@@ -1,6 +1,6 @@
 // Data hooks: one query per collection of the API, shared by all pages. The
 // lists are small (no paging in the API), so pages filter on the client.
-import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import {
   ApiError,
   instanceName,
@@ -18,7 +18,10 @@ import {
   type Instance,
   type LaunchTemplate,
   type LaunchTemplateVersion,
+  type LoadBalancerAttachment,
+  type LoadBalancerMember,
   type Policy,
+  type ProviderCatalog,
 } from '@asg-ui/shared';
 import { useApi, useAuth } from './auth';
 import { useAutoRefresh } from './refresh';
@@ -36,9 +39,11 @@ export const keys = {
   targets: ['asg', 'notification-targets'] as const,
   notifications: ['asg', 'group-notifications'] as const,
   activities: ['asg', 'activities'] as const,
+  loadBalancers: ['asg', 'load-balancers'] as const,
   vms: ['engine', 'vms'] as const,
   templates: ['engine', 'templates'] as const,
   catalog: ['engine', 'catalog'] as const,
+  provider: ['provider', 'catalog'] as const,
 };
 
 function useList<T>(key: QueryKey, fn: () => Promise<T[]>, enabled = true) {
@@ -205,6 +210,50 @@ export function useActivities(groupId: string | undefined, limit = 100) {
   );
 }
 
+/** Load balancer pools attached to a group, with their member counts. */
+export function useLoadBalancers(groupId: string | undefined) {
+  const api = useApi();
+  return useList<LoadBalancerAttachment>(
+    [...keys.loadBalancers, groupId],
+    async () => (await api.asg.GET('/v2/groups/{group_id}/load-balancers', { params: { path: { group_id: groupId! } } })).data!,
+    !!groupId,
+  );
+}
+
+/** Members of the instances of a group in one attached pool. */
+export function useLbMembers(attachmentId: string | undefined) {
+  const api = useApi();
+  return useList<LoadBalancerMember>(
+    [...keys.loadBalancers, 'members', attachmentId],
+    async () => (await api.asg.GET('/v2/load-balancer-attachments/{attachment_id}/members', { params: { path: { attachment_id: attachmentId! } } })).data!,
+    !!attachmentId,
+  );
+}
+
+/** The members of one instance in all pools of its group. */
+export function useInstanceMembers(groupId: string | undefined, vmId: string) {
+  const api = useApi();
+  const attachments = useLoadBalancers(groupId);
+  const { interval } = useAutoRefresh();
+  const members = useQueries({
+    queries: (attachments.data ?? []).map((a) => ({
+      queryKey: [...keys.loadBalancers, 'members', a.id],
+      queryFn: async () => (await api.asg.GET('/v2/load-balancer-attachments/{attachment_id}/members', { params: { path: { attachment_id: a.id } } })).data!,
+      refetchInterval: interval,
+    })),
+  });
+  return {
+    attachments,
+    rows: attachments.data ? members.flatMap((q) => (q.data ?? []).filter((m) => m.instance_id === vmId)) : undefined,
+    isLoading: attachments.isLoading || members.some((q) => q.isLoading),
+    error: attachments.error ?? members.find((q) => q.error)?.error,
+    refetch: () => {
+      attachments.refetch();
+      for (const q of members) q.refetch();
+    },
+  };
+}
+
 /** GET of the BFF engine API with the token; a 401 asks WebAdmin for a fresh token. */
 function useEngine<T>(key: readonly string[], path: string, pick: (body: any) => T) {
   const { state, refreshToken } = useAuth();
@@ -255,6 +304,22 @@ export function useCatalog() {
   for (const [k, items] of Object.entries(q.data ?? {})) if (k !== 'unavailable') for (const x of items as EngineItem[]) byId.set(x.id, x);
   const has = (kind: CatalogKind) => !!q.data && !q.data.unavailable.includes(kind);
   return { ...q, byId, has };
+}
+
+/**
+ * Load balancers, listeners, pools and subnets of ovirt-provider-ovn (names for the ids of
+ * attachments, the choices of the attach dialog). Optional: without it the UI shows ids.
+ */
+export function useProviderCatalog() {
+  const q = useEngine<ProviderCatalog>(keys.provider, './api/provider/catalog', (b) => b);
+  const d = q.data;
+  return {
+    ...q,
+    loadBalancers: new Map((d?.loadBalancers ?? []).map((x) => [x.id, x])),
+    listeners: new Map((d?.listeners ?? []).map((x) => [x.id, x])),
+    pools: new Map((d?.pools ?? []).map((x) => [x.id, x])),
+    subnets: new Map((d?.subnets ?? []).map((x) => [x.id, x])),
+  };
 }
 
 /**

@@ -1,5 +1,15 @@
 import { Label, Tooltip } from '@patternfly/react-core';
-import { ArrowCircleDownIcon, ArrowCircleUpIcon, ExclamationCircleIcon, InProgressIcon, LockIcon, OutlinedClockIcon, QuestionCircleIcon } from '@patternfly/react-icons';
+import {
+  ArrowCircleDownIcon,
+  ArrowCircleUpIcon,
+  ExclamationCircleIcon,
+  ExclamationTriangleIcon,
+  InProgressIcon,
+  LockIcon,
+  OutlinedClockIcon,
+  PauseCircleIcon,
+  QuestionCircleIcon,
+} from '@patternfly/react-icons';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { lifecycleState, TERMINATION_NOTICE, type EngineVm, type Instance, type LifecycleState, type ScalingMode } from '@asg-ui/shared';
@@ -56,11 +66,14 @@ export function Tag({ children, color = 'grey', icon }: { children: ReactNode; c
   );
 }
 
-const LIFECYCLE: Record<LifecycleState, { color: 'green' | 'blue' | 'orange' | 'red' | 'gold'; key: MessageKey; help?: MessageKey }> = {
+const LIFECYCLE: Record<LifecycleState, { color: 'green' | 'blue' | 'orange' | 'red' | 'gold' | 'grey' | 'purple'; key: MessageKey; help?: MessageKey }> = {
   Pending: { color: 'blue', key: 'lifecycle.Pending' },
   'Pending:Wait': { color: 'blue', key: 'lifecycle.Pending:Wait', help: 'lifecycle.waitHelp' },
   InService: { color: 'green', key: 'lifecycle.InService' },
   'InService:TerminationNotice': { color: 'gold', key: 'lifecycle.InService:TerminationNotice', help: 'lifecycle.noticeHelp' },
+  EnteringStandby: { color: 'purple', key: 'lifecycle.EnteringStandby', help: 'lifecycle.enteringStandbyHelp' },
+  Standby: { color: 'grey', key: 'lifecycle.Standby', help: 'lifecycle.standbyHelp' },
+  Detaching: { color: 'orange', key: 'lifecycle.Detaching', help: 'lifecycle.detachingHelp' },
   Terminating: { color: 'orange', key: 'lifecycle.Terminating' },
   'Terminating:Wait': { color: 'orange', key: 'lifecycle.Terminating:Wait', help: 'lifecycle.waitHelp' },
   'Terminating:Proceed': { color: 'orange', key: 'lifecycle.Terminating:Proceed', help: 'lifecycle.proceedHelp' },
@@ -71,7 +84,12 @@ const LIFECYCLE: Record<LifecycleState, { color: 'green' | 'blue' | 'orange' | '
 export function LifecycleLabel({ state }: { state: LifecycleState }) {
   const { t } = useT();
   const l = LIFECYCLE[state];
-  const icon = state === 'InService' ? undefined : state === 'Failed' ? <ExclamationCircleIcon /> : state === 'InService:TerminationNotice' ? <OutlinedClockIcon /> : <InProgressIcon />;
+  const icon =
+    state === 'InService' ? undefined
+    : state === 'Failed' ? <ExclamationCircleIcon />
+    : state === 'InService:TerminationNotice' ? <OutlinedClockIcon />
+    : state === 'Standby' ? <PauseCircleIcon />
+    : <InProgressIcon />;
   const label = (
     <span data-lifecycle={state}>
       <Tag color={l.color} icon={icon}>
@@ -118,14 +136,33 @@ export function TerminationCountdown({ time, testId }: { time: string | null | u
   );
 }
 
-/** Lifecycle state with the countdown of a termination notice and the scale-in protection. */
-export function InstanceState({ instance }: { instance: Pick<Instance, 'status' | 'provisioned' | 'lifecycle_state' | 'termination_time' | 'protected_from_scale_in'> }) {
+/** Unhealthy (the group replaces the instance), with the reason as tooltip. */
+export function UnhealthyLabel({ reason }: { reason: string | null | undefined }) {
+  const { t } = useT();
+  return (
+    <Tooltip content={reason ? t('health.unhealthyHelp', { reason }) : t('health.unhealthyNoReason')}>
+      <span data-testid="instance-unhealthy">
+        <Tag color="red" icon={<ExclamationTriangleIcon />}>
+          {t('health.Unhealthy')}
+        </Tag>
+      </span>
+    </Tooltip>
+  );
+}
+
+/** Lifecycle state with the countdown of a termination notice, the health and the scale-in protection. */
+export function InstanceState({
+  instance,
+}: {
+  instance: Pick<Instance, 'status' | 'provisioned' | 'lifecycle_state' | 'termination_time' | 'protected_from_scale_in' | 'health_status' | 'health_status_reason'>;
+}) {
   const { t } = useT();
   const state = lifecycleState(instance);
   return (
     <span className="asg-state">
       <LifecycleLabel state={state} />
       {state === TERMINATION_NOTICE && <TerminationCountdown time={instance.termination_time} />}
+      {instance.health_status === 'Unhealthy' && <UnhealthyLabel reason={instance.health_status_reason} />}
       {instance.protected_from_scale_in && (
         <Tooltip content={t('instance.protectedHelp')}>
           <LockIcon className="asg-protected" aria-label={t('instance.protected')} data-testid="instance-protected" />

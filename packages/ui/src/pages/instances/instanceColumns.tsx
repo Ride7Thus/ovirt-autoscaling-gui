@@ -5,7 +5,7 @@ import { nameOf } from '../../app/data';
 import { formatTime, resolveRef } from '../../app/format';
 import { InstanceState, Muted, NameLink, Tag, VmStatus } from '../../components/Bits';
 import type { Column } from '../../components/ResourceList';
-import type { T } from '../../i18n';
+import { useT, type T } from '../../i18n';
 import type { MessageKey } from '../../i18n/en';
 
 export interface InstanceCtx {
@@ -19,11 +19,28 @@ const STATE_ORDER: Record<LifecycleState, number> = {
   Pending: 1,
   'Pending:Wait': 2,
   'InService:TerminationNotice': 3,
-  Terminating: 4,
-  'Terminating:Wait': 5,
-  'Terminating:Proceed': 6,
-  Failed: 7,
+  EnteringStandby: 4,
+  Standby: 5,
+  Detaching: 6,
+  Terminating: 7,
+  'Terminating:Wait': 8,
+  'Terminating:Proceed': 9,
+  Failed: 10,
 };
+
+/** "replaces web-1a2b3c": the instance is launched to replace an unhealthy one (until it is in service). */
+export function ReplacementOf({ instance, ctx }: { instance: Instance; ctx: InstanceCtx }) {
+  const { t } = useT();
+  if (!instance.replacement_of) return null;
+  const name = ctx.vms.get(instance.replacement_of)?.name ?? instance.replacement_of.slice(0, 8);
+  return (
+    <Tooltip content={t('health.replacementHelp', { name })}>
+      <span data-testid="instance-replacement">
+        <Tag color="blue">{t('health.replaces', { name })}</Tag>
+      </span>
+    </Tooltip>
+  );
+}
 
 /**
  * The launch template version an instance was created with, marked when its
@@ -54,7 +71,18 @@ export function InstanceVersion({ instance, ctx, t }: { instance: Instance; ctx:
 
 export function instanceColumns(ctx: InstanceCtx, t: T, which: ('state' | 'name' | 'group' | 'version' | 'vm' | 'host' | 'removal' | 'created' | 'inService')[]): Column<Instance>[] {
   const all: Record<string, Column<Instance>> = {
-    state: { key: 'state', title: t('instance.state'), render: (i) => <InstanceState instance={i} />, sort: (i) => STATE_ORDER[lifecycleState(i)], nowrap: true },
+    state: {
+      key: 'state',
+      title: t('instance.state'),
+      render: (i) => (
+        <span className="asg-state">
+          <InstanceState instance={i} />
+          <ReplacementOf instance={i} ctx={ctx} />
+        </span>
+      ),
+      sort: (i) => STATE_ORDER[lifecycleState(i)],
+      nowrap: true,
+    },
     name: {
       key: 'name',
       title: t('common.name'),
@@ -98,5 +126,6 @@ export function instanceSearchText(i: Instance, ctx: InstanceCtx, t: T): string 
   const g = i.autoscaling_group_id ? ctx.groups.get(i.autoscaling_group_id) : undefined;
   const vm = ctx.vms.get(i.instance_id);
   const protection = i.protected_from_scale_in ? t('instance.protected') : '';
-  return `${nameOf(i, ctx.vms, ctx.groups)} ${i.instance_id} ${g?.name ?? ''} ${vm?.host ?? ''} ${t(`lifecycle.${lifecycleState(i)}` as MessageKey)} ${protection}`;
+  const health = i.health_status === 'Unhealthy' ? t('health.Unhealthy') : '';
+  return `${nameOf(i, ctx.vms, ctx.groups)} ${i.instance_id} ${g?.name ?? ''} ${vm?.host ?? ''} ${t(`lifecycle.${lifecycleState(i)}` as MessageKey)} ${protection} ${health}`;
 }

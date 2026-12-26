@@ -7,7 +7,7 @@ test.describe('Instances', () => {
   test('list and search', async ({ page, openApp }) => {
     await openApp('/instances');
     const list = page.getByTestId('list-instances');
-    await expect(list.getByRole('row')).toHaveCount(13);
+    await expect(list.getByRole('row')).toHaveCount(17);
     await expect(list.getByRole('row').filter({ hasText: 'Terminating:Wait' })).toContainText('k8s-workers');
     await expect(list.getByRole('row').filter({ hasText: 'Terminating' })).toHaveCount(2);
     const notice = list.getByRole('row').filter({ hasText: 'Termination notice' });
@@ -60,7 +60,7 @@ test.describe('Instances', () => {
 
   test('details', async ({ page, openApp }) => {
     await openApp('/instances');
-    const row = page.getByTestId('list-instances').getByRole('row').filter({ hasText: 'Pending' });
+    const row = page.getByTestId('list-instances').getByRole('row').filter({ hasText: 'Pending' }).filter({ hasText: 'batch-workers' });
     await row.getByRole('link').first().click();
     await expect(page.getByTestId('page-title')).toHaveText(/^batch-/);
     const fields = page.getByTestId('fields');

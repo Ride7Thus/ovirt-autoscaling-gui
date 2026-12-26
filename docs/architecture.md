@@ -5,7 +5,8 @@ WebAdmin ──iframe──> /ovirt-autoscaling-ui/ (Apache ProxyPass) ──> B
    │ AutoscalingPlugin                                              ├─ static SPA (packages/ui/dist)
    │ postMessage: token                                             ├─ /api/autoscaling/* ─> ovirt-autoscaling 127.0.0.1:8098
    └──────────────────────────────────────────────────────────────  ├─ /api/engine/vms, /templates, /catalog ─> engine /ovirt-engine/api
-                                                                    ├─ /api/capabilities (version, build, engine configured)
+                                                                    ├─ /api/provider/catalog ─> ovirt-provider-ovn (Keystone v2.0 → Octavia, networking)
+                                                                    ├─ /api/capabilities (version, build, engine and provider configured)
                                                                     └─ /healthz
 ```
 
@@ -15,8 +16,8 @@ WebAdmin ──iframe──> /ovirt-autoscaling-ui/ (Apache ProxyPass) ──> B
 |---|---|
 | `plugin/` | WebAdmin UI plugin: `autoscaling.json` (descriptor) and `autoscaling-resources/plugin.js` (ES5, no build) |
 | `packages/shared` | types generated from `contracts/autoscaling-v2.yaml`, API client (openapi-fetch), errors, lifecycle state |
-| `packages/bff` | Fastify: serves the SPA, proxies the autoscaling API with the token, joins engine VMs, templates and the catalog of engine objects |
-| `packages/mock-backend` | the autoscaling API and a fake engine with the semantics of the real service; validates all traffic against the contract |
+| `packages/bff` | Fastify: serves the SPA, proxies the autoscaling API with the token, joins engine VMs, templates and the catalog of engine objects, reads the load balancers of ovirt-provider-ovn |
+| `packages/mock-backend` | the autoscaling API, a fake engine and a fake ovirt-provider-ovn with the semantics of the real services; validates all traffic against the contract |
 | `packages/ui` | React 18 + PatternFly 5 SPA |
 | `tests/e2e` | Playwright: fake WebAdmin harness, specs, screenshots |
 | `packaging/` | RPM specs, units, Apache config, prepare |
@@ -72,6 +73,28 @@ Standalone (no `embedded=1`) the UI shows a login form and calls
   message, and the API never returns tokens.
 - The secrets of notification targets are write-only: the UI sends one only
   when it is typed in (`""` removes it) and shows `secret_set`.
+- Load balancing. The service registers the instances of a group in the
+  attached pools of ovirt-provider-ovn itself; the UI attaches, edits and
+  detaches pools (`/v2/groups/{id}/load-balancers`,
+  `/v2/load-balancer-attachments/{id}`) and shows the members. The names
+  come from `/api/provider/catalog` of the BFF: it changes the SSO token of
+  the user for a Keystone v2.0 token of ovirt-provider-ovn (token auth, the
+  provider checks the SSO token itself) and reads the load balancers,
+  listeners and pools of Octavia (`<endpoint>/v2/lbaas/...`), plus the
+  subnets and networks (`<endpoint>/v2.0/...`), with the endpoints of the
+  Keystone catalog. Load balancers, listeners and pools are required; a list
+  of subnets or networks that cannot be read is named in `unavailable`, and
+  the subnet is then typed in as an ID. Without `PROVIDER_KEYSTONE_URL` the
+  catalog answers 503, the tab shows the IDs and the attach dialog takes a
+  pool ID. The BFF only reads the provider: changes go through the service,
+  which checks the pool, the subnet and the NICs of the launch template.
+- Health. `lifecycle_state` adds `EnteringStandby`, `Standby` (phase
+  Standby: it neither serves nor counts) and `Detaching` (counted as
+  terminating), while the members drain. `health_status` `Unhealthy` with
+  its reason is shown next to the state; the replacement of an unhealthy
+  instance carries `replacement_of`, and the instance page links both ways.
+  An instance can be set unhealthy or healthy only while it is in service;
+  healthy again is refused by the service once the replacement has started.
 - Times without a time zone (`created_at` of the service) are read as UTC.
 
 ## Contract

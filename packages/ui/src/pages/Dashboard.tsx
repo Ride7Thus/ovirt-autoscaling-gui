@@ -62,6 +62,12 @@ export function Dashboard() {
         <NameLink to={`/instances/${i.instance_id}`}>{nameOf(i, vms.byId, byGroup)}</NameLink>: {t('dash.failed', { status: i.status })}
       </>,
     );
+  for (const i of all.filter((x) => x.health_status === 'Unhealthy' && lifecycleState(x) !== 'Failed'))
+    attention.push(
+      <>
+        <NameLink to={`/instances/${i.instance_id}`}>{nameOf(i, vms.byId, byGroup)}</NameLink>: {t('dash.unhealthy', { reason: i.health_status_reason ?? '—' })}
+      </>,
+    );
   for (const g of gs.filter((x) => x.marked_for_deletion))
     attention.push(
       <>
@@ -97,6 +103,9 @@ export function Dashboard() {
                   </span>
                   <span>
                     {t('lifecycle.Pending')}: <b>{counts.Pending}</b>
+                  </span>
+                  <span>
+                    {t('lifecycle.Standby')}: <b>{counts.Standby}</b>
                   </span>
                   <span>
                     {t('lifecycle.Terminating')}: <b>{counts.Terminating}</b>
@@ -177,7 +186,8 @@ export function Dashboard() {
                     <List isPlain className="asg-warnings">
                       {attention.map((a, i) => (
                         <ListItem key={i} icon={<ExclamationTriangleIcon className="asg-status-warn" />}>
-                          {a}
+                          {/* one flex item: a long text wraps instead of splitting into columns */}
+                          <span>{a}</span>
                         </ListItem>
                       ))}
                     </List>

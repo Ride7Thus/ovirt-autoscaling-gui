@@ -1,25 +1,30 @@
 // BFF: serves the SPA and proxies the ovirt-autoscaling API and parts of the
 // engine API. The browser only talks to this server (same origin as the
 // engine through Apache). The SSO token passes through: X-Auth-Token to the
-// autoscaling API, which validates it; Authorization: Bearer to the engine.
-// The BFF neither validates nor stores it.
+// autoscaling API, which validates it; Authorization: Bearer to the engine;
+// to ovirt-provider-ovn, which takes it at its Keystone. The BFF neither
+// validates nor stores it.
 //
 //   /api/autoscaling/*      -> AUTOSCALING_URL/* (the API v2 under /v2, /healthz)
 //   /api/engine/vms         -> names, status, cluster and host of the VMs
 //   /api/engine/templates   -> templates (not Blank) with cluster, vCPUs, memory and OS type
 //   /api/engine/catalog     -> what a launch template version may name: clusters, hosts,
 //                              instance types, vNIC profiles, CPU profiles, affinity groups / labels
+//   /api/provider/catalog   -> load balancers, listeners, pools and subnets of ovirt-provider-ovn
+//                              (read only: the autoscaling service registers the members)
 //   /api/capabilities, /healthz
 //
 // The engine lists are read without ?follow (the engine answers 500 for the
 // whole list when following one link fails); clusters and hosts are joined
-// by id and optional: a failure leaves their names out. Both lists are kept
-// per token for ENGINE_CACHE_SECONDS.
+// by id and optional: a failure leaves their names out. The provider lists
+// are read at the endpoints of its Keystone v2.0 catalog (token auth with the
+// user's token). Every list is kept per token for ENGINE_CACHE_SECONDS.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { Agent, request } from 'undici';
+import type { ProviderCatalog, ProviderSubnet } from '@asg-ui/shared';
 import type { Config } from './config';
 
 const HOP_BY_HOP = new Set(['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'content-length', 'content-encoding']);
@@ -113,8 +118,19 @@ export function buildApp(cfg: Config): FastifyInstance {
       dispatcher,
     });
     const text = await res.body.text();
-    if (res.statusCode >= 400) throw new EngineError(res.statusCode, `${cfg.engineUrl}/api/${name}`, text);
+    if (res.statusCode >= 400) throw new UpstreamError(ENGINE.name, res.statusCode, `${cfg.engineUrl}/api/${name}`, text);
     return JSON.parse(text || '{}') as EngineList;
+  }
+
+  /** A request to ovirt-provider-ovn: X-Auth-Token unless it is the Keystone token request. */
+  async function providerSend(url: string, token: string | null, body?: unknown): Promise<Record<string, any>> {
+    const headers: Record<string, string> = { accept: 'application/json' };
+    if (token) headers['x-auth-token'] = token;
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    const res = await request(url, { method: body === undefined ? 'GET' : 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body), dispatcher });
+    const text = await res.body.text();
+    if (res.statusCode >= 400) throw new UpstreamError(PROVIDER.name, res.statusCode, url, text);
+    return JSON.parse(text || '{}') as Record<string, any>;
   }
 
   /** id -> name of an engine collection; empty when it cannot be read. */
@@ -127,11 +143,12 @@ export function buildApp(cfg: Config): FastifyInstance {
     }
   }
 
-  /** A GET of the BFF answered from the engine, kept per token for ENGINE_CACHE_SECONDS. */
-  function engineRoute<T extends object>(path: string, load: (req: FastifyRequest, token: string) => Promise<T>) {
+  /** A GET of the BFF answered from the engine or the provider, kept per token for ENGINE_CACHE_SECONDS. */
+  function tokenRoute<T extends object>(path: string, upstream: Upstream, load: (req: FastifyRequest, token: string) => Promise<T>) {
     const cache = new Map<string, { at: number; body: T }>();
     app.get(path, async (req, reply) => {
-      if (!cfg.engineUrl) return fail(reply, 503, 'The engine API is not configured');
+      const base = upstream.url(cfg);
+      if (!base) return fail(reply, 503, upstream.off);
       const token = req.headers['x-auth-token'];
       if (typeof token !== 'string' || !token) return fail(reply, 401, 'An SSO token of the engine is required');
       const ckey = createHash('sha256').update(token).digest('hex');
@@ -143,16 +160,19 @@ export function buildApp(cfg: Config): FastifyInstance {
         if (cache.size > 100) cache.delete(cache.keys().next().value as string);
         return body;
       } catch (e) {
-        if (e instanceof EngineError) {
-          req.log.warn({ status: e.status, url: e.url, body: e.body.slice(0, 500) }, 'engine answered an error');
-          const code = e.status === 401 ? 401 : 502;
-          return fail(reply, code, `The engine answered ${e.status} for ${e.url}`);
+        if (e instanceof UpstreamError) {
+          req.log.warn({ status: e.status, url: e.url, body: e.body.slice(0, 500) }, `${e.who} answered an error`);
+          // the Keystone of the provider refuses a token it does not accept with 403
+          const code = e.status === 401 ? 401 : e.status === 403 && e.who === PROVIDER.name ? 403 : 502;
+          return fail(reply, code, `The ${e.who} answered ${e.status} for ${e.url}`);
         }
-        req.log.warn({ err: e }, 'engine request failed');
-        return fail(reply, 502, `The engine is not reachable at ${cfg.engineUrl}: ${describeError(e)}`);
+        if (e instanceof Refusal) return fail(reply, 502, e.message);
+        req.log.warn({ err: e }, `${upstream.name} request failed`);
+        return fail(reply, 502, `The ${upstream.name} is not reachable at ${base}: ${describeError(e)}`);
       }
     });
   }
+  const engineRoute = <T extends object>(path: string, load: (req: FastifyRequest, token: string) => Promise<T>) => tokenRoute(path, ENGINE, load);
 
   engineRoute('/api/engine/vms', async (req, token) => {
     const [json, clusters, hosts] = await Promise.all([engineGet(token, 'vms'), namesOf(req, token, 'clusters', 'cluster'), namesOf(req, token, 'hosts', 'host')]);
@@ -230,7 +250,73 @@ export function buildApp(cfg: Config): FastifyInstance {
     };
   });
 
-  app.get('/api/capabilities', async () => ({ version: cfg.version, build: cfg.build, engine: !!cfg.engineUrl }));
+  // Load balancers, listeners and pools are needed; subnets are optional (the attachment then
+  // takes the VIP subnet of the load balancer, the dialog an ID).
+  tokenRoute('/api/provider/catalog', PROVIDER, async (req, token) => {
+    const access = (await providerSend(`${cfg.providerKeystoneUrl}/tokens`, null, { auth: { token: { id: token } } })).access ?? {};
+    const ptoken: string = access.token?.id ?? token;
+    const endpoints = new Map<string, string>();
+    for (const s of access.serviceCatalog ?? []) {
+      const url = (s.endpoints ?? []).map((x: { publicURL?: string }) => x.publicURL).find(Boolean);
+      if (url && s.type) endpoints.set(s.type, url);
+    }
+    const lbUrl = endpoints.get('load-balancer');
+    if (!lbUrl) throw new Refusal('The catalog of ovirt-provider-ovn has no load-balancer endpoint: is its [PROVIDER] octavia-port 0?');
+    const lbaas = `${versioned(lbUrl, 'v2')}/lbaas`;
+    const [lbs, listeners, pools] = await Promise.all(['loadbalancers', 'listeners', 'pools'].map((k) => providerSend(`${lbaas}/${k}`, ptoken)));
+    const unavailable: string[] = [];
+    let subnets: ProviderSubnet[] = [];
+    try {
+      const net = endpoints.get('network');
+      if (!net) throw new Error('no network endpoint in the catalog');
+      const [s, n] = await Promise.all([providerSend(`${versioned(net, 'v2.0')}/subnets`, ptoken), providerSend(`${versioned(net, 'v2.0')}/networks`, ptoken)]);
+      const networks = new Map<string, string>((n.networks ?? []).map((x: any) => [x.id, x.name]));
+      subnets = (s.subnets ?? []).map((x: any) => ({ id: x.id, name: x.name ?? '', cidr: x.cidr ?? undefined, networkId: x.network_id ?? undefined, network: networks.get(x.network_id) }));
+    } catch (e) {
+      req.log.warn({ err: e }, 'provider subnets not available');
+      unavailable.push('subnets');
+    }
+    const first = (xs: { id?: string }[] | undefined) => xs?.find((x) => x.id)?.id;
+    const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+    return {
+      loadBalancers: (lbs.loadbalancers ?? [])
+        .map((x: any) => ({
+          id: x.id,
+          name: x.name ?? '',
+          vipAddress: x.vip_address ?? undefined,
+          vipSubnetId: x.vip_subnet_id ?? undefined,
+          provisioningStatus: x.provisioning_status ?? undefined,
+          operatingStatus: x.operating_status ?? undefined,
+        }))
+        .sort(byName),
+      listeners: (listeners.listeners ?? [])
+        .map((x: any) => ({
+          id: x.id,
+          name: x.name ?? '',
+          loadBalancerId: first(x.loadbalancers),
+          protocol: x.protocol ?? undefined,
+          port: x.protocol_port ?? undefined,
+          defaultPoolId: x.default_pool_id ?? undefined,
+        }))
+        .sort(byName),
+      pools: (pools.pools ?? [])
+        .map((x: any) => ({
+          id: x.id,
+          name: x.name ?? '',
+          loadBalancerId: first(x.loadbalancers),
+          listenerIds: (x.listeners ?? []).map((l: { id: string }) => l.id),
+          protocol: x.protocol ?? undefined,
+          algorithm: x.lb_algorithm ?? undefined,
+          healthMonitorId: x.healthmonitor_id ?? undefined,
+          members: (x.members ?? []).length,
+        }))
+        .sort(byName),
+      subnets: subnets.sort(byName),
+      unavailable,
+    } satisfies ProviderCatalog;
+  });
+
+  app.get('/api/capabilities', async () => ({ version: cfg.version, build: cfg.build, engine: !!cfg.engineUrl, provider: !!cfg.providerKeystoneUrl }));
   app.get('/healthz', async () => ({ ok: true, version: cfg.version, build: cfg.build }));
 
   if (cfg.staticDir && existsSync(cfg.staticDir)) {
@@ -254,12 +340,32 @@ export function describeError(e: unknown): string {
   return parts.join(': ') || String(e);
 }
 
-class EngineError extends Error {
+/** Where a token route reads: its base URL and the answer when it is not configured. */
+interface Upstream {
+  name: string;
+  url: (cfg: Config) => string;
+  off: string;
+}
+
+const ENGINE: Upstream = { name: 'engine', url: (c) => c.engineUrl, off: 'The engine API is not configured' };
+const PROVIDER: Upstream = { name: 'ovirt-provider-ovn', url: (c) => c.providerKeystoneUrl, off: 'The Keystone of ovirt-provider-ovn is not configured' };
+
+/** An endpoint of a Keystone catalog with its API version: the provider gives them without. */
+function versioned(base: string, version: string): string {
+  const b = base.replace(/\/+$/, '');
+  return b.endsWith(`/${version}`) ? b : `${b}/${version}`;
+}
+
+class UpstreamError extends Error {
   constructor(
+    readonly who: string,
     readonly status: number,
     readonly url: string,
     readonly body: string,
   ) {
-    super(`engine answered ${status} for ${url}`);
+    super(`${who} answered ${status} for ${url}`);
   }
 }
+
+/** The upstream answered, but not what is needed: 502 with this message. */
+class Refusal extends Error {}

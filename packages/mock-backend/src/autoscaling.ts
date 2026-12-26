@@ -5,6 +5,7 @@
 // 404, 409). There is no controller: desired_capacity changes, instances do
 // not follow.
 import type { ClusterProfile, Group, Instance, Policy } from '@asg-ui/shared';
+import { balancingHandlers } from './balancing';
 import { checkLaunch, DEFAULT_VERSION, launchHandlers } from './launch';
 import { abandonActions, addActivity, lifecycleHandlers } from './lifecycle';
 import { HttpError, notFound, type Session } from './state';
@@ -53,6 +54,18 @@ function checkNotice(seconds: unknown) {
   }
 }
 
+/** The model_validator of InstanceMaintenancePolicy (the contract checks the ranges). */
+function checkMaintenance(p: { min_healthy_percentage: number; max_healthy_percentage: number } | null | undefined) {
+  if (!p) return;
+  const msg =
+    p.min_healthy_percentage === 100 && p.max_healthy_percentage === 100
+      ? 'min_healthy_percentage and max_healthy_percentage cannot both be 100: nothing could be replaced'
+      : p.max_healthy_percentage - p.min_healthy_percentage > 100
+        ? 'max_healthy_percentage may exceed min_healthy_percentage by at most 100'
+        : null;
+  if (msg) throw Object.assign(new HttpError(422, ''), { detail: [{ loc: ['body', 'instance_maintenance_policy'], msg: `Value error, ${msg}`, type: 'value_error' }] });
+}
+
 const isTrue = (v: string | undefined) => v === 'true' || v === '1';
 const isoPlus = (iso: string, seconds: number) => new Date(Date.parse(iso) + seconds * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
@@ -87,6 +100,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       const b = r.body;
       checkMinMax(b.min_size, b.max_size);
       checkNotice(b.termination_notice_seconds);
+      checkMaintenance(b.instance_maintenance_policy);
       checkProfile(s, b.cluster_configuration_profile_id);
       const version = b.launch_template_version ?? DEFAULT_VERSION;
       checkLaunch(s, b.launch_template_id, version, b.naming_template);
@@ -106,6 +120,9 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
         kubernetes_node: b.kubernetes_node ?? false,
         termination_notice_seconds: b.termination_notice_seconds ?? 120,
         new_instances_protected_from_scale_in: b.new_instances_protected_from_scale_in ?? false,
+        health_check_type: b.health_check_type ?? 'ovirt',
+        health_check_grace_period: b.health_check_grace_period ?? 300,
+        instance_maintenance_policy: b.instance_maintenance_policy ?? null,
         id: s.uuid(),
         marked_for_deletion: false,
         created_at: at,
@@ -120,8 +137,9 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       const b = r.body as Record<string, unknown>;
       checkMinMax(b.min_size as number | null, b.max_size as number | null);
       checkNotice(b.termination_notice_seconds);
-      // like the API: null leaves a field as it is
-      const data = Object.fromEntries(Object.entries(b).filter(([, v]) => v !== null));
+      checkMaintenance(b.instance_maintenance_policy as Group['instance_maintenance_policy']);
+      // like the API: null leaves a field as it is, but removes the maintenance policy
+      const data = Object.fromEntries(Object.entries(b).filter(([k, v]) => v !== null || k === 'instance_maintenance_policy'));
       const min = (data.min_size as number | undefined) ?? g.min_size;
       const max = (data.max_size as number | undefined) ?? g.max_size;
       if (min > max) throw new HttpError(422, `min_size (${min}) must not exceed max_size (${max})`);
@@ -244,7 +262,9 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
         throw new HttpError(409, 'The instance is not in an autoscaling group: it can only be deleted right away');
       }
       const g = inst.autoscaling_group_id ? s.groups.get(inst.autoscaling_group_id) : undefined;
-      if (decrement && inst.status !== 'failed' && inst.status !== 'terminating') {
+      if (inst.status === 'detaching') throw new HttpError(409, 'The instance is being detached from its group');
+      // an instance in standby no longer counts towards the desired capacity
+      if (decrement && !['failed', 'terminating', 'standby'].includes(inst.status)) {
         if (!g || g.desired_capacity <= g.min_size) throw new HttpError(409, 'The group is at min_size: lower min_size to scale it down');
         g.desired_capacity -= 1;
         g.updated_at = s.now();
@@ -258,7 +278,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       } else if (inst.lifecycle_state === 'InService' && (g?.termination_notice_seconds ?? 0) > 0) {
         inst.lifecycle_state = 'InService:TerminationNotice';
         inst.termination_time = isoPlus(now, g!.termination_notice_seconds!);
-      } else if (inst.lifecycle_state === 'InService' || inst.lifecycle_state?.startsWith('Pending')) {
+      } else if (inst.lifecycle_state === 'InService' || inst.lifecycle_state?.startsWith('Pending') || inst.lifecycle_state === 'Standby' || inst.lifecycle_state === 'EnteringStandby') {
         abandonActions(s, inst.instance_id);
         inst.lifecycle_state = 'Terminating';
       }
@@ -279,5 +299,6 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
 
     ...launchHandlers,
     ...lifecycleHandlers,
+    ...balancingHandlers,
   };
 }

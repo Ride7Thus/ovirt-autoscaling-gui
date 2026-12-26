@@ -37,6 +37,8 @@ export interface ResourceListProps<T> {
   searchText?: (row: T) => string;
   /** Toolbar actions; get the selected row. */
   actions?: (selected: T | undefined) => ReactNode;
+  /** Called when a click selects a row (or clears the selection). */
+  onSelect?: (selected: T | undefined) => void;
   emptyTitle: string;
   emptyBody?: ReactNode;
   defaultSort?: { key: string; dir: 'asc' | 'desc' };
@@ -245,7 +247,17 @@ export function ResourceList<T>(props: ResourceListProps<T>) {
                 const id = props.rowId(row);
                 const isSel = id === selectedId;
                 return (
-                  <Tr key={id} className={isSel ? 'asg-selected' : undefined} onRowClick={() => setSelectedId(isSel ? null : id)} isClickable data-testid={`row-${id}`} aria-selected={isSel}>
+                  <Tr
+                    key={id}
+                    className={isSel ? 'asg-selected' : undefined}
+                    onRowClick={() => {
+                      setSelectedId(isSel ? null : id);
+                      props.onSelect?.(isSel ? undefined : row);
+                    }}
+                    isClickable
+                    data-testid={`row-${id}`}
+                    aria-selected={isSel}
+                  >
                     {props.columns.map((c) => (
                       <Td key={c.key} dataLabel={c.title} modifier={c.nowrap ? 'nowrap' : !c.title ? 'fitContent' : undefined}>
                         {c.render(row)}

@@ -8,6 +8,7 @@
 // in its name fails like a refused connection.
 import type { Activity, Group, Instance, LifecycleAction, LifecycleHook, NotificationTarget, Transition } from '@asg-ui/shared';
 import type { Handler } from './autoscaling';
+import { drainForDetach } from './balancing';
 import { HttpError, notFound, type Session } from './state';
 
 const ok = (body: unknown, status = 200) => ({ status, body });
@@ -206,14 +207,18 @@ export const lifecycleHandlers: Record<string, Handler> = {
       g.updated_at = s.now();
     }
     const vmName = s.vms.get(i.instance_id)?.name ?? i.instance_id;
+    const now = s.now();
+    // members in load balancer pools drain first: Detaching until the controller deletes them
+    const draining = drainForDetach(s, i, now);
     addActivity(s, g, {
       activity: 'detach',
       instance_id: i.instance_id,
       description: `Detaching VM: ${vmName}`,
       cause: r.body.decrement_desired_capacity ? 'Detached via the API; the desired capacity was lowered' : 'Detached via the API; the group launches a replacement',
-      status: 'Successful',
-    });
-    s.instances.delete(i.instance_id);
+      status: draining ? 'InProgress' : 'Successful',
+    }, now);
+    if (draining) Object.assign(i, { status: 'detaching', lifecycle_state: 'Detaching', updated_at: now });
+    else s.instances.delete(i.instance_id);
     return ok(i);
   },
   list_instance_lifecycle_actions: (s, r) => {

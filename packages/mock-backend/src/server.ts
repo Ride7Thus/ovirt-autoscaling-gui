@@ -1,6 +1,9 @@
 // Mock ovirt-autoscaling on one port:
 //   /autoscaling/...                       API v2 (real backend: 127.0.0.1:8098)
 //   /engine/ovirt-engine/api/...           fake engine REST API (engine.ts)
+//   /provider/keystone/v2.0/tokens         fake ovirt-provider-ovn: Keystone v2.0 with its catalog,
+//   /provider/octavia/v2/lbaas/...         the Octavia lists and the networking lists the BFF
+//   /provider/neutron/v2.0/...             reads (balancing.ts, Session.provider)
 //   /__mock/...                            test control: sessions, faults, call log
 // Every request and response of the API is validated against
 // contracts/autoscaling-v2.yaml; any violation is recorded and served by
@@ -10,6 +13,7 @@
 // list when following one link fails, so the BFF must not use it.
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { asgHandlers } from './autoscaling';
+import { keystoneTokens } from './balancing';
 import { API, Contracts } from './contracts';
 import {
   engineAffinityGroups,
@@ -163,6 +167,32 @@ export function buildMock(opts: MockOptions = {}): FastifyInstance {
   engine('affinitylabels', 'listAffinityLabels', engineAffinityLabels);
   engine('clusters/:cluster_id/affinitygroups', 'listAffinityGroups', (s, p) => engineAffinityGroups(s, p.cluster_id));
 
+  // ovirt-provider-ovn: Keystone v2.0 takes the engine SSO token (token auth) and answers a
+  // catalog that points back here; Octavia and the networking API take it as X-Auth-Token.
+  app.post('/provider/keystone/v2.0/tokens', async (req, reply) => {
+    const id = (req.body as { auth?: { token?: { id?: string } } } | undefined)?.auth?.token?.id;
+    const s = id ? sessions.get(id) : undefined;
+    count('provider:createToken');
+    if (!s) return reply.code(403).send({ error: { code: 403, title: 'Forbidden', message: 'The token is not valid' } });
+    const fault = s.takeFault('provider:createToken');
+    if (fault) return reply.code(fault.status).send({ error: { code: fault.status, message: fault.message } });
+    return keystoneTokens(`${req.protocol}://${req.headers.host}`, id!);
+  });
+  const provider = (path: string, op: string, body: (s: Session) => unknown) =>
+    app.get(`/provider/${path}`, async (req, reply) => {
+      const s = sessions.get(String(req.headers['x-auth-token'] ?? ''));
+      if (!s) return reply.code(401).send({ error: { code: 401, message: 'Unauthorized' } });
+      count(`provider:${op}`);
+      const fault = s.takeFault(`provider:${op}`);
+      if (fault) return reply.code(fault.status).send({ error: { code: fault.status, message: fault.message } });
+      return body(s);
+    });
+  provider('octavia/v2/lbaas/loadbalancers', 'listLoadBalancers', (s) => ({ loadbalancers: s.provider.loadbalancers }));
+  provider('octavia/v2/lbaas/listeners', 'listListeners', (s) => ({ listeners: s.provider.listeners }));
+  provider('octavia/v2/lbaas/pools', 'listPools', (s) => ({ pools: s.provider.pools }));
+  provider('neutron/v2.0/subnets', 'listSubnets', (s) => ({ subnets: s.provider.subnets }));
+  provider('neutron/v2.0/networks', 'listNetworks', (s) => ({ networks: s.provider.networks }));
+
   app.post('/__mock/sessions', async (req) => {
     const scenario = ((req.body as { scenario?: string }) ?? {}).scenario ?? 'default';
     if (!(SCENARIOS as readonly string[]).includes(scenario)) throw new Error(`unknown scenario ${scenario}`);
@@ -193,6 +223,9 @@ export function buildMock(opts: MockOptions = {}): FastifyInstance {
       groupNotifications: dump(s.groupNotifications),
       activities: s.activities,
       sent: s.sent,
+      lbAttachments: dump(s.lbAttachments),
+      lbMembers: s.lbMembers,
+      provider: s.provider,
     };
   });
   app.get('/__mock/calls', async () => ({

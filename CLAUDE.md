@@ -51,7 +51,12 @@ make rpm                        # RPMs in a CentOS Stream 9 container
   validates every request and response against `contracts/`, so a test fails
   on traffic outside the contract. When the service changes, change the mock.
 - Test hooks: `?noanim=1&autorefresh=0`. Fields are addressed by `#id`;
-  `selectRow` leaves an already selected row selected.
+  `selectRow` leaves an already selected row selected. It matches text
+  anywhere in the row (`orders-api` launches the template `legacy-api`):
+  use `/^name/` when a name can appear in another row.
+- New groups or instances in the seed change counts and screenshots of the
+  earlier specs; add them with their own id sequence (`uuid3()`) and fixed
+  times so the ids of the rest stay as they were.
 - Pages run on a fixed clock (`NOW` in `tests/e2e/helpers/fixtures.ts`), so
   countdowns and screenshots are stable; the mock uses real time.
 
@@ -69,5 +74,7 @@ make rpm                        # RPMs in a CentOS Stream 9 container
 - WebAdmin look: compact tables (`ResourceList`), list -> details with
   sub-tabs in the URL, New/Edit/Remove toolbar, oVirt-style dialogs.
 - Every user-visible text goes through `useT()` with keys in
-  `packages/ui/src/i18n/en.ts`, plus a Russian translation in `ru.ts`.
-- Instance states use the AWS names (InService, Pending, Terminating, Failed).
+  `packages/ui/src/i18n/en.ts`, plus a Russian translation in `ru.ts`
+  (a `Partial`: typecheck does not catch a missing key, compare the keys).
+- Instance states use the AWS names (InService, Pending, Terminating,
+  Standby, Failed, ...), untranslated.

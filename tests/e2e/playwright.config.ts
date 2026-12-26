@@ -46,6 +46,7 @@ export default defineConfig({
         `BFF_PORT=${BFF_PORT}`,
         `AUTOSCALING_URL=${MOCK}/autoscaling`,
         `ENGINE_URL=${MOCK}/engine/ovirt-engine`,
+        `PROVIDER_KEYSTONE_URL=${MOCK}/provider/keystone/v2.0`,
         'STATIC_DIR=packages/ui/dist',
         'APP_VERSION=0.1.0-test',
         'APP_COMMIT=1a2b3c4',

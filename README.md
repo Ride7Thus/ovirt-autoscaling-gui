@@ -6,10 +6,16 @@ oVirt WebAdmin UI for [ovirt-autoscaling](https://github.com/Ride7Thus/ovirt-aut
 - Dashboard: groups, instances by lifecycle state, capacity, the controller,
   what needs attention.
 - Autoscaling groups: create, edit, set desired capacity, remove; details with
-  instances, scaling policies, lifecycle hooks, notifications and the
-  activity of the group. The termination notice (seconds of warning before
-  scale in, like the Spot interruption notice) and scale-in protection of new
-  instances.
+  instances, scaling policies, lifecycle hooks, notifications, load balancing
+  and the activity of the group. The termination notice (seconds of warning
+  before scale in, like the Spot interruption notice) and scale-in protection
+  of new instances; the health check (oVirt, or oVirt and load balancers)
+  with its grace period and the instance maintenance policy (min / max
+  healthy %: how unhealthy instances are replaced).
+- Load balancing: pools of the load balancers of ovirt-provider-ovn attached
+  to a group (load balancer → listener → pool, member port, subnet,
+  deregistration delay), the members of the instances with their operating
+  status; detach drains them first.
 - Launch templates: what the VMs of a group start with (oVirt template,
   size or instance type, vNIC profiles, placement, cloud-init / ignition /
   sysprep, custom properties) in immutable versions; Default and Latest,
@@ -18,7 +24,9 @@ oVirt WebAdmin UI for [ovirt-autoscaling](https://github.com/Ride7Thus/ovirt-aut
   time under the notice), launch template version, VM status and host;
   terminate (gracefully or force, with or without decrementing the desired
   capacity), detach, scale-in protection; the lifecycle actions of an instance
-  and completing the one it waits for.
+  and completing the one it waits for. Health: set an instance unhealthy (the
+  group replaces it) or healthy again, the replacement and what it replaces;
+  enter and exit standby; the pools an instance is a member of.
 - Notification targets: webhook (signed with HMAC-SHA256), Amazon SNS / SQS
   (or a compatible service), AMQP; write-only secrets, Test.
 - Cluster profiles and service info. English and Russian.

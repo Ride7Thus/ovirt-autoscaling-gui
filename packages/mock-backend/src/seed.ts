@@ -1,11 +1,14 @@
 // Scenarios of the mock: the data a fresh session starts with.
-//   default  four groups (metrics, manual, Kubernetes, one being deleted),
-//            instances in every lifecycle state (one under the termination
-//            notice, one protected from scale in), policies, three cluster
-//            profiles, five launch templates (one unused, with sysprep),
+//   default  five groups (metrics, manual, Kubernetes, one being deleted, one
+//            behind a load balancer), instances in every lifecycle state (one
+//            under the termination notice, one protected from scale in, one
+//            unhealthy and its replacement, one in standby), policies, three
+//            cluster profiles, five launch templates (one unused, with sysprep),
 //            lifecycle hooks with open actions, four notification targets
-//            (one unreachable), group notifications, activities
-//   empty    no groups, profiles, launch templates and targets (the engine has templates)
+//            (one unreachable), group notifications, activities, two load
+//            balancers of ovirt-provider-ovn with four pools
+//   empty    no groups, profiles, launch templates, targets and load balancers
+//            (the engine has templates)
 //   dwh      default with the DWH metrics source (policies of 2 minutes at least)
 //   standby  default on a controller that is not the leader
 import {
@@ -20,6 +23,7 @@ import {
   type NotificationTarget,
   type Policy,
 } from '@asg-ui/shared';
+import { addMember } from './balancing';
 import { addLaunchTemplate, addVersion, initKind } from './launch';
 import { addActivity, addTarget, LAUNCHING, startAction, TERMINATING } from './lifecycle';
 import type { EngineTemplateRec, EngineVmRec, Session } from './state';
@@ -112,8 +116,8 @@ function profile(s: Session, cpu_max: number, ram_max: number): string {
 type GroupSeed = Omit<Group, 'id' | 'created_at' | 'updated_at' | 'marked_for_deletion' | 'soft_scale_down_enabled' | 'kubernetes_node' | 'tags'> &
   Partial<Pick<Group, 'marked_for_deletion' | 'soft_scale_down_enabled' | 'kubernetes_node' | 'tags'>>;
 
-function group(s: Session, g: GroupSeed): Group {
-  const at = s.now(30);
+function group(s: Session, g: GroupSeed, ids?: { id: string; at: string }): Group {
+  const at = ids?.at ?? s.now(30);
   const full: Group = {
     tags: {},
     soft_scale_down_enabled: true,
@@ -121,8 +125,11 @@ function group(s: Session, g: GroupSeed): Group {
     marked_for_deletion: false,
     termination_notice_seconds: 120,
     new_instances_protected_from_scale_in: false,
+    health_check_type: 'ovirt',
+    health_check_grace_period: 300,
+    instance_maintenance_policy: null,
     ...g,
-    id: s.uuid(),
+    id: ids?.id ?? s.uuid(),
     created_at: at,
     updated_at: at,
   };
@@ -158,6 +165,9 @@ function instance(s: Session, g: Group, version: number, state: State, cluster: 
     lifecycle_state: LIFECYCLE[state],
     protected_from_scale_in: false,
     termination_time: null,
+    health_status: 'Healthy',
+    health_status_reason: null,
+    replacement_of: null,
     created_at: at,
     updated_at: s.now(),
   };
@@ -291,6 +301,146 @@ function lifecycleSeed(s: Session, groups: { web: Group; batch: Group; k8s: Grou
     cause: 'Detached via the API; the group launches a replacement',
     status: 'Successful',
   });
+}
+
+/**
+ * Stage 9: the load balancers of ovirt-provider-ovn (web-lb with two pools,
+ * api-lb with two, one of them with a member of another VM) and the group
+ * orders-api behind api-pool, with the lb health check and the maintenance
+ * policy 100/200: one instance in service, one unhealthy with its replacement
+ * launching, one in standby. Runs last, with its own ids and fixed times, so
+ * that the ids and times of the rest and of what tests create stay as they were.
+ */
+function balancingSeed(s: Session, lt: LaunchTemplate, profileId: string) {
+  const id = () => s.uuid3();
+  const at = (hhmm: string, d = 20) => `2026-12-${d}T${hhmm}:00Z`;
+  const p = s.provider;
+  const network = (name: string) => {
+    const n = { id: id(), name };
+    p.networks.push(n);
+    return n;
+  };
+  const subnet = (name: string, cidr: string, net: { id: string }) => {
+    const x = { id: id(), name, cidr, network_id: net.id, ip_version: 4 as const };
+    p.subnets.push(x);
+    return x;
+  };
+  const balancer = (name: string, vip: string, sub: { id: string }, operating = 'ONLINE') => {
+    const x = { id: id(), name, vip_address: vip, vip_subnet_id: sub.id, provisioning_status: 'ACTIVE', operating_status: operating };
+    p.loadbalancers.push(x);
+    return x;
+  };
+  const pool = (name: string, lb: { id: string }, monitor: boolean, others = 0) => {
+    const x = {
+      id: id(),
+      name,
+      protocol: 'TCP',
+      lb_algorithm: 'SOURCE_IP_PORT',
+      healthmonitor_id: monitor ? id() : null,
+      listeners: [] as { id: string }[],
+      loadbalancers: [{ id: lb.id }],
+      members: Array.from({ length: others }, () => ({ id: id() })),
+    };
+    p.pools.push(x);
+    return x;
+  };
+  const listener = (name: string, lb: { id: string }, port: number, to: ReturnType<typeof pool>) => {
+    const x = { id: id(), name, protocol: 'TCP', protocol_port: port, default_pool_id: to.id, loadbalancers: [{ id: lb.id }] };
+    p.listeners.push(x);
+    to.listeners.push({ id: x.id });
+  };
+  const frontend = subnet('frontend-v4', '10.10.0.0/24', network('prod-frontend'));
+  const backend = subnet('backend-v4', '10.20.0.0/24', network('prod-backend'));
+  const webLb = balancer('web-lb', '10.10.0.10', frontend);
+  const apiLb = balancer('api-lb', '10.20.0.10', backend, 'DEGRADED');
+  listener('web-http', webLb, 80, pool('web-pool', webLb, true));
+  listener('web-https', webLb, 443, pool('web-tls-pool', webLb, false));
+  const apiPool = pool('api-pool', apiLb, true, 1);
+  listener('api-http', apiLb, 8080, apiPool);
+  listener('api-admin', apiLb, 9090, pool('api-admin-pool', apiLb, false));
+
+  const g = group(
+    s,
+    {
+      name: 'orders-api',
+      launch_template_id: lt.id,
+      launch_template_version: '$Default',
+      cluster_configuration_profile_id: profileId,
+      min_size: 1,
+      max_size: 4,
+      desired_capacity: 2,
+      naming_template: 'orders',
+      scaling_mode: 'manual',
+      tags: { team: 'orders' },
+      health_check_type: 'lb',
+      health_check_grace_period: 300,
+      instance_maintenance_policy: { min_healthy_percentage: 100, max_healthy_percentage: 200 },
+    },
+    { id: id(), at: at('15:00', 19) },
+  );
+  const a = {
+    id: id(),
+    autoscaling_group_id: g.id,
+    pool_id: apiPool.id,
+    loadbalancer_id: apiLb.id,
+    protocol_port: 8080,
+    subnet_id: backend.id,
+    deregistration_delay: 120,
+    state: 'Added' as const,
+    created_at: at('15:05', 19),
+    updated_at: at('15:05', 19),
+  };
+  s.lbAttachments.set(a.id, a);
+
+  const vm = (created: string, fields: Partial<Instance>, vmStatus: EngineVmRec['status'], host?: string): Instance => {
+    const rowId = id();
+    const vmId = id();
+    const i: Instance = {
+      instance_id: vmId,
+      status: 'up',
+      provisioned: true,
+      autoscaling_group_id: g.id,
+      launch_template_id: lt.id,
+      launch_template_version: 1,
+      id: rowId,
+      provisioned_at: null,
+      termination_requested: null,
+      lifecycle_state: 'InService',
+      protected_from_scale_in: false,
+      termination_time: null,
+      health_status: 'Healthy',
+      health_status_reason: null,
+      replacement_of: null,
+      created_at: created,
+      updated_at: created,
+      ...fields,
+    };
+    s.instances.set(vmId, i);
+    s.vms.set(vmId, { id: vmId, name: instanceName(g.naming_template, rowId), status: vmStatus, cluster: 'Production', host });
+    return i;
+  };
+  const healthy = vm(at('08:10'), { provisioned_at: at('08:14') }, 'up', 'host-01');
+  const sick = vm(at('08:10'), { provisioned_at: at('08:15'), health_status: 'Unhealthy', health_status_reason: `The health monitor of load balancer pool ${apiPool.id} reports an error`, updated_at: at('09:30') }, 'up', 'host-02');
+  const standby = vm(at('08:11'), { status: 'standby', lifecycle_state: 'Standby', provisioned_at: at('08:16'), updated_at: at('09:10') }, 'up', 'host-03');
+  const replacement = vm(at('09:31'), { status: 'image_locked', provisioned: false, lifecycle_state: 'Pending', replacement_of: sick.instance_id }, 'image_locked');
+  addMember(s, a, healthy, 'ONLINE', at('08:14'));
+  addMember(s, a, sick, 'ERROR', at('08:15'));
+
+  const name = (i: Instance) => s.vms.get(i.instance_id)!.name;
+  const activity = (i: Instance, kind: 'launch' | 'enter_standby', started: string, status: 'Successful' | 'InProgress', cause: string, description: string) =>
+    addActivity(s, g, { id: id(), activity: kind, instance_id: i.instance_id, description, cause, status }, started);
+  for (const i of [healthy, sick, standby]) {
+    activity(i, 'launch', i.created_at, 'Successful', 'The desired capacity was raised', `Launching a new VM: ${name(i)}`);
+  }
+  activity(standby, 'enter_standby', at('09:10'), 'Successful', 'Moved to standby via the API; the desired capacity was lowered by one', `Moving VM to standby: ${name(standby)}`);
+  activity(
+    replacement,
+    'launch',
+    replacement.created_at,
+    'InProgress',
+    `An instance was started to replace the unhealthy instance ${name(sick)} (${sick.health_status_reason})`,
+    `Launching a new VM: ${name(replacement)}`,
+  );
 }
 
 function policy(s: Session, g: Group, p: Pick<Policy, 'metric_name' | 'comparison_operator' | 'threshold' | 'evaluation_period' | 'adjustment_value'>) {
@@ -436,4 +586,5 @@ export function seed(s: Session, scenario: string) {
   policy(s, k8s, { metric_name: 'cpu_requests', comparison_operator: '>=', threshold: 80, evaluation_period: 3, adjustment_value: 1 });
   policy(s, k8s, { metric_name: 'ram_requests', comparison_operator: '<', threshold: 30, evaluation_period: 15, adjustment_value: 1 });
   lifecycleSeed(s, { web: webGroup, batch, k8s, legacy });
+  balancingSeed(s, legacyLt, large);
 }

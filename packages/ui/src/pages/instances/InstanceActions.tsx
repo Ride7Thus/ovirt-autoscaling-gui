@@ -4,10 +4,13 @@
 //   Scale-in protection (POST .../set-protection, like AWS SetInstanceProtection)
 //   Complete lifecycle action (POST .../complete-lifecycle-action, like AWS
 //     CompleteLifecycleAction by instance id) for an instance waiting for hooks
+//   Set health (POST .../set-health, like AWS SetInstanceHealth): Unhealthy
+//     replaces the instance by the maintenance policy of its group
+//   Enter / exit standby (like AWS EnterStandby / ExitStandby)
 // The toolbar is shared by the instance lists and the instance page.
 import { Alert, Button, Checkbox, FormGroup, FormSelect, FormSelectOption, Radio } from '@patternfly/react-core';
 import { useState } from 'react';
-import { isLeaving, lifecycleState, type Group, type Instance, type LifecycleAction, type LifecycleResult } from '@asg-ui/shared';
+import { isLeaving, isServing, lifecycleState, type Group, type HealthStatus, type Instance, type LifecycleAction, type LifecycleResult } from '@asg-ui/shared';
 import { useApi } from '../../app/auth';
 import { keys, nameOf, useApiMutation, useInstanceActions } from '../../app/data';
 import { formatTime } from '../../app/format';
@@ -20,31 +23,152 @@ import { fieldHelp, Narrow } from '../groups/fields';
 import type { InstanceCtx } from './instanceColumns';
 import { TerminateDialog } from './TerminateDialog';
 
-type Dialog = 'terminate' | 'detach' | 'protection';
+type Dialog = 'terminate' | 'detach' | 'protection' | 'health' | 'standby';
 
-/** Terminate, Detach and Scale-in protection for the selected instance, and their dialogs. */
+/** Terminate, Detach, Scale-in protection, Set health and Standby for the selected instance, and their dialogs. */
 export function InstanceToolbar({ instance, ctx }: { instance: Instance | undefined; ctx: InstanceCtx }) {
   const { t } = useT();
   const [dialog, setDialog] = useState<{ kind: Dialog; instance: Instance } | null>(null);
   const i = instance;
   const state = i ? lifecycleState(i) : undefined;
+  const inGroup = !!i?.autoscaling_group_id;
   const group = (x: Instance) => (x.autoscaling_group_id ? ctx.groups.get(x.autoscaling_group_id) : undefined);
   const open = (kind: Dialog) => i && setDialog({ kind, instance: i });
+  const name = (x: Instance) => nameOf(x, ctx.vms, ctx.groups);
+  // Healthy takes an Unhealthy mark back while the instance is still in service
+  const health = !!i && inGroup && isServing(i);
   return (
     <>
       <Button variant="secondary" isDisabled={!i || isLeaving(i)} onClick={() => open('terminate')} data-testid="action-terminate">
         {t('instance.terminate')}
       </Button>
-      <Button variant="secondary" isDisabled={!i || state !== 'InService' || !i.autoscaling_group_id} onClick={() => open('detach')} data-testid="action-detach">
+      <Button variant="secondary" isDisabled={!i || state !== 'InService' || !inGroup} onClick={() => open('detach')} data-testid="action-detach">
         {t('instance.detach')}
       </Button>
-      <Button variant="secondary" isDisabled={!i || !i.autoscaling_group_id || isLeaving(i)} onClick={() => open('protection')} data-testid="action-protection">
+      <Button variant="secondary" isDisabled={!i || !inGroup || isLeaving(i)} onClick={() => open('protection')} data-testid="action-protection">
         {t('instance.protection')}
       </Button>
-      {dialog?.kind === 'terminate' && <TerminateDialog instance={dialog.instance} name={nameOf(dialog.instance, ctx.vms, ctx.groups)} group={group(dialog.instance)} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'detach' && <DetachDialog instance={dialog.instance} name={nameOf(dialog.instance, ctx.vms, ctx.groups)} group={group(dialog.instance)} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'protection' && <ProtectionDialog instance={dialog.instance} name={nameOf(dialog.instance, ctx.vms, ctx.groups)} onClose={() => setDialog(null)} />}
+      <Button variant="secondary" isDisabled={!health} onClick={() => open('health')} data-testid="action-health">
+        {t('health.set')}
+      </Button>
+      <Button variant="secondary" isDisabled={!i || !inGroup || (state !== 'InService' && state !== 'Standby')} onClick={() => open('standby')} data-testid="action-standby">
+        {state === 'Standby' ? t('standby.exit') : t('standby.enter')}
+      </Button>
+      {dialog?.kind === 'terminate' && <TerminateDialog instance={dialog.instance} name={name(dialog.instance)} group={group(dialog.instance)} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'detach' && <DetachDialog instance={dialog.instance} name={name(dialog.instance)} group={group(dialog.instance)} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'protection' && <ProtectionDialog instance={dialog.instance} name={name(dialog.instance)} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'health' && <HealthDialog instance={dialog.instance} name={name(dialog.instance)} group={group(dialog.instance)} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'standby' &&
+        (lifecycleState(dialog.instance) === 'Standby' ? (
+          <ExitStandbyDialog instance={dialog.instance} name={name(dialog.instance)} group={group(dialog.instance)} onClose={() => setDialog(null)} />
+        ) : (
+          <EnterStandbyDialog instance={dialog.instance} name={name(dialog.instance)} group={group(dialog.instance)} onClose={() => setDialog(null)} />
+        ))}
     </>
+  );
+}
+
+/**
+ * How the group replaces an unhealthy instance, by its instance maintenance policy:
+ * a replacement first above 100 % maximum, else the instance is terminated first.
+ */
+export function replacementText(group: Group | undefined, t: T): string {
+  const p = group?.instance_maintenance_policy;
+  if (!p) return t('health.replaceTerminateFirst');
+  return p.max_healthy_percentage > 100
+    ? t('health.replaceLaunchFirst', { max: p.max_healthy_percentage })
+    : t('health.replaceTerminateFirstMin', { min: p.min_healthy_percentage });
+}
+
+function HealthDialog({ instance, name, group, onClose }: { instance: Instance; name: string; group?: Group; onClose: () => void }) {
+  const { t } = useT();
+  const api = useApi();
+  const unhealthy = instance.health_status === 'Unhealthy';
+  const [status, setStatus] = useState<HealthStatus>(unhealthy ? 'Healthy' : 'Unhealthy');
+  const [grace, setGrace] = useState(true);
+  const save = useApiMutation(
+    async () =>
+      (
+        await api.asg.POST('/v2/instances/{vm_id}/set-health', {
+          params: { path: { vm_id: instance.instance_id } },
+          body: { health_status: status, should_respect_grace_period: grace },
+        })
+      ).data!,
+    { invalidate: [keys.instances, keys.activities], success: () => t(status === 'Unhealthy' ? 'health.setUnhealthy' : 'health.setHealthy', { name }) },
+  );
+  return (
+    <FormModal
+      id="health"
+      title={t('health.title', { name })}
+      isOpen
+      onClose={onClose}
+      onSubmit={() => save.mutateAsync(undefined)}
+      canSubmit={status !== (instance.health_status ?? 'Healthy')}
+      submitLabel={t('health.set')}
+    >
+      {unhealthy && <Alert variant="warning" isInline isPlain title={t('health.nowUnhealthy', { reason: instance.health_status_reason ?? '—' })} data-testid="health-now" />}
+      <FormGroup label={t('health.status')} fieldId="health-status" role="radiogroup">
+        <Radio id="health-unhealthy" name="health-status" label={t('health.markUnhealthy')} description={replacementText(group, t)} isChecked={status === 'Unhealthy'} onChange={() => setStatus('Unhealthy')} />
+        <Radio id="health-healthy" name="health-status" label={t('health.markHealthy')} description={t('health.markHealthyHelp')} isChecked={status === 'Healthy'} onChange={() => setStatus('Healthy')} />
+      </FormGroup>
+      {status === 'Unhealthy' && (
+        <FormGroup fieldId="health-grace">
+          <Checkbox
+            id="health-grace"
+            label={t('health.respectGrace')}
+            description={t('health.respectGraceHelp', { n: group?.health_check_grace_period ?? 300 })}
+            isChecked={grace}
+            onChange={(_e, v) => setGrace(v)}
+          />
+        </FormGroup>
+      )}
+      {status === 'Unhealthy' && instance.protected_from_scale_in && <Alert variant="info" isInline isPlain title={t('health.protectedToo')} />}
+    </FormModal>
+  );
+}
+
+function EnterStandbyDialog({ instance, name, group, onClose }: { instance: Instance; name: string; group?: Group; onClose: () => void }) {
+  const { t } = useT();
+  const api = useApi();
+  const [decrement, setDecrement] = useState(false);
+  const atMin = !!group && group.desired_capacity <= group.min_size;
+  const enter = useApiMutation(
+    async () =>
+      (await api.asg.POST('/v2/instances/{vm_id}/enter-standby', { params: { path: { vm_id: instance.instance_id } }, body: { decrement_desired_capacity: decrement } })).data!,
+    { invalidate: [keys.instances, keys.groups, keys.activities, keys.loadBalancers], success: () => t('standby.entered', { name }) },
+  );
+  return (
+    <FormModal id="standby" title={t('standby.enterTitle', { name })} isOpen onClose={onClose} onSubmit={() => enter.mutateAsync(undefined)} submitLabel={t('standby.enter')}>
+      <Alert variant="info" isInline isPlain title={t('standby.enterHelp')} />
+      <FormGroup fieldId="standby-decrement">
+        <Checkbox
+          id="standby-decrement"
+          label={t('instance.decrement')}
+          description={group ? t('instance.decrementHelp', { name: group.name, from: group.desired_capacity, to: group.desired_capacity - 1 }) : undefined}
+          isChecked={decrement}
+          onChange={(_e, v) => setDecrement(v)}
+        />
+      </FormGroup>
+      {!decrement && <Alert variant="info" isInline isPlain title={t('instance.replacement')} data-testid="standby-replacement" />}
+      {decrement && atMin && <Alert variant="warning" isInline isPlain title={t('instance.atMin', { min: group!.min_size })} data-testid="standby-at-min" />}
+    </FormModal>
+  );
+}
+
+function ExitStandbyDialog({ instance, name, group, onClose }: { instance: Instance; name: string; group?: Group; onClose: () => void }) {
+  const { t } = useT();
+  const api = useApi();
+  const atMax = !!group && group.desired_capacity >= group.max_size;
+  const exit = useApiMutation(async () => (await api.asg.POST('/v2/instances/{vm_id}/exit-standby', { params: { path: { vm_id: instance.instance_id } } })).data!, {
+    invalidate: [keys.instances, keys.groups, keys.activities, keys.loadBalancers],
+    success: () => t('standby.exited', { name }),
+  });
+  return (
+    <FormModal id="standby" title={t('standby.exitTitle', { name })} isOpen onClose={onClose} onSubmit={() => exit.mutateAsync(undefined)} submitLabel={t('standby.exit')} variant="small">
+      <Alert variant="info" isInline isPlain title={t('standby.exitHelp')} />
+      {group && <p data-testid="standby-capacity">{t('instance.decrementHelp', { name: group.name, from: group.desired_capacity, to: group.desired_capacity + 1 })}</p>}
+      {atMax && <Alert variant="warning" isInline isPlain title={t('standby.atMax', { max: group!.max_size })} data-testid="standby-at-max" />}
+    </FormModal>
   );
 }
 

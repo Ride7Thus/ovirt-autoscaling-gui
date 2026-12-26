@@ -14,6 +14,7 @@ const procs = [
       BFF_PORT: '8097',
       AUTOSCALING_URL: `${MOCK}/autoscaling`,
       ENGINE_URL: `${MOCK}/engine/ovirt-engine`,
+      PROVIDER_KEYSTONE_URL: `${MOCK}/provider/keystone/v2.0`,
       ENGINE_CACHE_SECONDS: '0',
       APP_VERSION: 'dev',
       LOG_LEVEL: 'warn',

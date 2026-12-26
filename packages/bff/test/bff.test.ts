@@ -6,12 +6,14 @@ import { loadConfig } from '../src/config';
 
 let mock: FastifyInstance;
 let bff: FastifyInstance;
+let keystone: string;
 const auth = { 'x-auth-token': 'tok' };
 
 beforeAll(async () => {
   mock = buildMock({ staticToken: 'tok' });
   const addr = await mock.listen({ port: 0, host: '127.0.0.1' });
-  bff = buildApp(loadConfig({ AUTOSCALING_URL: `${addr}/autoscaling`, ENGINE_URL: `${addr}/engine/ovirt-engine`, LOG_LEVEL: 'silent' }));
+  keystone = `${addr}/provider/keystone/v2.0`;
+  bff = buildApp(loadConfig({ AUTOSCALING_URL: `${addr}/autoscaling`, ENGINE_URL: `${addr}/engine/ovirt-engine`, PROVIDER_KEYSTONE_URL: keystone, LOG_LEVEL: 'silent' }));
 });
 afterAll(async () => {
   await bff.close();
@@ -78,6 +80,55 @@ describe('bff', () => {
     expect(r.statusCode).toBe(200);
     expect(r.json()).toMatchObject({ unavailable: ['instanceTypes'], instanceTypes: [] });
     expect(r.json().clusters).toHaveLength(2);
+  });
+  it('serves the load balancers of the provider from its Keystone catalog', async () => {
+    const r = await bff.inject({ method: 'GET', url: '/api/provider/catalog', headers: auth });
+    expect(r.statusCode).toBe(200);
+    const c = r.json();
+    expect(c.unavailable).toEqual([]);
+    expect(c.loadBalancers.map((x: { name: string }) => x.name)).toEqual(['api-lb', 'web-lb']);
+    const api = c.loadBalancers[0];
+    expect(api).toMatchObject({ vipAddress: '10.20.0.10', operatingStatus: 'DEGRADED' });
+    expect(c.listeners.find((x: { name: string }) => x.name === 'api-http')).toMatchObject({ loadBalancerId: api.id, protocol: 'TCP', port: 8080 });
+    // one member of another VM and the two of the group orders-api
+    const pool = c.pools.find((x: { name: string }) => x.name === 'api-pool');
+    expect(pool).toMatchObject({ loadBalancerId: api.id, algorithm: 'SOURCE_IP_PORT', members: 3 });
+    expect(pool.healthMonitorId).toBeTruthy();
+    expect(pool.listenerIds).toEqual([c.listeners.find((x: { name: string }) => x.name === 'api-http').id]);
+    expect(c.subnets.find((x: { id: string }) => x.id === api.vipSubnetId)).toMatchObject({ name: 'backend-v4', cidr: '10.20.0.0/24', network: 'prod-backend' });
+  });
+  it('passes the refusal of the provider Keystone on', async () => {
+    const r = await bff.inject({ method: 'GET', url: '/api/provider/catalog', headers: { 'x-auth-token': 'not-a-session' } });
+    expect(r.statusCode).toBe(403);
+    expect(r.json().detail).toMatch(/^The ovirt-provider-ovn answered 403 for .*\/provider\/keystone\/v2\.0\/tokens$/);
+  });
+  it('names the provider lists it could not read', async () => {
+    const token = (await mock.inject({ method: 'POST', url: '/__mock/sessions', payload: { scenario: 'default' } })).json().token;
+    await mock.inject({ method: 'POST', url: `/__mock/sessions/${token}/faults`, payload: { op: 'provider:listSubnets', status: 500 } });
+    const r = await bff.inject({ method: 'GET', url: '/api/provider/catalog', headers: { 'x-auth-token': token } });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ unavailable: ['subnets'], subnets: [] });
+    expect(r.json().pools).toHaveLength(4);
+    // the pools are needed (another BFF: this one keeps the catalog of the token)
+    await mock.inject({ method: 'POST', url: `/__mock/sessions/${token}/faults`, payload: { op: 'provider:listPools', status: 500 } });
+    const other = buildApp(loadConfig({ PROVIDER_KEYSTONE_URL: keystone, LOG_LEVEL: 'silent' }));
+    const failed = await other.inject({ method: 'GET', url: '/api/provider/catalog', headers: { 'x-auth-token': token } });
+    await other.close();
+    expect(failed.statusCode).toBe(502);
+    expect(failed.json().detail).toMatch(/answered 500 for .*\/lbaas\/pools$/);
+  });
+  it('takes the provider Keystone on the engine host by default', () => {
+    expect(loadConfig({ ENGINE_URL: 'https://engine.example.com/ovirt-engine' }).providerKeystoneUrl).toBe('https://engine.example.com:35357/v2.0');
+    expect(loadConfig({ ENGINE_URL: 'https://engine.example.com/ovirt-engine', PROVIDER_KEYSTONE_URL: '' }).providerKeystoneUrl).toBe('');
+    expect(loadConfig({}).providerKeystoneUrl).toBe('');
+  });
+  it('answers 503 for the provider when it is not configured', async () => {
+    const none = buildApp(loadConfig({ ENGINE_URL: 'https://engine.example.com/ovirt-engine', PROVIDER_KEYSTONE_URL: '', LOG_LEVEL: 'silent' }));
+    const r = await none.inject({ method: 'GET', url: '/api/provider/catalog', headers: auth });
+    const caps = await none.inject({ method: 'GET', url: '/api/capabilities' });
+    await none.close();
+    expect(r.statusCode).toBe(503);
+    expect(caps.json()).toMatchObject({ engine: true, provider: false });
   });
   it('needs a token for the engine', async () => {
     const r = await bff.inject({ method: 'GET', url: '/api/engine/vms' });

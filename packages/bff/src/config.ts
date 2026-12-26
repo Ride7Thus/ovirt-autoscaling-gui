@@ -7,6 +7,11 @@ export interface Config {
   autoscalingUrl: string;
   /** Engine base URL incl. context, e.g. https://engine.example.com/ovirt-engine; empty = no VM and template names. */
   engineUrl: string;
+  /**
+   * Keystone v2.0 of ovirt-provider-ovn, e.g. https://engine.example.com:35357/v2.0: its
+   * catalog gives the load-balancer and network endpoints. Empty = no names of load balancers.
+   */
+  providerKeystoneUrl: string;
   caFile?: string;
   tlsInsecure: boolean;
   staticDir?: string;
@@ -18,13 +23,25 @@ export interface Config {
   logLevel: string;
 }
 
+/** The Keystone of ovirt-provider-ovn on the engine host, as the provider installs it (port 35357). */
+function defaultKeystone(engineUrl: string): string {
+  try {
+    return engineUrl ? `https://${new URL(engineUrl).hostname}:35357/v2.0` : '';
+  } catch {
+    return '';
+  }
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const strip = (s: string | undefined) => (s ?? '').trim().replace(/\/+$/, '');
+  const engineUrl = strip(env.ENGINE_URL ?? '');
   return {
     host: env.BFF_HOST ?? '0.0.0.0',
     port: Number(env.BFF_PORT ?? 8097),
     autoscalingUrl: strip(env.AUTOSCALING_URL ?? 'http://127.0.0.1:8098'),
-    engineUrl: strip(env.ENGINE_URL ?? ''),
+    engineUrl,
+    // set and empty: off
+    providerKeystoneUrl: env.PROVIDER_KEYSTONE_URL !== undefined ? strip(env.PROVIDER_KEYSTONE_URL) : defaultKeystone(engineUrl),
     caFile: env.CA_FILE || undefined,
     tlsInsecure: env.TLS_INSECURE === '1' || env.TLS_INSECURE === 'true',
     staticDir: env.STATIC_DIR ? resolve(env.STATIC_DIR) : undefined,

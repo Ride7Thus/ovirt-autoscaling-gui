@@ -1,9 +1,11 @@
 import { PageSection } from '@patternfly/react-core';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Route, Routes, useParams } from 'react-router-dom';
+import type { Instance } from '@asg-ui/shared';
 import { indexBy, nameOf, useGroups, useInstance, useInstances, useLaunchTemplates, useVms } from '../../app/data';
 import { formatTime } from '../../app/format';
-import { InstanceState, Mono, Muted, NameLink, Tag, TerminationCountdown, VmStatus } from '../../components/Bits';
+import { InstanceState, Mono, Muted, NameLink, Tag, TerminationCountdown, UnhealthyLabel, VmStatus } from '../../components/Bits';
+import { InstanceMembersTab } from '../groups/LoadBalancing';
 import { DetailsPage, Fields } from '../../components/Details';
 import { PageHeader } from '../../components/PageHeader';
 import { ResourceList } from '../../components/ResourceList';
@@ -66,10 +68,17 @@ function InstanceDetails() {
   const { vmId } = useParams();
   const instance = useInstance(vmId);
   const ctx = useInstanceCtx();
+  const all = useInstances();
   const i = instance.data;
   const vm = vmId ? ctx.vms.get(vmId) : undefined;
   const group = i?.autoscaling_group_id ? ctx.groups.get(i.autoscaling_group_id) : undefined;
   const name = i ? nameOf(i, ctx.vms, ctx.groups) : (vmId ?? '');
+  const replacedBy = all.data?.find((x) => x.replacement_of === vmId && x.status !== 'failed');
+  const instanceLink = (id: string, x?: Instance) => (
+    <NameLink to={`/instances/${id}`} testId={`link-instance-${id}`}>
+      {x ? nameOf(x, ctx.vms, ctx.groups) : (ctx.vms.get(id)?.name ?? id)}
+    </NameLink>
+  );
 
   const general = i && (
     <Fields
@@ -81,6 +90,21 @@ function InstanceDetails() {
         [t('instance.removal'), i.termination_requested ? <Tag color="orange">{t(i.termination_requested === 'drain' ? 'instance.removalDrain' : 'instance.removalNow')}</Tag> : <Muted>—</Muted>],
         [t('instance.terminationTime'), i.termination_time ? <span data-testid="instance-termination-time">{formatTime(i.termination_time)} <TerminationCountdown time={i.termination_time} /></span> : <Muted>—</Muted>],
         [t('instance.protection'), <span key="prot" data-testid="instance-protection">{i.protected_from_scale_in ? t('instance.protected') : t('instance.notProtected')}</span>],
+        [
+          t('health.status'),
+          <span key="health" data-testid="instance-health">
+            {i.health_status === 'Unhealthy' ? (
+              // the reason names a pool id: it wraps
+              <span style={{ overflowWrap: 'anywhere' }}>
+                <UnhealthyLabel reason={i.health_status_reason} /> {i.health_status_reason}
+              </span>
+            ) : (
+              t('health.Healthy')
+            )}
+          </span>,
+        ],
+        ...(i.replacement_of ? [[t('health.replacementOf'), instanceLink(i.replacement_of, all.data?.find((x) => x.instance_id === i.replacement_of))] as [string, ReactNode]] : []),
+        ...(replacedBy ? [[t('health.replacedBy'), instanceLink(replacedBy.instance_id, replacedBy)] as [string, ReactNode]] : []),
         [t('instance.vmStatus'), <VmStatus key="vs" vm={vm} />],
         [t('instance.cluster'), vm?.cluster ?? <Muted>—</Muted>],
         [t('instance.host'), vm?.host ?? <Muted>—</Muted>],
@@ -114,6 +138,7 @@ function InstanceDetails() {
             ? [
                 { key: 'general', title: t('common.general'), content: general },
                 { key: 'lifecycle-actions', title: t('instance.tabActions'), content: <InstanceActionsTab instance={i} name={name} /> },
+                ...(i.autoscaling_group_id ? [{ key: 'load-balancing', title: t('group.tabLoadBalancing'), content: <InstanceMembersTab instance={i} /> }] : []),
               ]
             : []
         }

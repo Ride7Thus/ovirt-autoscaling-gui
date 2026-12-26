@@ -8,7 +8,7 @@
 # Apache configuration, prepare unit and ui.env; the unit is named
 # ovirt-autoscaling-ui in both.
 #
-#   rpmbuild -ba --define 'ui_version 0.2.0'[--define 'ui_image ovirt-autoscaling-ui:latest'] ...
+#   rpmbuild -ba --define 'ui_version 0.3.0' [--define 'ui_image ovirt-autoscaling-ui:latest'] ...
 
 %{!?ui_version: %global ui_version 0.0.0}
 # a local image name without registry: built, loaded (the -image RPM) or
@@ -166,6 +166,11 @@ systemctl enable %{service}.service >/dev/null 2>&1 || :
 %{_unitdir}/%{service}.service
 
 %changelog
+* Sat Dec 26 2026 Ride7Thus <dred924@gmail.com> - 0.3.0-1
+- Load balancing: pools of ovirt-provider-ovn attached to a group, members, deregistration delay
+- Health: health check and grace period, instance maintenance policy, set-health, standby
+- prepare: PROVIDER_KEYSTONE_URL from [LOAD_BALANCING] keystone-url of ovirt-autoscaling
+
 * Sat Dec 26 2026 Ride7Thus <dred924@gmail.com> - 0.2.0-1
 - Launch templates: versions, Default and Latest, compare, new version with the objects of the engine
 - Lifecycle: hooks, notifications and activity of a group; notification targets with Test

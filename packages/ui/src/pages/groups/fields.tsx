@@ -16,6 +16,19 @@ export function fieldError(text: ReactNode, id?: string) {
   );
 }
 
+/** A caution that does not block the dialog. */
+export function fieldWarning(text: ReactNode, id?: string) {
+  return (
+    <FormHelperText>
+      <HelperText>
+        <HelperTextItem variant="warning" hasIcon data-testid={id ? `warning-${id}` : undefined}>
+          {text}
+        </HelperTextItem>
+      </HelperText>
+    </FormHelperText>
+  );
+}
+
 export function fieldHelp(text: ReactNode) {
   return (
     <FormHelperText>

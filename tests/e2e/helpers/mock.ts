@@ -17,7 +17,8 @@ export async function newSession(scenario: Scenario = 'default'): Promise<string
  * Makes the next `times` calls of an operation fail: "asg:list_groups" (an
  * operationId of the contract; use a status the contract documents, e.g.
  * 502) or "engine:listVms" / "engine:listTemplates" / "engine:listClusters" /
- * "engine:listInstanceTypes" ... (the fake engine, see mock-backend/src/server.ts).
+ * "engine:listInstanceTypes" ... (the fake engine) or "provider:listPools" /
+ * "provider:listSubnets" ... (the fake ovirt-provider-ovn, see mock-backend/src/server.ts).
  */
 export async function injectFault(token: string, op: string, status = 502, message = 'Injected failure', times = 1) {
   const r = await fetch(`${MOCK_URL}/__mock/sessions/${token}/faults`, {
@@ -42,6 +43,9 @@ export interface MockState {
     launch_template_version: string;
     termination_notice_seconds: number;
     new_instances_protected_from_scale_in: boolean;
+    health_check_type: string;
+    health_check_grace_period: number;
+    instance_maintenance_policy: { min_healthy_percentage: number; max_healthy_percentage: number } | null;
   }[];
   launchTemplates: { id: string; name: string; description: string | null; default_version: number; latest_version: number }[];
   launchVersions: (Record<string, unknown> & { launch_template_id: string; version_number: number })[];
@@ -54,6 +58,9 @@ export interface MockState {
     lifecycle_state: string;
     protected_from_scale_in: boolean;
     termination_time: string | null;
+    status: string;
+    health_status: string;
+    replacement_of: string | null;
   }[];
   hooks: { id: string; autoscaling_group_id: string; name: string; transition: string; default_result: string; heartbeat_timeout: number; notification_target_id: string | null; notification_metadata: string | null }[];
   actions: { id: string; instance_id: string; lifecycle_hook_name: string; result: string | null; completed_by: string | null }[];
@@ -62,6 +69,10 @@ export interface MockState {
   activities: { autoscaling_group_id: string; activity: string; status: string; cause: string }[];
   /** [target name, event] of every notification the mock "sent" */
   sent: [string, string][];
+  lbAttachments: { id: string; autoscaling_group_id: string; pool_id: string; protocol_port: number; subnet_id: string | null; deregistration_delay: number; state: string }[];
+  lbMembers: { attachment_id: string; instance_id: string; state: string }[];
+  /** the fake ovirt-provider-ovn */
+  provider: { pools: { id: string; name: string }[]; subnets: { id: string; name: string }[] };
 }
 
 export async function mockState(token: string): Promise<MockState> {

@@ -286,3 +286,112 @@ describe('lifecycle', () => {
     expect(v.filter((x) => x.token === tok)).toEqual([]);
   });
 });
+
+describe('load balancing', () => {
+  let tok = '';
+  const call = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, body?: unknown) =>
+    mock.inject({
+      method,
+      url: `/autoscaling${url}`,
+      headers: { 'x-auth-token': tok, ...(body ? { 'content-type': 'application/json' } : {}) },
+      payload: body ? JSON.stringify(body) : undefined,
+    });
+  const group = async (name: string) => ((await call('GET', '/v2/groups')).json() as { id: string; name: string }[]).find((g) => g.name === name)!.id;
+  type Inst = { instance_id: string; lifecycle_state: string; status: string; health_status: string; replacement_of: string | null; provisioned_at: string | null };
+  const instances = async (gid: string) => (await call('GET', `/v2/groups/${gid}/instances`)).json() as Inst[];
+  const pool = async (name: string) => {
+    const st = (await mock.inject({ method: 'GET', url: `/__mock/sessions/${tok}/state` })).json();
+    return st.provider.pools.find((p: { name: string }) => p.name === name) as { id: string; members: unknown[] };
+  };
+
+  beforeAll(async () => {
+    tok = (await mock.inject({ method: 'POST', url: '/__mock/sessions', payload: { scenario: 'default' } })).json().token;
+  });
+
+  it('lists the pools of a group with their members', async () => {
+    const api = await group('orders-api');
+    const [a] = (await call('GET', `/v2/groups/${api}/load-balancers`)).json();
+    expect(a).toMatchObject({ protocol_port: 8080, deregistration_delay: 120, state: 'Added', members: { InService: 2 } });
+    const members = (await call('GET', `/v2/load-balancer-attachments/${a.id}/members`)).json() as { address: string; operating_status: string }[];
+    expect(members.map((m) => m.operating_status).sort()).toEqual(['ERROR', 'ONLINE']);
+    expect(members.every((m) => m.address.startsWith('10.20.0.'))).toBe(true);
+  });
+
+  it('attaches a pool: the instances in service are registered, NICs are checked', async () => {
+    const web = await group('web-frontend');
+    const webPool = await pool('web-pool');
+    const r = await call('POST', `/v2/groups/${web}/load-balancers`, { pool_id: webPool.id, protocol_port: 80 });
+    expect(r.statusCode).toBe(201);
+    // the version 2 of web-frontend has a NIC on prod-frontend, the network of the VIP subnet
+    expect(r.json()).toMatchObject({ warnings: [], members: { InService: 4 }, deregistration_delay: 300 });
+    expect((await call('POST', `/v2/groups/${web}/load-balancers`, { pool_id: webPool.id, protocol_port: 80 })).statusCode).toBe(409);
+    const apiPool = await pool('api-admin-pool');
+    const other = await call('POST', `/v2/groups/${web}/load-balancers`, { pool_id: apiPool.id, protocol_port: 9090 });
+    expect(other.json().warnings[0]).toMatch(/no NIC on network prod-backend \(NICs on: prod-frontend\)/);
+    expect((await call('POST', `/v2/groups/${web}/load-balancers`, { pool_id: '00000000-0000-4000-8000-000000000000', protocol_port: 80 })).statusCode).toBe(422);
+  });
+
+  it('changes the delay, then drains the members when the pool is detached', async () => {
+    const web = await group('web-frontend');
+    const [a] = (await call('GET', `/v2/groups/${web}/load-balancers`)).json();
+    expect((await call('PATCH', `/v2/load-balancer-attachments/${a.id}`, { deregistration_delay: 30 })).json().deregistration_delay).toBe(30);
+    const r = await call('DELETE', `/v2/load-balancer-attachments/${a.id}`);
+    expect(r.statusCode).toBe(202);
+    expect(r.json()).toMatchObject({ state: 'Removing', members: { Draining: 4 } });
+    expect((await call('PATCH', `/v2/load-balancer-attachments/${a.id}`, { deregistration_delay: 60 })).statusCode).toBe(409);
+  });
+
+  it('sets the health of an instance in service', async () => {
+    const api = await group('orders-api');
+    const all = await instances(api);
+    const sick = all.find((i) => i.health_status === 'Unhealthy')!;
+    // its replacement has started
+    expect(all.find((i) => i.replacement_of === sick.instance_id)).toMatchObject({ lifecycle_state: 'Pending' });
+    expect((await call('POST', `/v2/instances/${sick.instance_id}/set-health`, { health_status: 'Healthy' })).statusCode).toBe(409);
+    const healthy = all.find((i) => i.lifecycle_state === 'InService' && i.health_status === 'Healthy')!;
+    const r = await call('POST', `/v2/instances/${healthy.instance_id}/set-health`, { health_status: 'Unhealthy' });
+    expect(r.json()).toMatchObject({ health_status: 'Unhealthy', health_status_reason: 'Set via the API' });
+    expect((await call('POST', `/v2/instances/${healthy.instance_id}/set-health`, { health_status: 'Healthy' })).json()).toMatchObject({ health_status: 'Healthy', health_status_reason: null });
+    const standby = all.find((i) => i.lifecycle_state === 'Standby')!;
+    expect((await call('POST', `/v2/instances/${standby.instance_id}/set-health`, { health_status: 'Unhealthy' })).statusCode).toBe(409);
+  });
+
+  it('moves an instance to standby and back', async () => {
+    const api = await group('orders-api');
+    const all = await instances(api);
+    const healthy = all.find((i) => i.lifecycle_state === 'InService' && i.health_status === 'Healthy')!;
+    // at min_size 1 with desired 2: one decrement is allowed
+    const r = await call('POST', `/v2/instances/${healthy.instance_id}/enter-standby`, { decrement_desired_capacity: true });
+    expect(r.json()).toMatchObject({ status: 'standby', lifecycle_state: 'EnteringStandby' });
+    expect((await call('GET', `/v2/groups/${api}`)).json().desired_capacity).toBe(1);
+    expect((await call('POST', `/v2/instances/${healthy.instance_id}/exit-standby`)).statusCode).toBe(409);
+    const standby = all.find((i) => i.lifecycle_state === 'Standby')!;
+    const back = await call('POST', `/v2/instances/${standby.instance_id}/exit-standby`);
+    expect(back.json()).toMatchObject({ status: 'up', lifecycle_state: 'Pending', health_status: 'Healthy' });
+    expect((await call('GET', `/v2/groups/${api}`)).json().desired_capacity).toBe(2);
+    const kinds = ((await call('GET', `/v2/groups/${api}/activities?limit=2`)).json() as { activity: string }[]).map((x) => x.activity);
+    expect(kinds).toEqual(['exit_standby', 'enter_standby']);
+  });
+
+  it('detaches an instance with members: Detaching while they drain', async () => {
+    const api = await group('orders-api');
+    const sick = (await instances(api)).find((i) => i.health_status === 'Unhealthy')!;
+    const r = await call('POST', `/v2/instances/${sick.instance_id}/detach`, {});
+    expect(r.json()).toMatchObject({ status: 'detaching', lifecycle_state: 'Detaching' });
+    expect((await call('DELETE', `/v2/instances/${sick.instance_id}`)).statusCode).toBe(409);
+  });
+
+  it('keeps the maintenance policy valid; null removes it', async () => {
+    const api = await group('orders-api');
+    const bad = await call('PATCH', `/v2/groups/${api}`, { instance_maintenance_policy: { min_healthy_percentage: 100, max_healthy_percentage: 100 } });
+    expect(bad.statusCode).toBe(422);
+    expect(bad.json().detail[0].msg).toMatch(/cannot both be 100/);
+    const r = await call('PATCH', `/v2/groups/${api}`, { instance_maintenance_policy: null, health_check_grace_period: null });
+    expect(r.json()).toMatchObject({ instance_maintenance_policy: null, health_check_grace_period: 300 });
+  });
+
+  it('answers inside the contract', async () => {
+    const v = (await violations()) as { kind: string; token?: string }[];
+    expect(v.filter((x) => x.token === tok)).toEqual([]);
+  });
+});

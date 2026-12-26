@@ -2,7 +2,7 @@ import { Alert, Button, Stack, StackItem } from '@patternfly/react-core';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { instanceName } from '@asg-ui/shared';
-import { useGroup, useGroupInstances, useGroupNotifications, useHooks, useLaunchVersion, usePolicies } from '../../app/data';
+import { useGroup, useGroupInstances, useGroupNotifications, useHooks, useLaunchVersion, useLoadBalancers, usePolicies } from '../../app/data';
 import { DEFAULT_VERSION, formatTime, profileLabel, refLabel, sizeSummary, templateName } from '../../app/format';
 import { Capacity, ModeLabel, Mono, Muted, NameLink, TagChips, YesNo } from '../../components/Bits';
 import { DetailsPage, Fields } from '../../components/Details';
@@ -16,9 +16,10 @@ import { ActivityTab } from './Activity';
 import { CapacityDialog } from './CapacityDialog';
 import { NotificationsTab } from './GroupNotifications';
 import { duration, HooksTab } from './Hooks';
-import { GroupDialog } from './GroupDialog';
+import { GroupDialog, maintenanceText } from './GroupDialog';
 import { countByState, useGroupContext } from './groupCtx';
 import { GroupState, RemoveGroupDialog } from './Groups';
+import { LoadBalancingTab } from './LoadBalancing';
 import { PoliciesTab } from './Policies';
 
 export function GroupDetails() {
@@ -33,6 +34,7 @@ export function GroupDetails() {
   const [dialog, setDialog] = useState<'edit' | 'capacity' | 'remove' | null>(null);
   const hooks = useHooks(id);
   const notifications = useGroupNotifications(id);
+  const loadBalancers = useLoadBalancers(id);
 
   const g = group.data;
   const counts = countByState(instances.data);
@@ -60,7 +62,10 @@ export function GroupDetails() {
             [t('group.mode'), <ModeLabel key="mode" mode={g.scaling_mode} />],
             [t('group.capacity'), <Capacity key="cap" inService={counts.InService} desired={g.desired_capacity} max={g.max_size} testId="group-capacity" />],
             [t('group.sizes'), t('group.sizesValue', { min: g.min_size, desired: g.desired_capacity, max: g.max_size })],
-            [t('group.instanceStates'), t('group.instanceStatesValue', { pending: counts.Pending, terminating: counts.Terminating, failed: counts.Failed })],
+            [
+              t('group.instanceStates'),
+              t('group.instanceStatesValue', { pending: counts.Pending, standby: counts.Standby, terminating: counts.Terminating, failed: counts.Failed }),
+            ],
             [
               t('group.launchTemplate'),
               lt ? (
@@ -94,6 +99,13 @@ export function GroupDetails() {
               </span>,
             ],
             [t('group.protectNew'), <YesNo key="protect" value={g.new_instances_protected_from_scale_in} />],
+            [
+              t('group.healthCheck'),
+              <span key="hc" data-testid="group-health-check">
+                {t(g.health_check_type === 'lb' ? 'group.healthCheckLb' : 'group.healthCheckOvirt')}, {t('group.graceValue', { grace: duration(g.health_check_grace_period ?? 300, t) })}
+              </span>,
+            ],
+            [t('group.maintenance'), <span key="mp" data-testid="group-maintenance">{maintenanceText(g, t)}</span>],
             [t('group.kubernetes'), <YesNo key="k8s" value={g.kubernetes_node} />],
             [t('group.softScaleDown'), <YesNo key="soft" value={g.soft_scale_down_enabled} />],
             [t('group.tags'), <TagChips key="tags" tags={g.tags} />],
@@ -157,6 +169,7 @@ export function GroupDetails() {
                 { key: 'policies', title: `${t('group.tabPolicies')} (${policies.data?.length ?? 0})`, content: <PoliciesTab group={g} /> },
                 { key: 'lifecycle-hooks', title: `${t('group.tabHooks')} (${hooks.data?.length ?? 0})`, content: <HooksTab group={g} /> },
                 { key: 'notifications', title: `${t('group.tabNotifications')} (${notifications.data?.length ?? 0})`, content: <NotificationsTab group={g} /> },
+                { key: 'load-balancing', title: `${t('group.tabLoadBalancing')} (${loadBalancers.data?.length ?? 0})`, content: <LoadBalancingTab group={g} /> },
                 { key: 'activity', title: t('group.tabActivity'), content: <ActivityTab group={g} /> },
               ]
             : []

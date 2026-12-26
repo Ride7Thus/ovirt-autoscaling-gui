@@ -2133,7 +2133,8 @@ paths:
       description: |-
         Like AWS DetachInstances: the VM keeps running in oVirt but leaves the group (a
         Kubernetes node is not touched, no lifecycle hooks run). Only an instance in service.
-        Answers the instance as it was.
+        Answers the instance as it was; an instance in load balancer pools is Detaching until its
+        members have drained for the deregistration delay and are deleted.
       operationId: detach_instance
       security:
       - HTTPBearer: []
@@ -2198,6 +2199,573 @@ paths:
                 $ref: '#/components/schemas/Error'
         '409':
           description: Not in service, or decrement_desired_capacity at min_size
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/instances/{vm_id}/set-health:
+    post:
+      tags:
+      - instances
+      summary: Set Instance Health
+      description: |-
+        Like AWS SetInstanceHealth. Unhealthy: the instance in service is replaced like one that
+        failed its health check, by the instance maintenance policy of its group (a replacement
+        first, or the instance terminated first). Scale-in protection does not prevent it.
+        Healthy takes it back until the replacement has started.
+      operationId: set_instance_health
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: vm_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Vm Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstanceHealth'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Instance'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Not in service, in the grace period, or the replacement has started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/instances/{vm_id}/enter-standby:
+    post:
+      tags:
+      - instances
+      summary: Enter Standby
+      description: |-
+        Like AWS EnterStandby: the VM keeps running in the group but serves no more and does not
+        count. An instance in load balancer pools is EnteringStandby until its members have drained
+        for the deregistration delay and are deleted, then Standby.
+      operationId: enter_standby
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: vm_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Vm Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnterStandby'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Instance'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Not in service, or decrement_desired_capacity at min_size
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/instances/{vm_id}/exit-standby:
+    post:
+      tags:
+      - instances
+      summary: Exit Standby
+      description: |-
+        Like AWS ExitStandby: desired_capacity goes up by one; the instance is Pending until it
+        is registered in the load balancer pools of its group again, then InService
+      operationId: exit_standby
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: vm_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Vm Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Instance'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Not in standby, or the group is at max_size
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/groups/{group_id}/load-balancers:
+    get:
+      tags:
+      - load balancers
+      summary: List Load Balancers
+      operationId: list_load_balancers
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Group Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LoadBalancerAttachment'
+                title: Response List Load Balancers
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      tags:
+      - load balancers
+      summary: Attach Load Balancer
+      description: |-
+        Like AWS AttachLoadBalancerTargetGroups: every instance in service of the group becomes a
+        member of the pool (ovirt-provider-ovn, Octavia API), new instances before they are in
+        service. 422 when the pool or subnet does not exist.
+      operationId: attach_load_balancer
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Group Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoadBalancerAttachmentCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoadBalancerAttachment'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: ovirt-provider-ovn is not configured or could not be asked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The group uses this port of the pool already, or is being deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/load-balancer-attachments/{attachment_id}:
+    patch:
+      tags:
+      - load balancers
+      summary: Update Load Balancer Attachment
+      description: The deregistration delay applies to members that start draining from now on
+      operationId: update_load_balancer_attachment
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: attachment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Attachment Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoadBalancerAttachmentUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoadBalancerAttachment'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The pool is being removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags:
+      - load balancers
+      summary: Detach Load Balancer
+      description: |-
+        Like AWS DetachLoadBalancerTargetGroups: the attachment is Removing; the controller drains
+        its members for the deregistration delay, deletes them, then the attachment
+      operationId: detach_load_balancer
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: attachment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Attachment Id
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoadBalancerAttachment'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/load-balancer-attachments/{attachment_id}/members:
+    get:
+      tags:
+      - load balancers
+      summary: List Load Balancer Members
+      description: The members of the instances in the pool, with the operating status of the last check
+      operationId: list_load_balancer_members
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: attachment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Attachment Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LoadBalancerMember'
+                title: Response List Load Balancer Members
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
           content:
             application/json:
               schema:
@@ -3336,6 +3904,8 @@ components:
           - launch
           - terminate
           - detach
+          - enter_standby
+          - exit_standby
           title: Activity
         description:
           type: string
@@ -3493,6 +4063,17 @@ components:
       type: object
       title: DetachInstance
       description: Like AWS DetachInstances
+    EnterStandby:
+      properties:
+        decrement_desired_capacity:
+          type: boolean
+          title: Decrement Desired Capacity
+          description: Lower desired_capacity by one (409 at min_size); otherwise the group launches a
+            replacement
+          default: false
+      type: object
+      title: EnterStandby
+      description: Like AWS EnterStandby
     Error:
       properties:
         detail:
@@ -3598,6 +4179,26 @@ components:
           title: New Instances Protected From Scale In
           description: New instances are protected from scale in (they can still be removed via the API)
           default: false
+        health_check_type:
+          type: string
+          enum:
+          - ovirt
+          - lb
+          title: Health Check Type
+          description: 'ovirt: the status of the VM; lb: also the members of its load balancer pools'
+          default: ovirt
+        health_check_grace_period:
+          type: integer
+          maximum: 7200.0
+          minimum: 0.0
+          title: Health Check Grace Period
+          description: Seconds after an instance went in service before its health is checked
+          default: 300
+        instance_maintenance_policy:
+          anyOf:
+          - $ref: '#/components/schemas/InstanceMaintenancePolicy'
+          - type: 'null'
+          description: 'null: an unhealthy instance is terminated first, all at once'
         id:
           type: string
           format: uuid
@@ -3700,6 +4301,26 @@ components:
           title: New Instances Protected From Scale In
           description: New instances are protected from scale in (they can still be removed via the API)
           default: false
+        health_check_type:
+          type: string
+          enum:
+          - ovirt
+          - lb
+          title: Health Check Type
+          description: 'ovirt: the status of the VM; lb: also the members of its load balancer pools'
+          default: ovirt
+        health_check_grace_period:
+          type: integer
+          maximum: 7200.0
+          minimum: 0.0
+          title: Health Check Grace Period
+          description: Seconds after an instance went in service before its health is checked
+          default: 300
+        instance_maintenance_policy:
+          anyOf:
+          - $ref: '#/components/schemas/InstanceMaintenancePolicy'
+          - type: 'null'
+          description: 'null: an unhealthy instance is terminated first, all at once'
       type: object
       required:
       - name
@@ -3863,6 +4484,26 @@ components:
           - type: boolean
           - type: 'null'
           title: New Instances Protected From Scale In
+        health_check_type:
+          anyOf:
+          - type: string
+            enum:
+            - ovirt
+            - lb
+          - type: 'null'
+          title: Health Check Type
+        health_check_grace_period:
+          anyOf:
+          - type: integer
+            maximum: 7200.0
+            minimum: 0.0
+          - type: 'null'
+          title: Health Check Grace Period
+        instance_maintenance_policy:
+          anyOf:
+          - $ref: '#/components/schemas/InstanceMaintenancePolicy'
+          - type: 'null'
+          description: null removes the policy
       type: object
       title: GroupUpdate
       description: Only the fields given change
@@ -3989,12 +4630,22 @@ components:
           - Terminating
           - Terminating:Wait
           - Terminating:Proceed
+          - EnteringStandby
+          - Standby
+          - Detaching
           title: Lifecycle State
           default: Pending
         protected_from_scale_in:
           type: boolean
           title: Protected From Scale In
           default: false
+        health_status:
+          type: string
+          enum:
+          - Healthy
+          - Unhealthy
+          title: Health Status
+          default: Healthy
         id:
           type: string
           format: uuid
@@ -4021,6 +4672,19 @@ components:
           - type: 'null'
           title: Termination Time
           description: 'InService:TerminationNotice: when the termination starts'
+        health_status_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Health Status Reason
+          description: Why the instance is unhealthy
+        replacement_of:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Replacement Of
+          description: The VM this instance replaces, until it is in service
         created_at:
           type: string
           format: date-time
@@ -4039,6 +4703,26 @@ components:
       title: Instance
       description: instance_id is the oVirt VM id; id is the row id (its last 6 characters end the VM
         name)
+    InstanceHealth:
+      properties:
+        health_status:
+          type: string
+          enum:
+          - Healthy
+          - Unhealthy
+          title: Health Status
+          description: 'Unhealthy: the instance is replaced like one that failed its health check; Healthy
+            takes that back until the replacement has started (409 after)'
+        should_respect_grace_period:
+          type: boolean
+          title: Should Respect Grace Period
+          description: Refuse (409) Unhealthy during the health check grace period of the group
+          default: true
+      type: object
+      required:
+      - health_status
+      title: InstanceHealth
+      description: Like AWS SetInstanceHealth
     InstanceLifecycleActionResult:
       properties:
         result:
@@ -4060,6 +4744,30 @@ components:
       required:
       - result
       title: InstanceLifecycleActionResult
+    InstanceMaintenancePolicy:
+      properties:
+        min_healthy_percentage:
+          type: integer
+          maximum: 100.0
+          minimum: 0.0
+          title: Min Healthy Percentage
+          description: '% of desired_capacity that stays in service'
+        max_healthy_percentage:
+          type: integer
+          maximum: 200.0
+          minimum: 100.0
+          title: Max Healthy Percentage
+          description: '% of desired_capacity that may run at a time'
+      type: object
+      required:
+      - min_healthy_percentage
+      - max_healthy_percentage
+      title: InstanceMaintenancePolicy
+      description: |-
+        Like the AWS instance maintenance policy, for every replacement of an instance (unhealthy,
+        set-health Unhealthy): above 100 % maximum a replacement is launched and in service before
+        the instance it replaces is terminated; otherwise the instance is terminated first, at most
+        as many at a time as keep the minimum in service (always at least one).
     InstanceProtection:
       properties:
         protected_from_scale_in:
@@ -4706,6 +5414,200 @@ components:
           title: Notification Metadata
       type: object
       title: LifecycleHookUpdate
+    LoadBalancerAttachment:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        autoscaling_group_id:
+          type: string
+          format: uuid
+          title: Autoscaling Group Id
+        pool_id:
+          type: string
+          format: uuid
+          title: Pool Id
+        loadbalancer_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Loadbalancer Id
+        protocol_port:
+          type: integer
+          title: Protocol Port
+        subnet_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Subnet Id
+        deregistration_delay:
+          type: integer
+          title: Deregistration Delay
+        state:
+          type: string
+          enum:
+          - Added
+          - Removing
+          title: State
+          description: 'Removing: the members drain and are deleted, then the attachment is'
+        members:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Members
+          description: Members by state (InService, Draining)
+        warnings:
+          items:
+            type: string
+          type: array
+          title: Warnings
+          description: 'Only in the answer to its creation: what may not work as expected'
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - id
+      - autoscaling_group_id
+      - pool_id
+      - protocol_port
+      - deregistration_delay
+      - state
+      - created_at
+      - updated_at
+      title: LoadBalancerAttachment
+    LoadBalancerAttachmentCreate:
+      properties:
+        pool_id:
+          type: string
+          format: uuid
+          title: Pool Id
+        protocol_port:
+          type: integer
+          maximum: 65535.0
+          minimum: 1.0
+          title: Protocol Port
+          description: The port of the members
+        subnet_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Subnet Id
+          description: 'The subnet of the member addresses; missing: the VIP subnet of the load balancer'
+        deregistration_delay:
+          type: integer
+          maximum: 3600.0
+          minimum: 0.0
+          title: Deregistration Delay
+          description: Seconds a leaving member takes no new connections (open ones go on) before the
+            VM goes on
+          default: 300
+      type: object
+      required:
+      - pool_id
+      - protocol_port
+      title: LoadBalancerAttachmentCreate
+      description: |-
+        A pool of a load balancer of ovirt-provider-ovn (Octavia API): every instance in service
+        of the group is a member of it, at its address in subnet_id and protocol_port
+    LoadBalancerAttachmentUpdate:
+      properties:
+        deregistration_delay:
+          type: integer
+          maximum: 3600.0
+          minimum: 0.0
+          title: Deregistration Delay
+      type: object
+      required:
+      - deregistration_delay
+      title: LoadBalancerAttachmentUpdate
+    LoadBalancerMember:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        attachment_id:
+          type: string
+          format: uuid
+          title: Attachment Id
+        instance_id:
+          type: string
+          format: uuid
+          title: Instance Id
+          description: The oVirt VM id
+        pool_id:
+          type: string
+          format: uuid
+          title: Pool Id
+        member_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Member Id
+          description: The member id at the provider
+        address:
+          type: string
+          title: Address
+        protocol_port:
+          type: integer
+          title: Protocol Port
+        subnet_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Subnet Id
+        state:
+          type: string
+          enum:
+          - InService
+          - Draining
+          title: State
+          description: 'Draining: takes no new connections (admin_state_up false) until drain_until'
+        drain_until:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Drain Until
+        operating_status:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Operating Status
+          description: 'Of the health monitor at the last check: ONLINE, ERROR, NO_MONITOR, OFFLINE'
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - id
+      - attachment_id
+      - instance_id
+      - pool_id
+      - address
+      - protocol_port
+      - state
+      - created_at
+      - updated_at
+      title: LoadBalancerMember
+      description: The member of one instance in the pool
     NicConfiguration:
       properties:
         name:

@@ -6,18 +6,21 @@ test.describe('Dashboard', () => {
   test('tiles, what needs attention and the groups', async ({ page, openApp }) => {
     await openApp('/dashboard');
     await expect(page.getByTestId('page-title')).toHaveText('Dashboard');
-    await expect(page.getByTestId('tile-groups')).toContainText('4');
+    await expect(page.getByTestId('tile-groups')).toContainText('5');
     // an instance under the termination notice no longer counts: it is terminating
-    await expect(page.getByTestId('tile-instances')).toContainText('12');
+    await expect(page.getByTestId('tile-instances')).toContainText('16');
     await expect(page.getByTestId('tile-instances')).toContainText('Terminating: 3');
-    await expect(page.getByTestId('tile-capacity-value')).toContainText('7 / 9');
+    await expect(page.getByTestId('tile-instances')).toContainText('Standby: 1');
+    // an unhealthy instance still serves until its replacement is in service
+    await expect(page.getByTestId('tile-capacity-value')).toContainText('9 / 11');
     await expect(page.getByTestId('tile-controller')).toContainText('Healthy');
     const attention = page.getByTestId('dash-attention');
     await expect(attention).toContainText('batch-workers: 2 of 4 in service (1 pending)');
     await expect(attention).toContainText('failed (failed)');
     await expect(attention).toContainText('legacy-api: being deleted, 1 instance(s) left');
+    await expect(attention).toContainText('unhealthy, being replaced (The health monitor of load balancer pool');
     await expect(page.getByTestId('app-version')).toHaveText('UI 0.1.0-test · 1a2b3c4 · 2026-12-20 10:00');
-    await expect(page.getByTestId('list-dash-groups').getByRole('row')).toHaveCount(5);
+    await expect(page.getByTestId('list-dash-groups').getByRole('row')).toHaveCount(6);
     await shot(page, S, '01-dashboard');
   });
 

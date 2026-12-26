@@ -445,9 +445,144 @@ export interface paths {
          * Detach Instance
          * @description Like AWS DetachInstances: the VM keeps running in oVirt but leaves the group (a
          *     Kubernetes node is not touched, no lifecycle hooks run). Only an instance in service.
-         *     Answers the instance as it was.
+         *     Answers the instance as it was; an instance in load balancer pools is Detaching until its
+         *     members have drained for the deregistration delay and are deleted.
          */
         post: operations["detach_instance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/instances/{vm_id}/set-health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Instance Health
+         * @description Like AWS SetInstanceHealth. Unhealthy: the instance in service is replaced like one that
+         *     failed its health check, by the instance maintenance policy of its group (a replacement
+         *     first, or the instance terminated first). Scale-in protection does not prevent it.
+         *     Healthy takes it back until the replacement has started.
+         */
+        post: operations["set_instance_health"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/instances/{vm_id}/enter-standby": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enter Standby
+         * @description Like AWS EnterStandby: the VM keeps running in the group but serves no more and does not
+         *     count. An instance in load balancer pools is EnteringStandby until its members have drained
+         *     for the deregistration delay and are deleted, then Standby.
+         */
+        post: operations["enter_standby"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/instances/{vm_id}/exit-standby": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exit Standby
+         * @description Like AWS ExitStandby: desired_capacity goes up by one; the instance is Pending until it
+         *     is registered in the load balancer pools of its group again, then InService
+         */
+        post: operations["exit_standby"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/groups/{group_id}/load-balancers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Load Balancers */
+        get: operations["list_load_balancers"];
+        put?: never;
+        /**
+         * Attach Load Balancer
+         * @description Like AWS AttachLoadBalancerTargetGroups: every instance in service of the group becomes a
+         *     member of the pool (ovirt-provider-ovn, Octavia API), new instances before they are in
+         *     service. 422 when the pool or subnet does not exist.
+         */
+        post: operations["attach_load_balancer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/load-balancer-attachments/{attachment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Detach Load Balancer
+         * @description Like AWS DetachLoadBalancerTargetGroups: the attachment is Removing; the controller drains
+         *     its members for the deregistration delay, deletes them, then the attachment
+         */
+        delete: operations["detach_load_balancer"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Load Balancer Attachment
+         * @description The deregistration delay applies to members that start draining from now on
+         */
+        patch: operations["update_load_balancer_attachment"];
+        trace?: never;
+    };
+    "/v2/load-balancer-attachments/{attachment_id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Load Balancer Members
+         * @description The members of the instances in the pool, with the operating status of the last check
+         */
+        get: operations["list_load_balancer_members"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -680,7 +815,7 @@ export interface components {
              * Activity
              * @enum {string}
              */
-            activity: "launch" | "terminate" | "detach";
+            activity: "launch" | "terminate" | "detach" | "enter_standby" | "exit_standby";
             /** Description */
             description: string;
             /** Cause */
@@ -783,6 +918,18 @@ export interface components {
             decrement_desired_capacity?: boolean;
         };
         /**
+         * EnterStandby
+         * @description Like AWS EnterStandby
+         */
+        EnterStandby: {
+            /**
+             * Decrement Desired Capacity
+             * @description Lower desired_capacity by one (409 at min_size); otherwise the group launches a replacement
+             * @default false
+             */
+            decrement_desired_capacity?: boolean;
+        };
+        /**
          * Error
          * @description The body of every error answer
          */
@@ -866,6 +1013,21 @@ export interface components {
              */
             new_instances_protected_from_scale_in?: boolean;
             /**
+             * Health Check Type
+             * @description ovirt: the status of the VM; lb: also the members of its load balancer pools
+             * @default ovirt
+             * @enum {string}
+             */
+            health_check_type?: "ovirt" | "lb";
+            /**
+             * Health Check Grace Period
+             * @description Seconds after an instance went in service before its health is checked
+             * @default 300
+             */
+            health_check_grace_period?: number;
+            /** @description null: an unhealthy instance is terminated first, all at once */
+            instance_maintenance_policy?: components["schemas"]["InstanceMaintenancePolicy"] | null;
+            /**
              * Id
              * Format: uuid
              */
@@ -946,6 +1108,21 @@ export interface components {
              * @default false
              */
             new_instances_protected_from_scale_in?: boolean;
+            /**
+             * Health Check Type
+             * @description ovirt: the status of the VM; lb: also the members of its load balancer pools
+             * @default ovirt
+             * @enum {string}
+             */
+            health_check_type?: "ovirt" | "lb";
+            /**
+             * Health Check Grace Period
+             * @description Seconds after an instance went in service before its health is checked
+             * @default 300
+             */
+            health_check_grace_period?: number;
+            /** @description null: an unhealthy instance is terminated first, all at once */
+            instance_maintenance_policy?: components["schemas"]["InstanceMaintenancePolicy"] | null;
         };
         /** GroupNotification */
         GroupNotification: {
@@ -1015,6 +1192,12 @@ export interface components {
             termination_notice_seconds?: number | null;
             /** New Instances Protected From Scale In */
             new_instances_protected_from_scale_in?: boolean | null;
+            /** Health Check Type */
+            health_check_type?: ("ovirt" | "lb") | null;
+            /** Health Check Grace Period */
+            health_check_grace_period?: number | null;
+            /** @description null removes the policy */
+            instance_maintenance_policy?: components["schemas"]["InstanceMaintenancePolicy"] | null;
         };
         /** Info */
         Info: {
@@ -1096,12 +1279,18 @@ export interface components {
              * @default Pending
              * @enum {string}
              */
-            lifecycle_state?: "Pending" | "Pending:Wait" | "InService" | "InService:TerminationNotice" | "Terminating" | "Terminating:Wait" | "Terminating:Proceed";
+            lifecycle_state?: "Pending" | "Pending:Wait" | "InService" | "InService:TerminationNotice" | "Terminating" | "Terminating:Wait" | "Terminating:Proceed" | "EnteringStandby" | "Standby" | "Detaching";
             /**
              * Protected From Scale In
              * @default false
              */
             protected_from_scale_in?: boolean;
+            /**
+             * Health Status
+             * @default Healthy
+             * @enum {string}
+             */
+            health_status?: "Healthy" | "Unhealthy";
             /**
              * Id
              * Format: uuid
@@ -1120,6 +1309,16 @@ export interface components {
              */
             termination_time?: string | null;
             /**
+             * Health Status Reason
+             * @description Why the instance is unhealthy
+             */
+            health_status_reason?: string | null;
+            /**
+             * Replacement Of
+             * @description The VM this instance replaces, until it is in service
+             */
+            replacement_of?: string | null;
+            /**
              * Created At
              * Format: date-time
              */
@@ -1129,6 +1328,24 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * InstanceHealth
+         * @description Like AWS SetInstanceHealth
+         */
+        InstanceHealth: {
+            /**
+             * Health Status
+             * @description Unhealthy: the instance is replaced like one that failed its health check; Healthy takes that back until the replacement has started (409 after)
+             * @enum {string}
+             */
+            health_status: "Healthy" | "Unhealthy";
+            /**
+             * Should Respect Grace Period
+             * @description Refuse (409) Unhealthy during the health check grace period of the group
+             * @default true
+             */
+            should_respect_grace_period?: boolean;
         };
         /** InstanceLifecycleActionResult */
         InstanceLifecycleActionResult: {
@@ -1142,6 +1359,25 @@ export interface components {
              * @description Needed when the instance waits for several hooks
              */
             lifecycle_hook_name?: string | null;
+        };
+        /**
+         * InstanceMaintenancePolicy
+         * @description Like the AWS instance maintenance policy, for every replacement of an instance (unhealthy,
+         *     set-health Unhealthy): above 100 % maximum a replacement is launched and in service before
+         *     the instance it replaces is terminated; otherwise the instance is terminated first, at most
+         *     as many at a time as keep the minimum in service (always at least one).
+         */
+        InstanceMaintenancePolicy: {
+            /**
+             * Min Healthy Percentage
+             * @description % of desired_capacity that stays in service
+             */
+            min_healthy_percentage: number;
+            /**
+             * Max Healthy Percentage
+             * @description % of desired_capacity that may run at a time
+             */
+            max_healthy_percentage: number;
         };
         /**
          * InstanceProtection
@@ -1553,6 +1789,154 @@ export interface components {
             notification_target_id?: string | null;
             /** Notification Metadata */
             notification_metadata?: string | null;
+        };
+        /** LoadBalancerAttachment */
+        LoadBalancerAttachment: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Autoscaling Group Id
+             * Format: uuid
+             */
+            autoscaling_group_id: string;
+            /**
+             * Pool Id
+             * Format: uuid
+             */
+            pool_id: string;
+            /** Loadbalancer Id */
+            loadbalancer_id?: string | null;
+            /** Protocol Port */
+            protocol_port: number;
+            /** Subnet Id */
+            subnet_id?: string | null;
+            /** Deregistration Delay */
+            deregistration_delay: number;
+            /**
+             * State
+             * @description Removing: the members drain and are deleted, then the attachment is
+             * @enum {string}
+             */
+            state: "Added" | "Removing";
+            /**
+             * Members
+             * @description Members by state (InService, Draining)
+             */
+            members?: {
+                [key: string]: number;
+            };
+            /**
+             * Warnings
+             * @description Only in the answer to its creation: what may not work as expected
+             */
+            warnings?: string[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * LoadBalancerAttachmentCreate
+         * @description A pool of a load balancer of ovirt-provider-ovn (Octavia API): every instance in service
+         *     of the group is a member of it, at its address in subnet_id and protocol_port
+         */
+        LoadBalancerAttachmentCreate: {
+            /**
+             * Pool Id
+             * Format: uuid
+             */
+            pool_id: string;
+            /**
+             * Protocol Port
+             * @description The port of the members
+             */
+            protocol_port: number;
+            /**
+             * Subnet Id
+             * @description The subnet of the member addresses; missing: the VIP subnet of the load balancer
+             */
+            subnet_id?: string | null;
+            /**
+             * Deregistration Delay
+             * @description Seconds a leaving member takes no new connections (open ones go on) before the VM goes on
+             * @default 300
+             */
+            deregistration_delay?: number;
+        };
+        /** LoadBalancerAttachmentUpdate */
+        LoadBalancerAttachmentUpdate: {
+            /** Deregistration Delay */
+            deregistration_delay: number;
+        };
+        /**
+         * LoadBalancerMember
+         * @description The member of one instance in the pool
+         */
+        LoadBalancerMember: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Attachment Id
+             * Format: uuid
+             */
+            attachment_id: string;
+            /**
+             * Instance Id
+             * Format: uuid
+             * @description The oVirt VM id
+             */
+            instance_id: string;
+            /**
+             * Pool Id
+             * Format: uuid
+             */
+            pool_id: string;
+            /**
+             * Member Id
+             * @description The member id at the provider
+             */
+            member_id?: string | null;
+            /** Address */
+            address: string;
+            /** Protocol Port */
+            protocol_port: number;
+            /** Subnet Id */
+            subnet_id?: string | null;
+            /**
+             * State
+             * @description Draining: takes no new connections (admin_state_up false) until drain_until
+             * @enum {string}
+             */
+            state: "InService" | "Draining";
+            /** Drain Until */
+            drain_until?: string | null;
+            /**
+             * Operating Status
+             * @description Of the health monitor at the last check: ONLINE, ERROR, NO_MONITOR, OFFLINE
+             */
+            operating_status?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /**
          * NicConfiguration
@@ -4513,6 +4897,675 @@ export interface operations {
             };
             /** @description Not in service, or decrement_desired_capacity at min_size */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    set_instance_health: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstanceHealth"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Instance"];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not in service, in the grace period, or the replacement has started */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    enter_standby: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnterStandby"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Instance"];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not in service, or decrement_desired_capacity at min_size */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    exit_standby: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Instance"];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not in standby, or the group is at max_size */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    list_load_balancers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoadBalancerAttachment"][];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    attach_load_balancer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoadBalancerAttachmentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoadBalancerAttachment"];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The group uses this port of the pool already, or is being deleted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description ovirt-provider-ovn is not configured or could not be asked */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    detach_load_balancer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attachment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoadBalancerAttachment"];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    update_load_balancer_attachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attachment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoadBalancerAttachmentUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoadBalancerAttachment"];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The pool is being removed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    list_load_balancer_members: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attachment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoadBalancerMember"][];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

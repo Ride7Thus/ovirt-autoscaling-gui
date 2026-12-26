@@ -7,13 +7,14 @@ test.describe('Autoscaling groups', () => {
   test('list and search', async ({ page, openApp }) => {
     await openApp('/groups');
     const list = page.getByTestId('list-groups');
-    await expect(list.getByRole('row')).toHaveCount(5);
+    await expect(list.getByRole('row')).toHaveCount(6);
     const web = list.getByRole('row').filter({ hasText: 'web-frontend' });
     await expect(web).toContainText('web-frontend Default (now 2)');
     await expect(list.getByRole('row').filter({ hasText: 'batch-workers' })).toContainText('Version 1');
     await expect(web).toContainText('64 vCPU · 256 GiB');
     await expect(page.getByTestId('capacity-batch-workers')).toContainText('2 / 4');
-    await expect(list.getByRole('row').filter({ hasText: 'legacy-api' })).toContainText('Deleting');
+    // orders-api launches the legacy-api template: match the group name at the start of the row
+    await expect(list.getByRole('row').filter({ hasText: /^legacy-api/ })).toContainText('Deleting');
     await shot(page, S, '01-list');
     await page.getByTestId('search').locator('input').fill('env=prod');
     await expect(list.getByRole('row')).toHaveCount(2);
@@ -156,7 +157,7 @@ test.describe('Autoscaling groups', () => {
 
   test('a group being deleted cannot be removed again', async ({ page, openApp }) => {
     await openApp('/groups');
-    await selectRow(page, 'groups', 'legacy-api');
+    await selectRow(page, 'groups', /^legacy-api/);
     await expect(page.getByTestId('action-capacity')).toBeDisabled();
     await page.getByTestId('action-remove').click();
     const d = dialog(page, 'remove-group');

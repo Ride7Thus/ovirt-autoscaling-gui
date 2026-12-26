@@ -1,9 +1,9 @@
 {
   "name": "@asg-ui/bff",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Backend for frontend: serves the SPA and proxies the autoscaling API and the engine API",
+  "description": "Backend for frontend: serves the SPA and proxies the autoscaling API and the engine API; reads the load balancers of ovirt-provider-ovn",
   "scripts": {
     "build": "tsx build.ts",
     "start": "node dist/server.js",

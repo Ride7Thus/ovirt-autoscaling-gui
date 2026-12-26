@@ -9,6 +9,8 @@ import type {
   LaunchTemplateVersion,
   LifecycleAction,
   LifecycleHook,
+  LoadBalancerAttachment,
+  LoadBalancerMember,
   NotificationTarget,
   Policy,
 } from '@asg-ui/shared';
@@ -60,6 +62,27 @@ export interface EngineObjectRec {
 }
 
 export type EngineKind = 'clusters' | 'hosts' | 'instanceTypes' | 'networks' | 'vnicProfiles' | 'cpuProfiles' | 'affinityGroups' | 'affinityLabels';
+
+/** Objects of ovirt-provider-ovn as its Octavia and networking APIs give them (the fields the BFF reads). */
+export interface ProviderRecs {
+  loadbalancers: { id: string; name: string; vip_address: string; vip_subnet_id: string; provisioning_status: string; operating_status: string }[];
+  listeners: { id: string; name: string; protocol: string; protocol_port: number; default_pool_id: string | null; loadbalancers: { id: string }[] }[];
+  pools: {
+    id: string;
+    name: string;
+    protocol: string;
+    lb_algorithm: string;
+    healthmonitor_id: string | null;
+    listeners: { id: string }[];
+    loadbalancers: { id: string }[];
+    members: { id: string }[];
+  }[];
+  subnets: { id: string; name: string; cidr: string; network_id: string; ip_version: 4 }[];
+  networks: { id: string; name: string }[];
+}
+
+/** An attachment as the service stores it: the member counts are added to the answers. */
+export type AttachmentRec = Omit<LoadBalancerAttachment, 'members' | 'warnings'>;
 
 export interface Fault {
   /** "asg:<operationId>", e.g. "asg:list_groups", or "engine:listVms" */
@@ -126,12 +149,20 @@ export class Session {
   activities: Activity[] = [];
   /** messages the service "sent": [target name, event] */
   sent: [string, string][] = [];
+  /** load balancers of ovirt-provider-ovn (read by the BFF at /provider/...) */
+  provider: ProviderRecs = { loadbalancers: [], listeners: [], pools: [], subnets: [], networks: [] };
+  /** [LOAD_BALANCING] of the service is configured: otherwise attaching a pool answers 502 */
+  providerConfigured = true;
+  lbAttachments = new Map<string, AttachmentRec>();
+  lbMembers: LoadBalancerMember[] = [];
   metricsSource: 'prometheus' | 'dwh' = 'prometheus';
   controller = { healthy: true, leader: true };
   faults: Fault[] = [];
   private rnd: () => number;
   /** ids of what came with 2.0 (engine catalog, launch templates): their own sequence keeps the ids of the rest as they were */
   private rnd2: () => number;
+  /** ids of load balancing (stage 9), for the same reason */
+  private rnd3: () => number;
   private clock: number;
 
   constructor(token: string, scenario: string, seed = 20261225) {
@@ -139,7 +170,12 @@ export class Session {
     this.scenario = scenario;
     this.rnd = prng(seed);
     this.rnd2 = prng(seed + 7);
+    this.rnd3 = prng(seed + 9);
     this.clock = Date.parse('2026-12-20T09:00:00Z');
+  }
+
+  uuid3(): string {
+    return uuidFrom(this.rnd3);
   }
 
   /** Id of an engine object by kind and name (undefined when the engine has none). */

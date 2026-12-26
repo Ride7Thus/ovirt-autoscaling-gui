@@ -7,6 +7,8 @@
 #   AUTOSCALING_URL  http://127.0.0.1:<[API] port> of ovirt-autoscaling
 #                    (/etc/ovirt-autoscaling/ovirt-autoscaling.conf, conf.d/*.conf)
 #   ENGINE_URL       https://<ENGINE_FQDN>[:port]/ovirt-engine (engine.conf.d)
+#   PROVIDER_KEYSTONE_URL
+#                    [LOAD_BALANCING] keystone-url of ovirt-autoscaling, when it is set
 #
 # /etc/ovirt-autoscaling-ui/ui.env overrides every value.
 import configparser
@@ -24,14 +26,19 @@ OUT_DIR = os.environ.get('ASG_UI_RUN_DIR', '/run/ovirt-autoscaling-ui')
 BFF_PORT = '8097'
 
 
-def backend_api():
-    """host and port of the ovirt-autoscaling API, read in the order the service reads them"""
+def backend_config():
+    """the configuration of ovirt-autoscaling, read in the order the service reads it"""
     parser = configparser.ConfigParser(interpolation=None)
     files = [BACKEND_CONF] + sorted(glob.glob(os.path.join(BACKEND_CONF_D, '*.conf')))
     try:
         parser.read([f for f in files if os.path.exists(f)], encoding='utf-8')
     except configparser.Error as e:
         print(f'warning: {e}', file=sys.stderr)
+    return parser
+
+
+def backend_api(parser):
+    """host and port of the ovirt-autoscaling API"""
     host = parser.get('API', 'host', fallback='127.0.0.1').strip() or '127.0.0.1'
     port = parser.get('API', 'port', fallback='8098').strip() or '8098'
     if host in ('0.0.0.0', '::', '[::]'):
@@ -73,7 +80,8 @@ def engine_url(settings):
 
 
 def main():
-    host, port = backend_api()
+    backend = backend_config()
+    host, port = backend_api(backend)
     url = engine_url(engine_settings())
     if not url:
         print(f'warning: no ENGINE_FQDN in {ENGINE_CONF_D}: VM and template names are not shown; '
@@ -84,6 +92,11 @@ def main():
         'AUTOSCALING_URL': f'http://{host}:{port}',
         'ENGINE_URL': url,
     }
+    # the Keystone the service registers members at; not set: the BFF takes
+    # https://<host of ENGINE_URL>:35357/v2.0, as the service does
+    keystone = backend.get('LOAD_BALANCING', 'keystone-url', fallback='').strip()
+    if keystone:
+        env['PROVIDER_KEYSTONE_URL'] = keystone
 
     os.makedirs(OUT_DIR, mode=0o755, exist_ok=True)
     os.chmod(OUT_DIR, 0o755)
