@@ -2,7 +2,10 @@
 # Runs on the engine host as the unit ovirt-autoscaling-ui (podman or docker).
 
 # ---- build
-FROM docker.io/library/node:22-bookworm AS build
+# on the platform of the builder: its output (the SPA and the bundled BFF) is plain
+# JavaScript, so an image for another platform (PLATFORM=linux/amd64 on arm64) needs
+# no emulation (the runtime stage runs nothing)
+FROM --platform=$BUILDPLATFORM docker.io/library/node:22-bookworm AS build
 WORKDIR /src
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
