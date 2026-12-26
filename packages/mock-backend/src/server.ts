@@ -187,6 +187,12 @@ export function buildMock(opts: MockOptions = {}): FastifyInstance {
       vms: dump(s.vms),
       launchTemplates: dump(s.launchTemplates),
       launchVersions: [...s.launchVersions.values()].flatMap((m) => [...m.values()]),
+      hooks: dump(s.hooks),
+      actions: s.actions.map(({ token: _t, ...a }) => a),
+      targets: [...s.targets.values()].map((t) => ({ ...t, secret: s.secrets.get(t.id) ?? null })),
+      groupNotifications: dump(s.groupNotifications),
+      activities: s.activities,
+      sent: s.sent,
     };
   });
   app.get('/__mock/calls', async () => ({

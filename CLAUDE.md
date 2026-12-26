@@ -52,6 +52,8 @@ make rpm                        # RPMs in a CentOS Stream 9 container
   on traffic outside the contract. When the service changes, change the mock.
 - Test hooks: `?noanim=1&autorefresh=0`. Fields are addressed by `#id`;
   `selectRow` leaves an already selected row selected.
+- Pages run on a fixed clock (`NOW` in `tests/e2e/helpers/fixtures.ts`), so
+  countdowns and screenshots are stable; the mock uses real time.
 
 ## Packaging
 

@@ -40,12 +40,28 @@ export interface MockState {
     tags: Record<string, string>;
     launch_template_id: string;
     launch_template_version: string;
+    termination_notice_seconds: number;
+    new_instances_protected_from_scale_in: boolean;
   }[];
   launchTemplates: { id: string; name: string; description: string | null; default_version: number; latest_version: number }[];
   launchVersions: (Record<string, unknown> & { launch_template_id: string; version_number: number })[];
   policies: { id: string; autoscaling_group_id: string; metric_name: string; threshold: number }[];
   profiles: { id: string; cpu_max: number; ram_max: number }[];
-  instances: { instance_id: string; autoscaling_group_id: string | null; termination_requested: string | null }[];
+  instances: {
+    instance_id: string;
+    autoscaling_group_id: string | null;
+    termination_requested: string | null;
+    lifecycle_state: string;
+    protected_from_scale_in: boolean;
+    termination_time: string | null;
+  }[];
+  hooks: { id: string; autoscaling_group_id: string; name: string; transition: string; default_result: string; heartbeat_timeout: number; notification_target_id: string | null; notification_metadata: string | null }[];
+  actions: { id: string; instance_id: string; lifecycle_hook_name: string; result: string | null; completed_by: string | null }[];
+  targets: ({ id: string; name: string; type: string; url: string | null; secret: string | null } & Record<string, unknown>)[];
+  groupNotifications: { autoscaling_group_id: string; notification_target_id: string; events: string[] }[];
+  activities: { autoscaling_group_id: string; activity: string; status: string; cause: string }[];
+  /** [target name, event] of every notification the mock "sent" */
+  sent: [string, string][];
 }
 
 export async function mockState(token: string): Promise<MockState> {

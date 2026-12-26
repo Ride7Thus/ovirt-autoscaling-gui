@@ -24,6 +24,8 @@ interface State {
   mode: ScalingMode;
   k8s: boolean;
   softScaleDown: boolean;
+  notice: string;
+  protectNew: boolean;
   tags: TagRow[];
 }
 
@@ -40,6 +42,8 @@ function fromGroup(g?: Group): State {
     mode: g?.scaling_mode ?? 'manual',
     k8s: g?.kubernetes_node ?? false,
     softScaleDown: g?.soft_scale_down_enabled ?? true,
+    notice: String(g?.termination_notice_seconds ?? 120),
+    protectNew: g?.new_instances_protected_from_scale_in ?? false,
     tags: tagRows(g?.tags),
   };
 }
@@ -70,6 +74,7 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
     max: !isInt(s.max) ? t('common.required') : isInt(s.min) && min > max ? t('group.minMax') : undefined,
     desired: !isInt(s.desired) ? t('common.required') : isInt(s.min) && isInt(s.max) && min <= max && (desired < min || desired > max) ? t('group.desiredRange', { min, max }) : undefined,
     tags: !tagError ? undefined : tagError.kind === 'keyRequired' ? t('group.tagKeyRequired') : t('group.tagDuplicate', { key: tagError.key }),
+    notice: !isInt(s.notice) || (Number(s.notice) !== 0 && (Number(s.notice) < 60 || Number(s.notice) > 3600)) ? t('group.noticeRange') : undefined,
   };
   const valid = !Object.values(errors).some(Boolean);
 
@@ -87,6 +92,8 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
         scaling_mode: s.mode,
         kubernetes_node: s.k8s,
         soft_scale_down_enabled: s.softScaleDown,
+        termination_notice_seconds: Number(s.notice),
+        new_instances_protected_from_scale_in: s.protectNew,
         tags,
       };
       if (isNew) return (await api.asg.POST('/v2/groups', { body: full })).data!;
@@ -106,6 +113,8 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
       diff('scaling_mode', 'mode');
       diff('kubernetes_node', 'k8s');
       diff('soft_scale_down_enabled', 'softScaleDown');
+      diff('termination_notice_seconds', 'notice');
+      diff('new_instances_protected_from_scale_in', 'protectNew');
       if (JSON.stringify(tags) !== JSON.stringify(group.tags ?? {})) changed.tags = tags;
       if (!Object.keys(changed).length) return group;
       return (await api.asg.PATCH('/v2/groups/{group_id}', { params: { path: { group_id: group.id } }, body: changed })).data!;
@@ -200,6 +209,18 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
         <FormGroup label={t('group.mode')} fieldId="group-mode" role="radiogroup" isInline>
           <Radio id="group-mode-manual" name="group-mode" label={t('group.modeManual')} description={t('group.modeManualHelp')} isChecked={s.mode === 'manual'} onChange={() => set('mode', 'manual')} />
           <Radio id="group-mode-metrics" name="group-mode" label={t('group.modeMetrics')} description={t('group.modeMetricsHelp')} isChecked={s.mode === 'metrics'} onChange={() => set('mode', 'metrics')} />
+        </FormGroup>
+      </FormSection>
+
+      <FormSection title={t('group.sectionScaleIn')}>
+        <FormGroup label={t('group.noticeLabel')} fieldId="group-notice" isRequired>
+          <Narrow>
+            <TextInput id="group-notice" value={s.notice} onChange={(_e, v) => set('notice', digits(v))} validated={errors.notice ? 'error' : 'default'} />
+          </Narrow>
+          {errors.notice ? fieldError(errors.notice, 'notice') : fieldHelp(t('group.noticeHelp'))}
+        </FormGroup>
+        <FormGroup fieldId="group-protect-new">
+          <Checkbox id="group-protect-new" label={t('group.protectNew')} description={t('group.protectNewHelp')} isChecked={s.protectNew} onChange={(_e, v) => set('protectNew', v)} />
         </FormGroup>
       </FormSection>
 

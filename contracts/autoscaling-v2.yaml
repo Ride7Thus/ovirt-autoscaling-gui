@@ -86,6 +86,94 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /v2/lifecycle-actions/{token}/complete:
+    post:
+      tags:
+      - lifecycle
+      summary: Complete Lifecycle Action
+      description: |-
+        Like AWS CompleteLifecycleAction: CONTINUE or ABANDON. The token comes in the message of
+        the action (LifecycleActionToken, CompleteUrl); it permits nothing else.
+      operationId: complete_lifecycle_action
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LifecycleActionResult'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LifecycleAction'
+        '404':
+          description: No such lifecycle action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The action is completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/lifecycle-actions/{token}/heartbeat:
+    post:
+      tags:
+      - lifecycle
+      summary: Record Lifecycle Action Heartbeat
+      description: 'Like AWS RecordLifecycleActionHeartbeat: the heartbeat timeout starts again'
+      operationId: record_lifecycle_action_heartbeat
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Token
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LifecycleAction'
+        '404':
+          description: No such lifecycle action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The action is completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /v2/info:
     get:
       tags:
@@ -1880,16 +1968,19 @@ paths:
       - instances
       summary: Delete Instance
       description: |-
-        Remove this instance instead of one the controller would choose. With
-        drain=true&decrement_desired_capacity=true the group is scaled down by exactly this VM.
+        Remove this instance instead of one the controller would choose (like AWS
+        TerminateInstanceInAutoScalingGroup). With decrement_desired_capacity=true the group is
+        scaled down by exactly this VM.
 
-        - drain=true: the instance is taken out of service (a Kubernetes node is cordoned and
-          drained) and deleted once drained; drain=false: the VM is deleted right away
+        - gracefully (force=false): an instance in service gets the termination notice of its group,
+          then the terminating lifecycle hooks run, a Kubernetes node is drained and the VM deleted
+        - force=true: the VM is deleted right away, without notice, hooks and drain
         - decrement_desired_capacity=true: desired_capacity is lowered by one (409 at min_size);
-          otherwise the group creates a replacement
+          otherwise the group launches a replacement
 
-        The request is stored with the instance (termination_requested) and carried out by the
-        active controller. It is never cancelled, also not when the group needs capacity again.
+        The request is stored with the instance (termination_requested: 'drain' or 'immediate') and
+        carried out by the active controller. It is never cancelled, also not when the group needs
+        capacity again. Scale-in protection does not apply.
       operationId: delete_instance
       security:
       - HTTPBearer: []
@@ -1902,13 +1993,13 @@ paths:
           type: string
           format: uuid
           title: Vm Id
-      - name: drain
+      - name: force
         in: query
         required: false
         schema:
           type: boolean
           default: false
-          title: Drain
+          title: Force
       - name: decrement_desired_capacity
         in: query
         required: false
@@ -1961,13 +2052,1332 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: decrement_desired_capacity at min_size, or drain outside a group
+          description: decrement_desired_capacity at min_size, or a graceful removal outside a group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/instances/{vm_id}/set-protection:
+    post:
+      tags:
+      - instances
+      summary: Set Instance Protection
+      description: 'Like AWS SetInstanceProtection: a protected instance is not chosen for scale in'
+      operationId: set_instance_protection
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: vm_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Vm Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstanceProtection'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Instance'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/instances/{vm_id}/detach:
+    post:
+      tags:
+      - instances
+      summary: Detach Instance
+      description: |-
+        Like AWS DetachInstances: the VM keeps running in oVirt but leaves the group (a
+        Kubernetes node is not touched, no lifecycle hooks run). Only an instance in service.
+        Answers the instance as it was.
+      operationId: detach_instance
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: vm_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Vm Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DetachInstance'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Instance'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Not in service, or decrement_desired_capacity at min_size
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/instances/{vm_id}/lifecycle-actions:
+    get:
+      tags:
+      - lifecycle
+      summary: List Instance Lifecycle Actions
+      description: The lifecycle actions of the instance, open and completed ones of its current transition
+      operationId: list_instance_lifecycle_actions
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: vm_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Vm Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LifecycleAction'
+                title: Response List Instance Lifecycle Actions
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/instances/{vm_id}/complete-lifecycle-action:
+    post:
+      tags:
+      - lifecycle
+      summary: Complete Instance Lifecycle Action
+      description: Like AWS CompleteLifecycleAction with the instance id instead of the token
+      operationId: complete_instance_lifecycle_action
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: vm_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Vm Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstanceLifecycleActionResult'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LifecycleAction'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 'Already completed, or several hooks wait: name one'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/groups/{group_id}/lifecycle-hooks:
+    get:
+      tags:
+      - lifecycle
+      summary: List Lifecycle Hooks
+      operationId: list_lifecycle_hooks
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Group Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LifecycleHook'
+                title: Response List Lifecycle Hooks
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      tags:
+      - lifecycle
+      summary: Create Lifecycle Hook
+      description: Applies to the transitions that start from now on; its target gets TEST_NOTIFICATION
+      operationId: create_lifecycle_hook
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Group Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LifecycleHookCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LifecycleHook'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The group has a hook of that name
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/lifecycle-hooks/{hook_id}:
+    get:
+      tags:
+      - lifecycle
+      summary: Get Lifecycle Hook
+      operationId: get_lifecycle_hook
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: hook_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Hook Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LifecycleHook'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      tags:
+      - lifecycle
+      summary: Update Lifecycle Hook
+      description: 'The fields given change (notification_target_id / notification_metadata: null removes
+        them)'
+      operationId: update_lifecycle_hook
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: hook_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Hook Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LifecycleHookUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LifecycleHook'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The group has a hook of that name
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags:
+      - lifecycle
+      summary: Delete Lifecycle Hook
+      description: 'Its open actions are completed first: launching ones with ABANDON, terminating ones
+        with CONTINUE'
+      operationId: delete_lifecycle_hook
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: hook_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Hook Id
+      responses:
+        '204':
+          description: Successful Response
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/notification-targets:
+    get:
+      tags:
+      - notifications
+      summary: List Notification Targets
+      operationId: list_notification_targets
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/NotificationTarget'
+                type: array
+                title: Response List Notification Targets
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+    post:
+      tags:
+      - notifications
+      summary: Create Notification Target
+      operationId: create_notification_target
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationTargetCreate'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationTarget'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The name is taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+  /v2/notification-targets/{target_id}:
+    get:
+      tags:
+      - notifications
+      summary: Get Notification Target
+      operationId: get_notification_target
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: target_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Target Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationTarget'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      tags:
+      - notifications
+      summary: Update Notification Target
+      operationId: update_notification_target
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: target_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Target Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationTargetUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationTarget'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The name is taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags:
+      - notifications
+      summary: Delete Notification Target
+      operationId: delete_notification_target
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: target_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Target Id
+      responses:
+        '204':
+          description: Successful Response
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: A lifecycle hook or a group sends to it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/notification-targets/{target_id}/test:
+    post:
+      tags:
+      - notifications
+      summary: Test Notification Target
+      description: Deliver TEST_NOTIFICATION now, once, and tell whether the target accepted it
+      operationId: test_notification_target
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: target_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Target Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationTestResult'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/groups/{group_id}/notifications:
+    get:
+      tags:
+      - notifications
+      summary: List Group Notifications
+      operationId: list_group_notifications
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Group Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GroupNotification'
+                title: Response List Group Notifications
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/groups/{group_id}/notifications/{target_id}:
+    put:
+      tags:
+      - notifications
+      summary: Put Group Notification
+      description: 'Like AWS PutNotificationConfiguration: the events go to the target, which gets TEST_NOTIFICATION'
+      operationId: put_group_notification
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Group Id
+      - name: target_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Target Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupNotificationPut'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupNotification'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags:
+      - notifications
+      summary: Delete Group Notification
+      operationId: delete_group_notification
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Group Id
+      - name: target_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Target Id
+      responses:
+        '204':
+          description: Successful Response
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/groups/{group_id}/activities:
+    get:
+      tags:
+      - groups
+      summary: List Activities
+      description: The newest first; kept [CONTROLLER] activity-retention-days
+      operationId: list_activities
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Group Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000
+          minimum: 1
+          default: 100
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Activity'
+                title: Response List Activities
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
 components:
   schemas:
+    Activity:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        autoscaling_group_id:
+          type: string
+          format: uuid
+          title: Autoscaling Group Id
+        instance_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Instance Id
+        activity:
+          type: string
+          enum:
+          - launch
+          - terminate
+          - detach
+          title: Activity
+        description:
+          type: string
+          title: Description
+        cause:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cause
+        status:
+          type: string
+          enum:
+          - InProgress
+          - Successful
+          - Failed
+          - Cancelled
+          title: Status
+        status_message:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Status Message
+        started_at:
+          type: string
+          format: date-time
+          title: Started At
+        ended_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Ended At
+      type: object
+      required:
+      - id
+      - autoscaling_group_id
+      - activity
+      - description
+      - status
+      - started_at
+      title: Activity
+      description: What the group did, like an AWS scaling activity
     ClusterProfile:
       properties:
         cpu_max:
@@ -2072,6 +3482,17 @@ components:
       required:
       - desired_capacity
       title: DesiredCapacity
+    DetachInstance:
+      properties:
+        decrement_desired_capacity:
+          type: boolean
+          title: Decrement Desired Capacity
+          description: Lower desired_capacity by one (409 at min_size); otherwise the group launches a
+            replacement
+          default: false
+      type: object
+      title: DetachInstance
+      description: Like AWS DetachInstances
     Error:
       properties:
         detail:
@@ -2164,6 +3585,19 @@ components:
           type: boolean
           title: Kubernetes Node
           default: false
+        termination_notice_seconds:
+          type: integer
+          maximum: 3600.0
+          minimum: 0.0
+          title: Termination Notice Seconds
+          description: 'Seconds between the termination warning and the termination: 0 (no warning) or
+            60..3600'
+          default: 120
+        new_instances_protected_from_scale_in:
+          type: boolean
+          title: New Instances Protected From Scale In
+          description: New instances are protected from scale in (they can still be removed via the API)
+          default: false
         id:
           type: string
           format: uuid
@@ -2253,6 +3687,19 @@ components:
           type: boolean
           title: Kubernetes Node
           default: false
+        termination_notice_seconds:
+          type: integer
+          maximum: 3600.0
+          minimum: 0.0
+          title: Termination Notice Seconds
+          description: 'Seconds between the termination warning and the termination: 0 (no warning) or
+            60..3600'
+          default: 120
+        new_instances_protected_from_scale_in:
+          type: boolean
+          title: New Instances Protected From Scale In
+          description: New instances are protected from scale in (they can still be removed via the API)
+          default: false
       type: object
       required:
       - name
@@ -2263,6 +3710,65 @@ components:
       - desired_capacity
       - naming_template
       title: GroupCreate
+    GroupNotification:
+      properties:
+        events:
+          items:
+            type: string
+            enum:
+            - autoscaling:EC2_INSTANCE_LAUNCH
+            - autoscaling:EC2_INSTANCE_LAUNCH_ERROR
+            - autoscaling:EC2_INSTANCE_TERMINATE
+            - autoscaling:EC2_INSTANCE_TERMINATE_ERROR
+            - autoscaling:EC2_INSTANCE_TERMINATION_WARNING
+            - autoscaling:EC2_INSTANCE_TERMINATION_WARNING_CANCELLED
+          type: array
+          minItems: 1
+          title: Events
+        autoscaling_group_id:
+          type: string
+          format: uuid
+          title: Autoscaling Group Id
+        notification_target_id:
+          type: string
+          format: uuid
+          title: Notification Target Id
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - events
+      - autoscaling_group_id
+      - notification_target_id
+      - created_at
+      - updated_at
+      title: GroupNotification
+    GroupNotificationPut:
+      properties:
+        events:
+          items:
+            type: string
+            enum:
+            - autoscaling:EC2_INSTANCE_LAUNCH
+            - autoscaling:EC2_INSTANCE_LAUNCH_ERROR
+            - autoscaling:EC2_INSTANCE_TERMINATE
+            - autoscaling:EC2_INSTANCE_TERMINATE_ERROR
+            - autoscaling:EC2_INSTANCE_TERMINATION_WARNING
+            - autoscaling:EC2_INSTANCE_TERMINATION_WARNING_CANCELLED
+          type: array
+          minItems: 1
+          title: Events
+      type: object
+      required:
+      - events
+      title: GroupNotificationPut
+      description: 'Like an AWS notification configuration: the events of the group the target gets'
     GroupUpdate:
       properties:
         name:
@@ -2343,6 +3849,20 @@ components:
           - type: boolean
           - type: 'null'
           title: Kubernetes Node
+        termination_notice_seconds:
+          anyOf:
+          - type: integer
+            maximum: 3600.0
+            minimum: 0.0
+            description: 'Seconds between the termination warning and the termination: 0 (no warning)
+              or 60..3600'
+          - type: 'null'
+          title: Termination Notice Seconds
+        new_instances_protected_from_scale_in:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: New Instances Protected From Scale In
       type: object
       title: GroupUpdate
       description: Only the fields given change
@@ -2459,6 +3979,22 @@ components:
           - type: integer
           - type: 'null'
           title: Launch Template Version
+        lifecycle_state:
+          type: string
+          enum:
+          - Pending
+          - Pending:Wait
+          - InService
+          - InService:TerminationNotice
+          - Terminating
+          - Terminating:Wait
+          - Terminating:Proceed
+          title: Lifecycle State
+          default: Pending
+        protected_from_scale_in:
+          type: boolean
+          title: Protected From Scale In
+          default: false
         id:
           type: string
           format: uuid
@@ -2477,6 +4013,14 @@ components:
             - immediate
           - type: 'null'
           title: Termination Requested
+          description: 'Removal requested via the API: ''drain'' (gracefully) or ''immediate'' (force)'
+        termination_time:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Termination Time
+          description: 'InService:TerminationNotice: when the termination starts'
         created_at:
           type: string
           format: date-time
@@ -2495,6 +4039,37 @@ components:
       title: Instance
       description: instance_id is the oVirt VM id; id is the row id (its last 6 characters end the VM
         name)
+    InstanceLifecycleActionResult:
+      properties:
+        result:
+          type: string
+          enum:
+          - CONTINUE
+          - ABANDON
+          title: Result
+        lifecycle_hook_name:
+          anyOf:
+          - type: string
+            maxLength: 255
+            minLength: 1
+            pattern: ^[A-Za-z0-9\-_/.]+$
+          - type: 'null'
+          title: Lifecycle Hook Name
+          description: Needed when the instance waits for several hooks
+      type: object
+      required:
+      - result
+      title: InstanceLifecycleActionResult
+    InstanceProtection:
+      properties:
+        protected_from_scale_in:
+          type: boolean
+          title: Protected From Scale In
+      type: object
+      required:
+      - protected_from_scale_in
+      title: InstanceProtection
+      description: Like AWS SetInstanceProtection
     LaunchTemplate:
       properties:
         id:
@@ -2881,6 +4456,256 @@ components:
       description: |-
         A new version, which becomes the latest: the data of source_version with the fields given
         here laid over it, or, without source_version, these fields alone
+    LifecycleAction:
+      properties:
+        lifecycle_hook_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Lifecycle Hook Id
+          description: None once the hook was deleted
+        lifecycle_hook_name:
+          type: string
+          title: Lifecycle Hook Name
+        instance_id:
+          type: string
+          format: uuid
+          title: Instance Id
+        autoscaling_group_id:
+          type: string
+          format: uuid
+          title: Autoscaling Group Id
+        transition:
+          type: string
+          enum:
+          - autoscaling:EC2_INSTANCE_LAUNCHING
+          - autoscaling:EC2_INSTANCE_TERMINATING
+          title: Transition
+        started_at:
+          type: string
+          format: date-time
+          title: Started At
+        expires_at:
+          type: string
+          format: date-time
+          title: Expires At
+          description: The heartbeat timeout runs out
+        global_timeout_at:
+          type: string
+          format: date-time
+          title: Global Timeout At
+          description: No heartbeat moves expires_at past it
+        result:
+          anyOf:
+          - type: string
+            enum:
+            - CONTINUE
+            - ABANDON
+          - type: 'null'
+          title: Result
+        completed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Completed At
+        completed_by:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Completed By
+          description: api, timeout, hook deleted, cancelled, ...
+        notified_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Notified At
+      type: object
+      required:
+      - lifecycle_hook_name
+      - instance_id
+      - autoscaling_group_id
+      - transition
+      - started_at
+      - expires_at
+      - global_timeout_at
+      title: LifecycleAction
+      description: An action of a lifecycle hook for one instance (its token is only in the message)
+    LifecycleActionResult:
+      properties:
+        result:
+          type: string
+          enum:
+          - CONTINUE
+          - ABANDON
+          title: Result
+      type: object
+      required:
+      - result
+      title: LifecycleActionResult
+    LifecycleHook:
+      properties:
+        name:
+          type: string
+          maxLength: 255
+          minLength: 1
+          pattern: ^[A-Za-z0-9\-_/.]+$
+          title: Name
+        transition:
+          type: string
+          enum:
+          - autoscaling:EC2_INSTANCE_LAUNCHING
+          - autoscaling:EC2_INSTANCE_TERMINATING
+          title: Transition
+        default_result:
+          type: string
+          enum:
+          - CONTINUE
+          - ABANDON
+          title: Default Result
+          default: ABANDON
+        heartbeat_timeout:
+          type: integer
+          maximum: 7200.0
+          minimum: 30.0
+          title: Heartbeat Timeout
+          description: Seconds
+          default: 3600
+        notification_target_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Notification Target Id
+          description: Where the message of an action goes; without one the action is completed via the
+            API only
+        notification_metadata:
+          anyOf:
+          - type: string
+            maxLength: 1023
+          - type: 'null'
+          title: Notification Metadata
+          description: Passed on in the message
+        id:
+          type: string
+          format: uuid
+          title: Id
+        autoscaling_group_id:
+          type: string
+          format: uuid
+          title: Autoscaling Group Id
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - name
+      - transition
+      - id
+      - autoscaling_group_id
+      - created_at
+      - updated_at
+      title: LifecycleHook
+    LifecycleHookCreate:
+      properties:
+        name:
+          type: string
+          maxLength: 255
+          minLength: 1
+          pattern: ^[A-Za-z0-9\-_/.]+$
+          title: Name
+        transition:
+          type: string
+          enum:
+          - autoscaling:EC2_INSTANCE_LAUNCHING
+          - autoscaling:EC2_INSTANCE_TERMINATING
+          title: Transition
+        default_result:
+          type: string
+          enum:
+          - CONTINUE
+          - ABANDON
+          title: Default Result
+          default: ABANDON
+        heartbeat_timeout:
+          type: integer
+          maximum: 7200.0
+          minimum: 30.0
+          title: Heartbeat Timeout
+          description: Seconds
+          default: 3600
+        notification_target_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Notification Target Id
+          description: Where the message of an action goes; without one the action is completed via the
+            API only
+        notification_metadata:
+          anyOf:
+          - type: string
+            maxLength: 1023
+          - type: 'null'
+          title: Notification Metadata
+          description: Passed on in the message
+      type: object
+      required:
+      - name
+      - transition
+      title: LifecycleHookCreate
+      description: |-
+        Like an AWS lifecycle hook. Instances wait in Pending:Wait (launching: after the VM got its
+        address, before it is in service) or Terminating:Wait (terminating: after the termination
+        notice, before a Kubernetes node is drained and the VM deleted) until the action is
+        completed, or its heartbeat timeout runs out (then default_result applies). ABANDON of a
+        launching action deletes the VM; the group launches another one.
+    LifecycleHookUpdate:
+      properties:
+        name:
+          anyOf:
+          - type: string
+            maxLength: 255
+            minLength: 1
+            pattern: ^[A-Za-z0-9\-_/.]+$
+          - type: 'null'
+          title: Name
+        default_result:
+          anyOf:
+          - type: string
+            enum:
+            - CONTINUE
+            - ABANDON
+          - type: 'null'
+          title: Default Result
+        heartbeat_timeout:
+          anyOf:
+          - type: integer
+            maximum: 7200.0
+            minimum: 30.0
+          - type: 'null'
+          title: Heartbeat Timeout
+        notification_target_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Notification Target Id
+        notification_metadata:
+          anyOf:
+          - type: string
+            maxLength: 1023
+          - type: 'null'
+          title: Notification Metadata
+      type: object
+      title: LifecycleHookUpdate
     NicConfiguration:
       properties:
         name:
@@ -2920,6 +4745,270 @@ components:
       - name
       title: NicConfiguration
       description: Network of a guest NIC set by cloud-init / sysprep
+    NotificationTarget:
+      properties:
+        name:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Name
+        type:
+          type: string
+          enum:
+          - webhook
+          - sns
+          - sqs
+          - amqp
+          title: Type
+        url:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - type: 'null'
+          title: Url
+        topic_arn:
+          anyOf:
+          - type: string
+            maxLength: 1024
+          - type: 'null'
+          title: Topic Arn
+        region:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Region
+        endpoint_url:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - type: 'null'
+          title: Endpoint Url
+        access_key_id:
+          anyOf:
+          - type: string
+            maxLength: 128
+          - type: 'null'
+          title: Access Key Id
+        exchange:
+          anyOf:
+          - type: string
+            maxLength: 255
+          - type: 'null'
+          title: Exchange
+        routing_key:
+          anyOf:
+          - type: string
+            maxLength: 255
+          - type: 'null'
+          title: Routing Key
+        verify_tls:
+          type: boolean
+          title: Verify Tls
+          default: true
+        ca_file:
+          anyOf:
+          - type: string
+            maxLength: 1024
+          - type: 'null'
+          title: Ca File
+          description: CA bundle on the service host
+        id:
+          type: string
+          format: uuid
+          title: Id
+        secret_set:
+          type: boolean
+          title: Secret Set
+          description: A secret is stored
+        used_by:
+          items:
+            type: string
+          type: array
+          title: Used By
+          description: Lifecycle hooks and groups that send to it
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - name
+      - type
+      - id
+      - secret_set
+      - created_at
+      - updated_at
+      title: NotificationTarget
+    NotificationTargetCreate:
+      properties:
+        name:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Name
+        type:
+          type: string
+          enum:
+          - webhook
+          - sns
+          - sqs
+          - amqp
+          title: Type
+        url:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - type: 'null'
+          title: Url
+        topic_arn:
+          anyOf:
+          - type: string
+            maxLength: 1024
+          - type: 'null'
+          title: Topic Arn
+        region:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Region
+        endpoint_url:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - type: 'null'
+          title: Endpoint Url
+        access_key_id:
+          anyOf:
+          - type: string
+            maxLength: 128
+          - type: 'null'
+          title: Access Key Id
+        exchange:
+          anyOf:
+          - type: string
+            maxLength: 255
+          - type: 'null'
+          title: Exchange
+        routing_key:
+          anyOf:
+          - type: string
+            maxLength: 255
+          - type: 'null'
+          title: Routing Key
+        verify_tls:
+          type: boolean
+          title: Verify Tls
+          default: true
+        ca_file:
+          anyOf:
+          - type: string
+            maxLength: 1024
+          - type: 'null'
+          title: Ca File
+          description: CA bundle on the service host
+        secret:
+          anyOf:
+          - type: string
+            maxLength: 4096
+          - type: 'null'
+          title: Secret
+          description: Webhook HMAC key, AWS secret access key or AMQP password; never read back
+      type: object
+      required:
+      - name
+      - type
+      title: NotificationTargetCreate
+    NotificationTargetUpdate:
+      properties:
+        name:
+          anyOf:
+          - type: string
+            maxLength: 128
+            minLength: 1
+          - type: 'null'
+          title: Name
+        url:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - type: 'null'
+          title: Url
+        topic_arn:
+          anyOf:
+          - type: string
+            maxLength: 1024
+          - type: 'null'
+          title: Topic Arn
+        region:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Region
+        endpoint_url:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - type: 'null'
+          title: Endpoint Url
+        access_key_id:
+          anyOf:
+          - type: string
+            maxLength: 128
+          - type: 'null'
+          title: Access Key Id
+        exchange:
+          anyOf:
+          - type: string
+            maxLength: 255
+          - type: 'null'
+          title: Exchange
+        routing_key:
+          anyOf:
+          - type: string
+            maxLength: 255
+          - type: 'null'
+          title: Routing Key
+        verify_tls:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Verify Tls
+        ca_file:
+          anyOf:
+          - type: string
+            maxLength: 1024
+          - type: 'null'
+          title: Ca File
+        secret:
+          anyOf:
+          - type: string
+            maxLength: 4096
+          - type: 'null'
+          title: Secret
+      type: object
+      title: NotificationTargetUpdate
+      description: 'The fields given change; secret: a new one, '''' removes it, missing keeps it'
+    NotificationTestResult:
+      properties:
+        delivered:
+          type: boolean
+          title: Delivered
+        error:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error
+      type: object
+      required:
+      - delivered
+      title: NotificationTestResult
     Placement:
       properties:
         affinity:

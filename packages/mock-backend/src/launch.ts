@@ -29,7 +29,15 @@ const DATA_DEFAULTS: Required<LaunchTemplateData> = {
 };
 
 const PLACEHOLDER = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*(?:\.[^\s{}]+)?)\s*\}\}/g;
-const PLACEHOLDERS = ['vm_name', 'vm_id', 'group'];
+const PLACEHOLDERS = ['vm_name', 'vm_id', 'group', 'instance_token', 'api_url'];
+/** What the placeholders are filled in with to check that a script parses. */
+const SAMPLE: Record<string, string> = {
+  vm_name: 'vm-abc123',
+  vm_id: '00000000-0000-0000-0000-000000000000',
+  group: 'group',
+  instance_token: 'sample-instance-token',
+  api_url: 'https://engine.example.com/ovirt-autoscaling-api',
+};
 const SYSPREP_NAME_MAX = 15;
 const NAME_SUFFIX_LENGTH = 7;
 
@@ -51,7 +59,7 @@ function checkCustomScript(kind: InitKind, script: string) {
   const names = [...script.matchAll(PLACEHOLDER)].map((m) => m[1]);
   const unknown = [...new Set(names.filter((p) => !PLACEHOLDERS.includes(p) && !p.startsWith('tags.')))].sort();
   if (unknown.length) throw unprocessable(`custom_script: unknown placeholder(s) ${unknown.join(', ')}; known: ${PLACEHOLDERS.join(', ')}, tags.<key>`);
-  const sample = script.replace(PLACEHOLDER, (_m, p: string) => (p === 'vm_name' ? 'vm-abc123' : p === 'vm_id' ? '00000000-0000-0000-0000-000000000000' : p === 'group' ? 'group' : 'tag'));
+  const sample = script.replace(PLACEHOLDER, (_m, p: string) => SAMPLE[p] ?? 'tag');
   if (kind === 'cloud_init') {
     let loaded: unknown;
     try {

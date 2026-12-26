@@ -54,9 +54,24 @@ Standalone (no `embedded=1`) the UI shows a login form and calls
   `$Latest`; the UI shows `Default (now 2)`. An instance keeps the version it
   was started from and is marked "not current" when the group now resolves
   to another one.
-- Lifecycle state of an instance (`packages/shared/src/lifecycle.ts`), AWS
-  names: `Terminating` (status `terminating`), `Failed`, `InService`
-  (`provisioned`), else `Pending`.
+- Lifecycle state of an instance (`packages/shared/src/lifecycle.ts`): the
+  `lifecycle_state` of the service, AWS names (`Pending`, `Pending:Wait`,
+  `InService`, `InService:TerminationNotice`, `Terminating`,
+  `Terminating:Wait`, `Terminating:Proceed`), plus `Failed` for status
+  `failed`. Counts group them in phases: an instance under the termination
+  notice no longer counts towards the desired capacity, so it is counted as
+  terminating. Under the notice the UI counts down to `termination_time`
+  from the clock of the browser.
+- Terminate is graceful by default (the notice of the group, the terminating
+  hooks, the drain of a Kubernetes node), `force=true` deletes the VM right
+  away. Detach and scale-in protection are only offered for instances that
+  are not leaving.
+- Lifecycle actions are completed by instance
+  (`/v2/instances/{id}/complete-lifecycle-action`); the token endpoints
+  (`/v2/lifecycle-actions/{token}/...`) are for the VM or the receiver of a
+  message, and the API never returns tokens.
+- The secrets of notification targets are write-only: the UI sends one only
+  when it is typed in (`""` removes it) and shows `secret_set`.
 - Times without a time zone (`created_at` of the service) are read as UTC.
 
 ## Contract

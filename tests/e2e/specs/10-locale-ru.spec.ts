@@ -26,9 +26,23 @@ test.describe('Russian', () => {
     await page.getByTestId('asg-nav').getByRole('link', { name: 'Инстансы' }).click();
     await selectRow(page, 'instances', 'batch-workers');
     await page.getByTestId('action-terminate').click();
-    await expect(dialog(page, 'terminate')).toContainText('Сначала вывести из работы');
+    await expect(dialog(page, 'terminate')).toContainText('Штатно');
     await shot(page, S, '05-terminate-dialog');
     await dialog(page, 'terminate').getByTestId('dialog-cancel').click();
+
+    // the termination notice counts down in Russian too
+    await expect(page.getByTestId('list-instances').getByRole('row').filter({ hasText: 'Предупреждён об удалении' })).toContainText('через 1:35');
+
+    await page.getByTestId('asg-nav').getByRole('link', { name: 'Получатели уведомлений' }).click();
+    await expect(page.getByTestId('list-targets')).toContainText('Вебхук');
+    await shot(page, S, '08-targets');
+    await page.getByTestId('asg-nav').getByRole('link', { name: 'Группы автомасштабирования' }).click();
+    await page.getByTestId('link-web-frontend').click();
+    await page.getByTestId('tab-lifecycle-hooks').click();
+    await page.getByTestId('hook-new').click();
+    await expect(dialog(page, 'hook')).toContainText('Результат по умолчанию');
+    await shot(page, S, '09-hook-dialog');
+    await dialog(page, 'hook').getByTestId('dialog-cancel').click();
 
     await page.getByTestId('asg-nav').getByRole('link', { name: 'Шаблоны запуска' }).click();
     await expect(page.getByTestId('list-launch-templates')).toContainText('Версия по умолчанию');

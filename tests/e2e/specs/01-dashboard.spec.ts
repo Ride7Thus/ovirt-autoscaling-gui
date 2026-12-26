@@ -7,7 +7,9 @@ test.describe('Dashboard', () => {
     await openApp('/dashboard');
     await expect(page.getByTestId('page-title')).toHaveText('Dashboard');
     await expect(page.getByTestId('tile-groups')).toContainText('4');
-    await expect(page.getByTestId('tile-instances')).toContainText('11');
+    // an instance under the termination notice no longer counts: it is terminating
+    await expect(page.getByTestId('tile-instances')).toContainText('12');
+    await expect(page.getByTestId('tile-instances')).toContainText('Terminating: 3');
     await expect(page.getByTestId('tile-capacity-value')).toContainText('7 / 9');
     await expect(page.getByTestId('tile-controller')).toContainText('Healthy');
     const attention = page.getByTestId('dash-attention');

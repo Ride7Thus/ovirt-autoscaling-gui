@@ -9,6 +9,7 @@ import { InstancesSection } from '../pages/instances/Instances';
 import { LaunchTemplatesSection } from '../pages/launch/LaunchTemplates';
 import { Profiles } from '../pages/profiles/Profiles';
 import { ServiceInfo } from '../pages/ServiceInfo';
+import { Targets } from '../pages/targets/Targets';
 
 export function App() {
   const { state } = useAuth();
@@ -24,6 +25,7 @@ export function App() {
         <Route path="/instances/*" element={<InstancesSection />} />
         <Route path="/launch-templates/*" element={<LaunchTemplatesSection />} />
         <Route path="/cluster-profiles" element={<Profiles />} />
+        <Route path="/notification-targets" element={<Targets />} />
         <Route path="/service" element={<ServiceInfo />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>

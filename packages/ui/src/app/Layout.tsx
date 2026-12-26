@@ -1,5 +1,5 @@
 import { Button, Masthead, MastheadBrand, MastheadContent, MastheadMain, Nav, NavGroup, NavItem, Page, PageSidebar, PageSidebarBody, Toolbar, ToolbarContent, ToolbarItem } from '@patternfly/react-core';
-import { CubesIcon, InfoCircleIcon, LayerGroupIcon, ServerIcon, SlidersHIcon, TachometerAltIcon } from '@patternfly/react-icons';
+import { BellIcon, CubesIcon, InfoCircleIcon, LayerGroupIcon, ServerIcon, SlidersHIcon, TachometerAltIcon } from '@patternfly/react-icons';
 import type { ComponentType, ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from './auth';
@@ -21,6 +21,7 @@ const GROUPS: { title: MessageKey; items: Item[] }[] = [
       { to: '/instances', label: 'nav.instances', icon: ServerIcon },
       { to: '/launch-templates', label: 'nav.launchTemplates', icon: LayerGroupIcon },
       { to: '/cluster-profiles', label: 'nav.profiles', icon: SlidersHIcon },
+      { to: '/notification-targets', label: 'nav.targets', icon: BellIcon },
     ],
   },
   { title: 'nav.groupService', items: [{ to: '/service', label: 'nav.service', icon: InfoCircleIcon }] },

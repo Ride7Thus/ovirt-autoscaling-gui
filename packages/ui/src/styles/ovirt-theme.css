@@ -462,6 +462,35 @@ body {
   gap: 4px;
 }
 
+/* lifecycle state of an instance: label, countdown of the termination notice, protection */
+.asg-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.asg-countdown {
+  font-variant-numeric: tabular-nums;
+  color: var(--ovirt-orange);
+  font-weight: 600;
+}
+.asg-protected {
+  color: var(--ovirt-blue);
+}
+
+/* buttons of a page header given as one component */
+.asg-actions {
+  display: inline-flex;
+  gap: 4px;
+}
+
+/* events of a group notification, sent messages of a test */
+.asg-events {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
 /* launch template versions: one item per line, scripts, the diff */
 .asg-lines {
   display: inline-flex;

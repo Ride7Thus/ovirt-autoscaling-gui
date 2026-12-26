@@ -54,11 +54,15 @@ describe('mock backend', () => {
     const k8s = await groupId('k8s-workers');
     const instances = (await get(`/v2/groups/${k8s}/instances`)).json() as { instance_id: string; status: string }[];
     const serving = instances.filter((i) => i.status === 'up');
-    const r = await send('DELETE', `/v2/instances/${serving[0].instance_id}?drain=true&decrement_desired_capacity=true`);
+    const r = await send('DELETE', `/v2/instances/${serving[0].instance_id}?decrement_desired_capacity=true`);
     expect(r.statusCode).toBe(202);
-    expect(r.json()).toMatchObject({ status: 'terminating', termination_requested: 'drain' });
+    // gracefully: the termination notice of the group (300 s) first
+    expect(r.json()).toMatchObject({ status: 'terminating', termination_requested: 'drain', lifecycle_state: 'InService:TerminationNotice' });
+    expect(r.json().termination_time).toMatch(/Z$/);
     expect((await get(`/v2/groups/${k8s}`)).json().desired_capacity).toBe(1);
     expect((await send('DELETE', `/v2/instances/${serving[1].instance_id}?decrement_desired_capacity=true`)).statusCode).toBe(409);
+    const forced = await send('DELETE', `/v2/instances/${serving[1].instance_id}?force=true`);
+    expect(forced.json()).toMatchObject({ termination_requested: 'immediate', lifecycle_state: 'Terminating:Proceed', termination_time: null });
   });
   it('refuses to delete a profile in use', async () => {
     const profiles = (await get('/v2/cluster-profiles')).json() as { id: string }[];
@@ -183,6 +187,98 @@ describe('launch templates', () => {
     expect(created.statusCode).toBe(201);
     expect(created.json()).toMatchObject({ launch_template_version: '$Default' });
     expect((await call('DELETE', `/v2/launch-templates/${win}`)).statusCode).toBe(409);
+  });
+
+  it('answers inside the contract', async () => {
+    const v = (await violations()) as { kind: string; token?: string }[];
+    expect(v.filter((x) => x.token === tok)).toEqual([]);
+  });
+});
+
+describe('lifecycle', () => {
+  let tok = '';
+  const call = (method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: string, body?: unknown) =>
+    mock.inject({
+      method,
+      url: `/autoscaling${url}`,
+      headers: { 'x-auth-token': tok, ...(body ? { 'content-type': 'application/json' } : {}) },
+      payload: body ? JSON.stringify(body) : undefined,
+    });
+  const group = async (name: string) => ((await call('GET', '/v2/groups')).json() as { id: string; name: string }[]).find((g) => g.name === name)!.id;
+  type Inst = { instance_id: string; lifecycle_state: string; status: string; protected_from_scale_in: boolean };
+  const instances = async (gid: string) => (await call('GET', `/v2/groups/${gid}/instances`)).json() as Inst[];
+  const state = async () => (await mock.inject({ method: 'GET', url: `/__mock/sessions/${tok}/state` })).json();
+
+  beforeAll(async () => {
+    tok = (await mock.inject({ method: 'POST', url: '/__mock/sessions', payload: { scenario: 'default' } })).json().token;
+  });
+
+  it('completes the action an instance waits for; it goes in service', async () => {
+    const batch = await group('batch-workers');
+    const [waiting] = (await instances(batch)).filter((i) => i.lifecycle_state === 'Pending:Wait');
+    const actions = (await call('GET', `/v2/instances/${waiting.instance_id}/lifecycle-actions`)).json();
+    expect(actions).toEqual([expect.objectContaining({ lifecycle_hook_name: 'register-cmdb', result: null })]);
+    expect(actions[0].token).toBeUndefined();
+    const r = await call('POST', `/v2/instances/${waiting.instance_id}/complete-lifecycle-action`, { result: 'CONTINUE' });
+    expect(r.json()).toMatchObject({ result: 'CONTINUE', completed_by: 'api' });
+    expect((await call('GET', `/v2/instances/${waiting.instance_id}`)).json()).toMatchObject({ lifecycle_state: 'InService', provisioned: true });
+    expect((await call('POST', `/v2/instances/${waiting.instance_id}/complete-lifecycle-action`, { result: 'CONTINUE' })).statusCode).toBe(404);
+  });
+
+  it('keeps hooks, sends a test notification, completes open actions of a removed hook', async () => {
+    const k8s = await group('k8s-workers');
+    const hooks = (await call('GET', `/v2/groups/${k8s}/lifecycle-hooks`)).json() as { id: string; name: string; notification_target_id: string }[];
+    expect(hooks.map((h) => h.name)).toEqual(['drain-node']);
+    const body = { name: 'drain-node', transition: 'autoscaling:EC2_INSTANCE_LAUNCHING', notification_target_id: hooks[0].notification_target_id };
+    expect((await call('POST', `/v2/groups/${k8s}/lifecycle-hooks`, body)).statusCode).toBe(409);
+    const created = await call('POST', `/v2/groups/${k8s}/lifecycle-hooks`, { ...body, name: 'join-cluster' });
+    expect(created.json()).toMatchObject({ default_result: 'ABANDON', heartbeat_timeout: 3600 });
+    expect((await state()).sent).toEqual([['asg-events', 'autoscaling:TEST_NOTIFICATION']]);
+    const draining = (await instances(k8s)).find((i) => i.lifecycle_state === 'Terminating:Wait')!;
+    expect((await call('DELETE', `/v2/lifecycle-hooks/${hooks[0].id}`)).statusCode).toBe(204);
+    expect((await call('GET', `/v2/instances/${draining.instance_id}`)).json().lifecycle_state).toBe('Terminating:Proceed');
+    const [action] = (await call('GET', `/v2/instances/${draining.instance_id}/lifecycle-actions`)).json();
+    expect(action).toMatchObject({ result: 'CONTINUE', completed_by: 'hook deleted', lifecycle_hook_id: null });
+  });
+
+  it('keeps the secret of a target to itself; a target in use stays', async () => {
+    const targets = (await call('GET', '/v2/notification-targets')).json() as { id: string; name: string; secret_set: boolean; used_by: string[] }[];
+    const hooks = targets.find((x) => x.name === 'ops-webhook')!;
+    expect(hooks).toMatchObject({ secret_set: true, used_by: ['lifecycle hook web-frontend/configure', 'lifecycle hook web-frontend/save-logs', 'notifications of web-frontend'] });
+    expect(JSON.stringify(targets)).not.toMatch(/hmac-key/);
+    expect((await call('DELETE', `/v2/notification-targets/${hooks.id}`)).statusCode).toBe(409);
+    expect((await call('PATCH', `/v2/notification-targets/${hooks.id}`, { secret: '' })).json().secret_set).toBe(false);
+    expect((await call('POST', '/v2/notification-targets', { name: 'x', type: 'amqp', url: 'amqp://u:p@rabbit/' })).statusCode).toBe(422);
+    const rabbit = targets.find((x) => x.name === 'legacy-rabbit')!;
+    expect((await call('POST', `/v2/notification-targets/${rabbit.id}/test`)).json()).toEqual({ delivered: false, error: expect.stringMatching(/Connection refused/) });
+    expect((await call('DELETE', `/v2/notification-targets/${rabbit.id}`)).statusCode).toBe(204);
+  });
+
+  it('detaches an instance in service only; protects one', async () => {
+    const web = await group('web-frontend');
+    const all = await instances(web);
+    const notice = all.find((i) => i.lifecycle_state === 'InService:TerminationNotice')!;
+    expect((await call('POST', `/v2/instances/${notice.instance_id}/detach`, {})).statusCode).toBe(409);
+    const serving = all.filter((i) => i.lifecycle_state === 'InService');
+    const p = await call('POST', `/v2/instances/${serving[0].instance_id}/set-protection`, { protected_from_scale_in: true });
+    expect(p.json().protected_from_scale_in).toBe(true);
+    const r = await call('POST', `/v2/instances/${serving[0].instance_id}/detach`, { decrement_desired_capacity: true });
+    expect(r.statusCode).toBe(200);
+    expect((await call('GET', `/v2/groups/${web}`)).json().desired_capacity).toBe(2);
+    expect((await call('GET', `/v2/instances/${serving[0].instance_id}`)).statusCode).toBe(404);
+    const activities = (await call('GET', `/v2/groups/${web}/activities?limit=2`)).json() as { activity: string; status: string }[];
+    expect(activities).toHaveLength(2);
+    expect(activities[0]).toMatchObject({ activity: 'detach', status: 'Successful' });
+  });
+
+  it('notifies a target of the events of a group', async () => {
+    const batch = await group('batch-workers');
+    const target = ((await call('GET', '/v2/notification-targets')).json() as { id: string; name: string }[]).find((x) => x.name === 'alerts-sns')!;
+    const r = await call('PUT', `/v2/groups/${batch}/notifications/${target.id}`, { events: ['autoscaling:EC2_INSTANCE_LAUNCH_ERROR', 'autoscaling:EC2_INSTANCE_LAUNCH'] });
+    expect(r.json().events).toEqual(['autoscaling:EC2_INSTANCE_LAUNCH', 'autoscaling:EC2_INSTANCE_LAUNCH_ERROR']);
+    expect((await call('GET', `/v2/groups/${batch}/notifications`)).json()).toHaveLength(1);
+    expect((await call('DELETE', `/v2/groups/${batch}/notifications/${target.id}`)).statusCode).toBe(204);
+    expect((await call('DELETE', `/v2/groups/${batch}/notifications/${target.id}`)).statusCode).toBe(404);
   });
 
   it('answers inside the contract', async () => {

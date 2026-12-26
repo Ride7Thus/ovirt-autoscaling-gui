@@ -1,10 +1,12 @@
 // Terminate instance (DELETE /v2/instances/{vm_id}): this VM instead of one
 // the controller would choose. Like AWS TerminateInstanceInAutoScalingGroup:
 // with "decrement desired capacity" the group shrinks by this VM, without it
-// the group starts a replacement.
+// the group starts a replacement. Gracefully an instance in service gets the
+// termination notice of its group first, then the terminating lifecycle hooks
+// run and a Kubernetes node is drained; force deletes the VM at once.
 import { Alert, Checkbox, FormGroup, Radio } from '@patternfly/react-core';
 import { useState } from 'react';
-import type { Group, Instance } from '@asg-ui/shared';
+import { lifecycleState, type Group, type Instance } from '@asg-ui/shared';
 import { useApi } from '../../app/auth';
 import { keys, useApiMutation } from '../../app/data';
 import { FormModal } from '../../components/Dialogs';
@@ -14,25 +16,34 @@ export function TerminateDialog({ instance, name, group, onClose }: { instance: 
   const { t } = useT();
   const api = useApi();
   const inGroup = !!instance.autoscaling_group_id;
-  const [drain, setDrain] = useState(inGroup);
+  const [force, setForce] = useState(!inGroup);
   const [decrement, setDecrement] = useState(false);
   const atMin = !!group && group.desired_capacity <= group.min_size;
+  const notice = lifecycleState(instance) === 'InService' ? (group?.termination_notice_seconds ?? 0) : 0;
 
   const terminate = useApiMutation(
     async () =>
       (
         await api.asg.DELETE('/v2/instances/{vm_id}', {
-          params: { path: { vm_id: instance.instance_id }, query: { drain, decrement_desired_capacity: decrement } },
+          params: { path: { vm_id: instance.instance_id }, query: { force, decrement_desired_capacity: decrement } },
         })
       ).data!,
-    { invalidate: [keys.instances, keys.groups], success: () => t('instance.terminating', { name }) },
+    { invalidate: [keys.instances, keys.groups, keys.activities, keys.actions], success: () => t('instance.terminating', { name }) },
   );
 
   return (
     <FormModal id="terminate" title={t('instance.terminateTitle', { name })} isOpen onClose={onClose} onSubmit={() => terminate.mutateAsync(undefined)} submitLabel={t('instance.terminate')} variant="medium">
       <FormGroup label={t('instance.how')} fieldId="terminate-how" role="radiogroup">
-        <Radio id="terminate-drain" name="terminate-how" label={t('instance.drain')} description={t('instance.drainHelp')} isChecked={drain} isDisabled={!inGroup} onChange={() => setDrain(true)} />
-        <Radio id="terminate-now" name="terminate-how" label={t('instance.now')} description={t('instance.nowHelp')} isChecked={!drain} onChange={() => setDrain(false)} />
+        <Radio
+          id="terminate-graceful"
+          name="terminate-how"
+          label={t('instance.graceful')}
+          description={notice ? t('instance.gracefulNoticeHelp', { n: notice }) : t('instance.gracefulHelp')}
+          isChecked={!force}
+          isDisabled={!inGroup}
+          onChange={() => setForce(false)}
+        />
+        <Radio id="terminate-force" name="terminate-how" label={t('instance.force')} description={t('instance.forceHelp')} isChecked={force} onChange={() => setForce(true)} />
       </FormGroup>
       <FormGroup fieldId="terminate-decrement">
         <Checkbox
@@ -45,6 +56,7 @@ export function TerminateDialog({ instance, name, group, onClose }: { instance: 
         />
       </FormGroup>
       {inGroup && !decrement && <Alert variant="info" isInline isPlain title={t('instance.replacement')} data-testid="terminate-replacement" />}
+      {inGroup && instance.protected_from_scale_in && <Alert variant="info" isInline isPlain title={t('instance.protectedTerminate')} data-testid="terminate-protected" />}
       {atMin && <Alert variant="warning" isInline isPlain title={t('instance.atMin', { min: group!.min_size })} />}
       {instance.termination_requested && <Alert variant="warning" isInline isPlain title={t('instance.alreadyRequested')} />}
     </FormModal>

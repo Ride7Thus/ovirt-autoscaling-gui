@@ -21,6 +21,10 @@ const EXCLUDED: Record<string, string> = {
   'asg:metrics': 'Prometheus metrics of the service, not for users',
   'asg:get_policy': 'policies come with the list of the group; the UI has no policy page',
   'asg:get_cluster_profile': 'profiles come with the list; the UI has no profile page',
+  'asg:get_lifecycle_hook': 'hooks come with the list of the group; the UI has no hook page',
+  'asg:get_notification_target': 'targets come with the list; the UI has no target page',
+  'asg:complete_lifecycle_action': 'for the VM or the receiver of a message, by the action token; users complete by instance',
+  'asg:record_lifecycle_action_heartbeat': 'for the VM or the receiver of a message, by the action token, not for users',
 };
 const all = log.operations.map((o) => ({ ...o, n: log.calls[`${o.api}:${o.operationId}`] ?? 0 }));
 const rows = all.filter((r) => !EXCLUDED[`${r.api}:${r.operationId}`]);

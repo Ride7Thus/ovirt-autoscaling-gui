@@ -40,7 +40,8 @@ describe('bff', () => {
     const groups = (await bff.inject({ method: 'GET', url: '/api/autoscaling/v2/groups', headers: auth })).json() as { id: string; name: string }[];
     const web = groups.find((g) => g.name === 'web-frontend')!;
     const r = await bff.inject({ method: 'GET', url: `/api/autoscaling/v2/instances?autoscaling_group_id=${web.id}`, headers: auth });
-    expect(r.json()).toHaveLength(3);
+    // three in service and one under the termination notice
+    expect(r.json()).toHaveLength(4);
   });
   it('maps engine VMs with cluster and host names', async () => {
     const r = await bff.inject({ method: 'GET', url: '/api/engine/vms', headers: auth });

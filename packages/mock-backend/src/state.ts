@@ -1,5 +1,17 @@
 // In-memory state of one mock session (one token = one isolated backend + engine).
-import type { ClusterProfile, Group, Instance, LaunchTemplate, LaunchTemplateVersion, Policy } from '@asg-ui/shared';
+import type {
+  Activity,
+  ClusterProfile,
+  Group,
+  GroupNotification,
+  Instance,
+  LaunchTemplate,
+  LaunchTemplateVersion,
+  LifecycleAction,
+  LifecycleHook,
+  NotificationTarget,
+  Policy,
+} from '@asg-ui/shared';
 
 export class HttpError extends Error {
   constructor(
@@ -103,6 +115,17 @@ export class Session {
   launchVersions = new Map<string, Map<number, LaunchTemplateVersion>>();
   /** groups in their scaling cooldown: set-desired-capacity with honor_cooldown answers 409 */
   cooldown = new Set<string>();
+  hooks = new Map<string, LifecycleHook>();
+  /** lifecycle actions with their tokens (the API never returns them) */
+  actions: (LifecycleAction & { token: string })[] = [];
+  targets = new Map<string, NotificationTarget>();
+  /** secrets of the targets, by target id: write-only in the API */
+  secrets = new Map<string, string>();
+  /** keyed by "<group id>/<target id>" */
+  groupNotifications = new Map<string, GroupNotification>();
+  activities: Activity[] = [];
+  /** messages the service "sent": [target name, event] */
+  sent: [string, string][] = [];
   metricsSource: 'prometheus' | 'dwh' = 'prometheus';
   controller = { healthy: true, leader: true };
   faults: Fault[] = [];

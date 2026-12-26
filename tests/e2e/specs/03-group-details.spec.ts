@@ -16,7 +16,9 @@ test.describe('Group details', () => {
     await expect(fields).toContainText('64 vCPU · 256 GiB');
     await expect(fields).toContainText('2 / 3 / 10');
     await expect(fields).toContainText('team=web');
-    await expect(page.getByTestId('tab-instances')).toContainText('Instances (3)');
+    await expect(page.getByTestId('tab-instances')).toContainText('Instances (4)');
+    await expect(page.getByTestId('tab-lifecycle-hooks')).toContainText('Lifecycle hooks (2)');
+    await expect(page.getByTestId('tab-notifications')).toContainText('Notifications (2)');
     await expect(page.getByTestId('tab-policies')).toContainText('Scaling policies (3)');
     await shot(page, S, '01-general');
   });
@@ -45,13 +47,12 @@ test.describe('Group details', () => {
     await selectRow(page, 'group-instances', 'Failed');
     await page.getByTestId('action-terminate').click();
     const d = dialog(page, 'terminate');
-    await d.locator('#terminate-now').check();
+    await d.locator('#terminate-force').check();
     await expect(d.getByTestId('terminate-replacement')).toBeVisible();
     await shot(page, S, '04-terminate-dialog');
     await d.getByTestId('dialog-ok').click();
     await expect(d).toBeHidden();
-    await expect(list.getByRole('row').filter({ hasText: 'immediate' })).toHaveCount(1);
-    const st = await mockState(token);
+    await expect(list.getByRole('row').filter({ hasText: 'requested, force' })).toHaveCount(1);    const st = await mockState(token);
     expect(st.instances.filter((i) => i.termination_requested === 'immediate')).toHaveLength(2);
   });
 

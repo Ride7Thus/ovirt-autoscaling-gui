@@ -174,7 +174,7 @@ function toData(f: Form, tags: Record<string, string>): LaunchTemplateData {
 }
 
 const PLACEHOLDER = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*(?:\.[^\s{}]+)?)\s*\}\}/g;
-const KNOWN = ['vm_name', 'vm_id', 'group'];
+const KNOWN = ['vm_name', 'vm_id', 'group', 'instance_token', 'api_url'];
 const NAME_RE = /^[A-Za-z0-9_.-]+$/;
 
 const unknownPlaceholders = (script: string) => [...new Set([...script.matchAll(PLACEHOLDER)].map((m) => m[1]).filter((p) => !KNOWN.includes(p) && !p.startsWith('tags.')))];

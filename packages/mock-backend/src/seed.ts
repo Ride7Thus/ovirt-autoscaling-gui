@@ -1,12 +1,27 @@
 // Scenarios of the mock: the data a fresh session starts with.
 //   default  four groups (metrics, manual, Kubernetes, one being deleted),
-//            instances in every state, policies, three cluster profiles,
-//            five launch templates (one unused, with sysprep)
-//   empty    no groups, profiles and launch templates (the engine has templates)
+//            instances in every lifecycle state (one under the termination
+//            notice, one protected from scale in), policies, three cluster
+//            profiles, five launch templates (one unused, with sysprep),
+//            lifecycle hooks with open actions, four notification targets
+//            (one unreachable), group notifications, activities
+//   empty    no groups, profiles, launch templates and targets (the engine has templates)
 //   dwh      default with the DWH metrics source (policies of 2 minutes at least)
 //   standby  default on a controller that is not the leader
-import { instanceName, type ClusterProfile, type Group, type Instance, type LaunchTemplate, type LaunchTemplateData, type Policy } from '@asg-ui/shared';
+import {
+  instanceName,
+  type ClusterProfile,
+  type Group,
+  type GroupNotification,
+  type Instance,
+  type LaunchTemplate,
+  type LaunchTemplateData,
+  type LifecycleHook,
+  type NotificationTarget,
+  type Policy,
+} from '@asg-ui/shared';
 import { addLaunchTemplate, addVersion, initKind } from './launch';
+import { addActivity, addTarget, LAUNCHING, startAction, TERMINATING } from './lifecycle';
 import type { EngineTemplateRec, EngineVmRec, Session } from './state';
 
 export const SCENARIOS = ['default', 'empty', 'dwh', 'standby'] as const;
@@ -104,6 +119,8 @@ function group(s: Session, g: GroupSeed): Group {
     soft_scale_down_enabled: true,
     kubernetes_node: false,
     marked_for_deletion: false,
+    termination_notice_seconds: 120,
+    new_instances_protected_from_scale_in: false,
     ...g,
     id: s.uuid(),
     created_at: at,
@@ -115,10 +132,18 @@ function group(s: Session, g: GroupSeed): Group {
 
 type State = 'in-service' | 'pending' | 'failed' | 'drain' | 'immediate';
 
-function instance(s: Session, g: Group, version: number, state: State, cluster: string, host: string | undefined) {
+const LIFECYCLE: Record<State, Instance['lifecycle_state']> = {
+  'in-service': 'InService',
+  pending: 'Pending',
+  failed: 'Pending',
+  drain: 'Terminating',
+  immediate: 'Terminating:Proceed',
+};
+
+function instance(s: Session, g: Group, version: number, state: State, cluster: string, host: string | undefined, ids?: () => string): Instance {
   const at = s.now(7);
-  const rowId = s.uuid();
-  const vmId = s.uuid();
+  const rowId = (ids ?? (() => s.uuid()))();
+  const vmId = (ids ?? (() => s.uuid()))();
   const status = { 'in-service': 'up', pending: 'image_locked', failed: 'failed', drain: 'terminating', immediate: 'terminating' }[state];
   const i: Instance = {
     instance_id: vmId,
@@ -130,12 +155,142 @@ function instance(s: Session, g: Group, version: number, state: State, cluster: 
     id: rowId,
     provisioned_at: state === 'pending' || state === 'failed' ? null : s.now(3),
     termination_requested: state === 'drain' ? 'drain' : state === 'immediate' ? 'immediate' : null,
+    lifecycle_state: LIFECYCLE[state],
+    protected_from_scale_in: false,
+    termination_time: null,
     created_at: at,
     updated_at: s.now(),
   };
   s.instances.set(vmId, i);
   const vmStatus: EngineVmRec['status'] = state === 'pending' ? 'image_locked' : state === 'failed' ? 'down' : 'up';
   s.vms.set(vmId, { id: vmId, name: instanceName(g.naming_template, rowId), status: vmStatus, cluster, host: vmStatus === 'up' ? host : undefined });
+  return i;
+}
+
+/** Browser clock of the e2e tests (tests/e2e/helpers/fixtures.ts): the notice below has 1:35 left then. */
+export const NOTICE_TERMINATION_TIME = '2026-12-20T14:01:35Z';
+
+const LAUNCH = 'autoscaling:EC2_INSTANCE_LAUNCH';
+const LAUNCH_ERROR = 'autoscaling:EC2_INSTANCE_LAUNCH_ERROR';
+const TERMINATE = 'autoscaling:EC2_INSTANCE_TERMINATE';
+const TERMINATE_ERROR = 'autoscaling:EC2_INSTANCE_TERMINATE_ERROR';
+const WARNING = 'autoscaling:EC2_INSTANCE_TERMINATION_WARNING';
+const WARNING_CANCELLED = 'autoscaling:EC2_INSTANCE_TERMINATION_WARNING_CANCELLED';
+
+/**
+ * Stage 8: notification targets, lifecycle hooks with open actions, group
+ * notifications, activities, a web VM under the termination notice and a
+ * protected one. Runs last and takes its ids from the second sequence, so
+ * the ids and times of the rest stay as they were.
+ */
+function lifecycleSeed(s: Session, groups: { web: Group; batch: Group; k8s: Group; legacy: Group }) {
+  const { web, batch, k8s, legacy } = groups;
+  batch.termination_notice_seconds = 0;
+  k8s.termination_notice_seconds = 300;
+
+  const hooksTarget = addTarget(s, { name: 'ops-webhook', type: 'webhook', url: 'https://hooks.example.com/autoscaling', secret: 'hmac-key' });
+  const queue = addTarget(s, {
+    name: 'asg-events',
+    type: 'sqs',
+    url: 'https://sqs.eu-central-1.amazonaws.com/123456789012/asg-events',
+    region: 'eu-central-1',
+    access_key_id: 'AKIAEXAMPLE7Q2N4',
+    secret: 'aws-secret',
+  });
+  const alerts = addTarget(s, { name: 'alerts-sns', type: 'sns', topic_arn: 'arn:aws:sns:eu-central-1:123456789012:asg-alerts', region: 'eu-central-1' });
+  addTarget(s, { name: 'legacy-rabbit', type: 'amqp', url: 'amqp://asg@rabbit.unreachable.example:5672/ops', exchange: 'autoscaling', routing_key: 'events', secret: 'guest' });
+
+  const hook = (g: Group, h: Partial<LifecycleHook> & Pick<LifecycleHook, 'name' | 'transition'>) => {
+    const at = s.now();
+    const full: LifecycleHook = {
+      default_result: 'ABANDON',
+      heartbeat_timeout: 3600,
+      notification_target_id: null,
+      notification_metadata: null,
+      ...h,
+      id: s.uuid2(),
+      autoscaling_group_id: g.id,
+      created_at: at,
+      updated_at: at,
+    };
+    s.hooks.set(full.id, full);
+    return full;
+  };
+  hook(web, { name: 'configure', transition: LAUNCHING, default_result: 'ABANDON', heartbeat_timeout: 600, notification_target_id: hooksTarget.id, notification_metadata: '{"playbook": "web.yml"}' });
+  hook(web, { name: 'save-logs', transition: TERMINATING, default_result: 'CONTINUE', heartbeat_timeout: 300, notification_target_id: hooksTarget.id });
+  const cmdb = hook(batch, { name: 'register-cmdb', transition: LAUNCHING, default_result: 'CONTINUE', heartbeat_timeout: 1800, notification_target_id: queue.id });
+  const drainNode = hook(k8s, { name: 'drain-node', transition: TERMINATING, default_result: 'CONTINUE', heartbeat_timeout: 900, notification_target_id: queue.id });
+
+  const put = (g: Group, t: NotificationTarget, events: string[]) => {
+    const at = s.now();
+    s.groupNotifications.set(`${g.id}/${t.id}`, { autoscaling_group_id: g.id, notification_target_id: t.id, events: [...events].sort() as GroupNotification['events'], created_at: at, updated_at: at });
+  };
+  put(web, hooksTarget, [LAUNCH, LAUNCH_ERROR, TERMINATE, WARNING, WARNING_CANCELLED]);
+  put(web, alerts, [LAUNCH_ERROR, TERMINATE_ERROR]);
+  put(k8s, queue, [WARNING, WARNING_CANCELLED]);
+
+  const all = [...s.instances.values()];
+  const name = (i: Instance) => s.vms.get(i.instance_id)?.name ?? i.instance_id;
+  const of = (g: Group) => all.filter((i) => i.autoscaling_group_id === g.id);
+
+  // the instances of the groups: their launches, the batch VM waiting for its hook, the k8s
+  // node draining, a protected web VM and one under the termination notice
+  for (const i of all) {
+    const g = s.groups.get(i.autoscaling_group_id!)!;
+    const failed = i.status === 'failed';
+    addActivity(s, g, {
+      activity: 'launch',
+      instance_id: i.instance_id,
+      description: `Launching a new VM: ${name(i)}`,
+      cause: g.scaling_mode === 'manual' ? 'The desired capacity was raised' : 'A scaling policy raised the desired capacity',
+      status: failed ? 'Failed' : i.provisioned ? 'Successful' : 'InProgress',
+      status_message: failed ? 'The VM got no IP address within 600 s' : null,
+    }, i.created_at);
+  }
+  const [pendingBatch] = of(batch).filter((i) => i.lifecycle_state === 'Pending');
+  pendingBatch.lifecycle_state = 'Pending:Wait';
+  startAction(s, cmdb, pendingBatch);
+  const [draining] = of(k8s).filter((i) => i.lifecycle_state === 'Terminating');
+  draining.lifecycle_state = 'Terminating:Wait';
+  startAction(s, drainNode, draining);
+  for (const i of [draining, ...of(legacy)]) {
+    const g = s.groups.get(i.autoscaling_group_id!)!;
+    addActivity(s, g, {
+      activity: 'terminate',
+      instance_id: i.instance_id,
+      description: `Terminating VM: ${name(i)}`,
+      cause: g.marked_for_deletion ? 'The group is being deleted' : 'Removal requested via the API; the group launches a replacement',
+      status: 'InProgress',
+    });
+  }
+  of(web)[2].protected_from_scale_in = true;
+
+  // scaling in from 4 to 3: the oldest version-2 VM got the notice
+  const notice = instance(s, web, 2, 'in-service', 'Production', 'host-01', () => s.uuid2());
+  Object.assign(notice, { status: 'terminating', lifecycle_state: 'InService:TerminationNotice', termination_time: NOTICE_TERMINATION_TIME });
+  addActivity(s, web, { activity: 'launch', instance_id: notice.instance_id, description: `Launching a new VM: ${name(notice)}`, cause: 'A scaling policy raised the desired capacity', status: 'Successful' }, notice.created_at);
+  addActivity(s, web, {
+    activity: 'terminate',
+    instance_id: notice.instance_id,
+    description: `Terminating VM: ${name(notice)}`,
+    cause: 'A scaling policy lowered the desired capacity from 4 to 3; termination notice until 2026-12-20 14:01:35',
+    status: 'InProgress',
+  });
+  addActivity(s, web, {
+    activity: 'terminate',
+    instance_id: of(web)[0].instance_id,
+    description: `Terminating VM: ${name(of(web)[0])}`,
+    cause: 'A scaling policy lowered the desired capacity from 4 to 3',
+    status: 'Cancelled',
+    status_message: 'The capacity was needed again before the termination notice ran out',
+  });
+  addActivity(s, web, {
+    activity: 'detach',
+    instance_id: s.uuid2(),
+    description: 'Detaching VM: web-0c41d2',
+    cause: 'Detached via the API; the group launches a replacement',
+    status: 'Successful',
+  });
 }
 
 function policy(s: Session, g: Group, p: Pick<Policy, 'metric_name' | 'comparison_operator' | 'threshold' | 'evaluation_period' | 'adjustment_value'>) {
@@ -280,4 +435,5 @@ export function seed(s: Session, scenario: string) {
   policy(s, webGroup, { metric_name: 'ram', comparison_operator: '>=', threshold: 85, evaluation_period: 5, adjustment_value: 1 });
   policy(s, k8s, { metric_name: 'cpu_requests', comparison_operator: '>=', threshold: 80, evaluation_period: 3, adjustment_value: 1 });
   policy(s, k8s, { metric_name: 'ram_requests', comparison_operator: '<', threshold: 30, evaluation_period: 15, adjustment_value: 1 });
+  lifecycleSeed(s, { web: webGroup, batch, k8s, legacy });
 }

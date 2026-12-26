@@ -4,7 +4,12 @@ import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/
 import {
   ApiError,
   instanceName,
+  type Activity,
   type ClusterProfile,
+  type GroupNotification,
+  type LifecycleAction,
+  type LifecycleHook,
+  type NotificationTarget,
   type EngineCatalog,
   type EngineItem,
   type EngineTemplate,
@@ -26,6 +31,11 @@ export const keys = {
   profiles: ['asg', 'cluster-profiles'] as const,
   info: ['asg', 'info'] as const,
   launchTemplates: ['asg', 'launch-templates'] as const,
+  hooks: ['asg', 'lifecycle-hooks'] as const,
+  actions: ['asg', 'lifecycle-actions'] as const,
+  targets: ['asg', 'notification-targets'] as const,
+  notifications: ['asg', 'group-notifications'] as const,
+  activities: ['asg', 'activities'] as const,
   vms: ['engine', 'vms'] as const,
   templates: ['engine', 'templates'] as const,
   catalog: ['engine', 'catalog'] as const,
@@ -148,6 +158,51 @@ export function useLaunchVersion(id: string | undefined, ref: string | undefined
     refetchInterval: interval,
     retry: false,
   });
+}
+
+/** Lifecycle hooks of a group. */
+export function useHooks(groupId: string | undefined) {
+  const api = useApi();
+  return useList<LifecycleHook>(
+    [...keys.hooks, groupId],
+    async () => (await api.asg.GET('/v2/groups/{group_id}/lifecycle-hooks', { params: { path: { group_id: groupId! } } })).data!,
+    !!groupId,
+  );
+}
+
+/** Lifecycle actions of an instance (open and completed ones of its transition). */
+export function useInstanceActions(vmId: string | undefined) {
+  const api = useApi();
+  return useList<LifecycleAction>(
+    [...keys.actions, vmId],
+    async () => (await api.asg.GET('/v2/instances/{vm_id}/lifecycle-actions', { params: { path: { vm_id: vmId! } } })).data!,
+    !!vmId,
+  );
+}
+
+export function useTargets() {
+  const api = useApi();
+  return useList<NotificationTarget>(keys.targets, async () => (await api.asg.GET('/v2/notification-targets')).data!);
+}
+
+/** The notifications of a group: which events go to which target. */
+export function useGroupNotifications(groupId: string | undefined) {
+  const api = useApi();
+  return useList<GroupNotification>(
+    [...keys.notifications, groupId],
+    async () => (await api.asg.GET('/v2/groups/{group_id}/notifications', { params: { path: { group_id: groupId! } } })).data!,
+    !!groupId,
+  );
+}
+
+/** Scaling activities of a group, newest first. */
+export function useActivities(groupId: string | undefined, limit = 100) {
+  const api = useApi();
+  return useList<Activity>(
+    [...keys.activities, groupId, limit],
+    async () => (await api.asg.GET('/v2/groups/{group_id}/activities', { params: { path: { group_id: groupId! }, query: { limit } } })).data!,
+    !!groupId,
+  );
 }
 
 /** GET of the BFF engine API with the token; a 401 asks WebAdmin for a fresh token. */

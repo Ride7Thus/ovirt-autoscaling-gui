@@ -46,7 +46,15 @@ the changed images before committing.
 and 422 messages, the cooldown of `set-desired-capacity`, profiles in use,
 groups being deleted, the launch template rules (immutable versions,
 `$Default`/`$Latest`, versions in use cannot be removed, engine IDs checked
-against the fake engine, init scripts parsed). Each test gets its own session
+against the fake engine, init scripts parsed) and the lifecycle (hooks and
+their actions, termination notice, detach, protection, notification targets,
+group notifications, activities). Notifications are not sent anywhere: the
+session records `[target, event]` in `sent` of its state
+(`GET /__mock/sessions/<token>/state`), and a target whose URL or endpoint
+contains `unreachable` fails like a host that cannot be reached. The pages of
+e2e run on a fixed clock (`NOW` of `tests/e2e/helpers/fixtures.ts`): the
+termination notice of the seed then counts down from 1:35; the mock itself
+uses real time for what it creates. Each test gets its own session
 (`POST /__mock/sessions` with a scenario: `default`, `empty`, `dwh`,
 `standby`); faults are injected per operation (`asg:<operationId>`,
 `engine:listVms`, `engine:listTemplates`, `engine:listClusters`,

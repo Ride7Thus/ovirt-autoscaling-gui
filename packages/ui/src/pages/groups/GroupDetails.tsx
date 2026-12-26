@@ -1,8 +1,8 @@
 import { Alert, Button, Stack, StackItem } from '@patternfly/react-core';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { instanceName, lifecycleState, type Instance } from '@asg-ui/shared';
-import { nameOf, useGroup, useGroupInstances, useLaunchVersion, usePolicies } from '../../app/data';
+import { instanceName } from '@asg-ui/shared';
+import { useGroup, useGroupInstances, useGroupNotifications, useHooks, useLaunchVersion, usePolicies } from '../../app/data';
 import { DEFAULT_VERSION, formatTime, profileLabel, refLabel, sizeSummary, templateName } from '../../app/format';
 import { Capacity, ModeLabel, Mono, Muted, NameLink, TagChips, YesNo } from '../../components/Bits';
 import { DetailsPage, Fields } from '../../components/Details';
@@ -11,8 +11,11 @@ import { useT } from '../../i18n';
 import { instanceColumns, instanceSearchText } from '../instances/instanceColumns';
 import { useInstanceCtx } from '../instances/Instances';
 import { useVersionCtx } from '../launch/versionView';
-import { TerminateDialog } from '../instances/TerminateDialog';
+import { InstanceToolbar } from '../instances/InstanceActions';
+import { ActivityTab } from './Activity';
 import { CapacityDialog } from './CapacityDialog';
+import { NotificationsTab } from './GroupNotifications';
+import { duration, HooksTab } from './Hooks';
 import { GroupDialog } from './GroupDialog';
 import { countByState, useGroupContext } from './groupCtx';
 import { GroupState, RemoveGroupDialog } from './Groups';
@@ -28,7 +31,8 @@ export function GroupDetails() {
   const gctx = useGroupContext();
   const ictx = useInstanceCtx();
   const [dialog, setDialog] = useState<'edit' | 'capacity' | 'remove' | null>(null);
-  const [terminate, setTerminate] = useState<Instance | null>(null);
+  const hooks = useHooks(id);
+  const notifications = useGroupNotifications(id);
 
   const g = group.data;
   const counts = countByState(instances.data);
@@ -83,6 +87,13 @@ export function GroupDetails() {
             [t('group.naming'), <span key="n">
               <Mono>{g.naming_template}</Mono> <Muted>{t('group.namingExample', { example: instanceName(g.naming_template, '000000-3f9a2c') })}</Muted>
             </span>],
+            [
+              t('group.notice'),
+              <span key="notice" data-testid="group-notice">
+                {g.termination_notice_seconds ? duration(g.termination_notice_seconds, t) : t('group.noticeOff')}
+              </span>,
+            ],
+            [t('group.protectNew'), <YesNo key="protect" value={g.new_instances_protected_from_scale_in} />],
             [t('group.kubernetes'), <YesNo key="k8s" value={g.kubernetes_node} />],
             [t('group.softScaleDown'), <YesNo key="soft" value={g.soft_scale_down_enabled} />],
             [t('group.tags'), <TagChips key="tags" tags={g.tags} />],
@@ -111,11 +122,7 @@ export function GroupDetails() {
       searchText={(i) => instanceSearchText(i, ictx, t)}
       emptyTitle={t('instance.emptyGroup')}
       defaultSort={{ key: 'name', dir: 'asc' }}
-      actions={(sel) => (
-        <Button variant="secondary" isDisabled={!sel || lifecycleState(sel) === 'Terminating'} onClick={() => sel && setTerminate(sel)} data-testid="action-terminate">
-          {t('instance.terminate')}
-        </Button>
-      )}
+      actions={(sel) => <InstanceToolbar instance={sel} ctx={ictx} />}
     />
   );
 
@@ -148,6 +155,9 @@ export function GroupDetails() {
                 { key: 'general', title: t('common.general'), content: general },
                 { key: 'instances', title: `${t('group.tabInstances')} (${total})`, content: instancesTab },
                 { key: 'policies', title: `${t('group.tabPolicies')} (${policies.data?.length ?? 0})`, content: <PoliciesTab group={g} /> },
+                { key: 'lifecycle-hooks', title: `${t('group.tabHooks')} (${hooks.data?.length ?? 0})`, content: <HooksTab group={g} /> },
+                { key: 'notifications', title: `${t('group.tabNotifications')} (${notifications.data?.length ?? 0})`, content: <NotificationsTab group={g} /> },
+                { key: 'activity', title: t('group.tabActivity'), content: <ActivityTab group={g} /> },
               ]
             : []
         }
@@ -155,7 +165,6 @@ export function GroupDetails() {
       {g && dialog === 'edit' && <GroupDialog group={g} onClose={() => setDialog(null)} />}
       {g && dialog === 'capacity' && <CapacityDialog group={g} inService={counts.InService} onClose={() => setDialog(null)} />}
       {g && dialog === 'remove' && <RemoveGroupDialog group={g} instances={total} onClose={() => setDialog(null)} onDone={() => navigate('/groups')} />}
-      {terminate && <TerminateDialog instance={terminate} name={nameOf(terminate, ictx.vms, ictx.groups)} group={g} onClose={() => setTerminate(null)} />}
     </>
   );
 }

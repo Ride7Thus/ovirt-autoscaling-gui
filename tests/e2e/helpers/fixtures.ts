@@ -10,6 +10,13 @@ import { callLog, newSession, type Scenario } from './mock';
 
 export const UI_PATH = '/ovirt-autoscaling-ui/';
 
+/**
+ * The clock of the pages: the termination notice of the seed ends 95 s later
+ * (NOTICE_TERMINATION_TIME of the mock), so its countdown shows "in 1:35".
+ * Timers still run; only Date stands still.
+ */
+export const NOW = '2026-12-20T14:00:00Z';
+
 export interface OpenOptions {
   scenario?: Scenario;
   locale?: 'en_US' | 'ru_RU';
@@ -40,6 +47,7 @@ export const test = base.extend<Fixtures>({
     await use(async (route, opts = {}) => {
       const token = opts.token ?? (await newSession(opts.scenario ?? 'default'));
       tokens.push(token);
+      await page.clock.setFixedTime(NOW);
       await page.addInitScript((t) => sessionStorage.setItem('asg-ui.token', t), token);
       const locale = opts.locale ? `&locale=${opts.locale}` : '';
       await page.goto(`${UI_PATH}?noanim=1&autorefresh=0${locale}#${route}`);
@@ -51,6 +59,7 @@ export const test = base.extend<Fixtures>({
     await use(async (opts = {}) => {
       const token = opts.token ?? (await newSession(opts.scenario ?? 'default'));
       tokens.push(token);
+      await page.clock.setFixedTime(NOW);
       const q = new URLSearchParams({ token, locale: opts.locale ?? 'en_US' });
       await page.goto(`/ovirt-engine/webadmin/?${q}${opts.place ? `#${opts.place}` : ''}`);
       await page.waitForFunction(() => (window as unknown as { __harness?: { ready?: boolean } }).__harness?.ready === true);

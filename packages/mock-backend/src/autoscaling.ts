@@ -6,6 +6,7 @@
 // not follow.
 import type { ClusterProfile, Group, Instance, Policy } from '@asg-ui/shared';
 import { checkLaunch, DEFAULT_VERSION, launchHandlers } from './launch';
+import { abandonActions, addActivity, lifecycleHandlers } from './lifecycle';
 import { HttpError, notFound, type Session } from './state';
 
 export interface Req {
@@ -43,7 +44,17 @@ function checkPolicyWindow(s: Session, metric: string, period: number) {
   }
 }
 
+/** termination_notice_seconds: 0 (no warning) or 60..3600 (the contract checks 0..3600) */
+function checkNotice(seconds: unknown) {
+  if (typeof seconds === 'number' && seconds > 0 && seconds < 60) {
+    throw Object.assign(new HttpError(422, ''), {
+      detail: [{ loc: ['body'], msg: 'Value error, termination_notice_seconds must be 0 (no warning) or within 60..3600', type: 'value_error' }],
+    });
+  }
+}
+
 const isTrue = (v: string | undefined) => v === 'true' || v === '1';
+const isoPlus = (iso: string, seconds: number) => new Date(Date.parse(iso) + seconds * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
 export interface AuthDeps {
   /** Creates a session for the user and returns its token, or null for a wrong password. */
@@ -75,6 +86,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
     create_group: (s, r) => {
       const b = r.body;
       checkMinMax(b.min_size, b.max_size);
+      checkNotice(b.termination_notice_seconds);
       checkProfile(s, b.cluster_configuration_profile_id);
       const version = b.launch_template_version ?? DEFAULT_VERSION;
       checkLaunch(s, b.launch_template_id, version, b.naming_template);
@@ -92,6 +104,8 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
         tags: b.tags ?? {},
         soft_scale_down_enabled: b.soft_scale_down_enabled ?? true,
         kubernetes_node: b.kubernetes_node ?? false,
+        termination_notice_seconds: b.termination_notice_seconds ?? 120,
+        new_instances_protected_from_scale_in: b.new_instances_protected_from_scale_in ?? false,
         id: s.uuid(),
         marked_for_deletion: false,
         created_at: at,
@@ -105,6 +119,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       const g = group(s, r.params.group_id);
       const b = r.body as Record<string, unknown>;
       checkMinMax(b.min_size as number | null, b.max_size as number | null);
+      checkNotice(b.termination_notice_seconds);
       // like the API: null leaves a field as it is
       const data = Object.fromEntries(Object.entries(b).filter(([, v]) => v !== null));
       const min = (data.min_size as number | undefined) ?? g.min_size;
@@ -217,26 +232,52 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       if (!i) throw notFound('Instance');
       return ok(i);
     },
+    // like crud.request_instance_termination: gracefully an instance in service gets the
+    // termination notice of its group (or goes to Terminating at once without one); force
+    // skips notice, hooks and drain
     delete_instance: (s, r) => {
       const inst: Instance | undefined = s.instances.get(r.params.vm_id);
       if (!inst) throw notFound('Instance');
-      const drain = isTrue(r.query.drain);
+      const force = isTrue(r.query.force);
       const decrement = isTrue(r.query.decrement_desired_capacity);
-      if (!inst.autoscaling_group_id && (drain || decrement)) {
+      if (!inst.autoscaling_group_id && (!force || decrement)) {
         throw new HttpError(409, 'The instance is not in an autoscaling group: it can only be deleted right away');
       }
+      const g = inst.autoscaling_group_id ? s.groups.get(inst.autoscaling_group_id) : undefined;
       if (decrement && inst.status !== 'failed' && inst.status !== 'terminating') {
-        const g = s.groups.get(inst.autoscaling_group_id!);
         if (!g || g.desired_capacity <= g.min_size) throw new HttpError(409, 'The group is at min_size: lower min_size to scale it down');
         g.desired_capacity -= 1;
         g.updated_at = s.now();
       }
-      inst.status = 'terminating';
-      if (inst.termination_requested !== 'immediate') inst.termination_requested = drain ? 'drain' : 'immediate';
-      inst.updated_at = s.now();
+      const now = s.now();
+      const failed = inst.status === 'failed';
+      if (force || failed) {
+        abandonActions(s, inst.instance_id);
+        inst.lifecycle_state = 'Terminating:Proceed';
+        inst.termination_time = null;
+      } else if (inst.lifecycle_state === 'InService' && (g?.termination_notice_seconds ?? 0) > 0) {
+        inst.lifecycle_state = 'InService:TerminationNotice';
+        inst.termination_time = isoPlus(now, g!.termination_notice_seconds!);
+      } else if (inst.lifecycle_state === 'InService' || inst.lifecycle_state?.startsWith('Pending')) {
+        abandonActions(s, inst.instance_id);
+        inst.lifecycle_state = 'Terminating';
+      }
+      if (!failed) inst.status = 'terminating';
+      if (inst.termination_requested !== 'immediate') inst.termination_requested = force ? 'immediate' : 'drain';
+      inst.updated_at = now;
+      if (g && !s.activities.some((a) => a.instance_id === inst.instance_id && a.activity === 'terminate' && a.status === 'InProgress')) {
+        addActivity(s, g, {
+          activity: 'terminate',
+          instance_id: inst.instance_id,
+          description: `Terminating VM: ${s.vms.get(inst.instance_id)?.name ?? inst.instance_id}`,
+          cause: `Removal requested via the API${force ? ' (force)' : ''}${decrement ? '; the desired capacity was lowered' : '; the group launches a replacement'}`,
+          status: 'InProgress',
+        }, now);
+      }
       return ok(inst, 202);
     },
 
     ...launchHandlers,
+    ...lifecycleHandlers,
   };
 }

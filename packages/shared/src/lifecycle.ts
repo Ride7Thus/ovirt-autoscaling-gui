@@ -1,21 +1,37 @@
-// What the UI shows for an instance, from the fields of the API v2:
-//   status "terminating"                         -> Terminating
-//   status "failed"                              -> Failed (the controller replaces it)
-//   provisioned                                  -> InService
-//   otherwise (VM created, starting, no IP yet)  -> Pending
-// A removal requested through the API (termination_requested) and not yet
-// started shows as "Terminating requested".
-import type { Instance } from './types';
+// What the UI shows for an instance: the lifecycle state of the service (AWS
+// names), plus Failed for status "failed" (the controller replaces it):
+//
+//   Pending -> [Pending:Wait] -> InService
+//   InService -> [InService:TerminationNotice] -> Terminating -> [Terminating:Wait]
+//             -> Terminating:Proceed -> (deleted)
+//
+// :Wait states wait for lifecycle hooks; InService:TerminationNotice is the
+// warning before the termination (the VM still works until termination_time).
+// The phase groups the states for counts: an instance under the notice no
+// longer counts towards the desired capacity, so it is Terminating there.
+import type { ApiLifecycleState, Instance } from './types';
 
-export type LifecycleState = 'Pending' | 'InService' | 'Terminating' | 'Failed';
+export type LifecycleState = ApiLifecycleState | 'Failed';
+export type LifecyclePhase = 'Pending' | 'InService' | 'Terminating' | 'Failed';
 
-export function lifecycleState(i: Pick<Instance, 'status' | 'provisioned'>): LifecycleState {
-  const s = (i.status ?? '').toLowerCase();
-  if (s === 'terminating') return 'Terminating';
-  if (s === 'failed') return 'Failed';
-  if (i.provisioned) return 'InService';
-  return 'Pending';
+export const TERMINATION_NOTICE = 'InService:TerminationNotice';
+
+export function lifecycleState(i: Pick<Instance, 'status' | 'provisioned' | 'lifecycle_state'>): LifecycleState {
+  if ((i.status ?? '').toLowerCase() === 'failed') return 'Failed';
+  if (i.lifecycle_state) return i.lifecycle_state;
+  // a service before 2.0 lifecycle states
+  if ((i.status ?? '').toLowerCase() === 'terminating') return 'Terminating';
+  return i.provisioned ? 'InService' : 'Pending';
 }
+
+export function lifecyclePhase(state: LifecycleState): LifecyclePhase {
+  if (state === 'Failed' || state === 'InService') return state;
+  if (state.startsWith('Pending')) return 'Pending';
+  return 'Terminating';
+}
+
+/** The instance is leaving or gone: nothing more to terminate or detach. */
+export const isLeaving = (i: Pick<Instance, 'status' | 'provisioned' | 'lifecycle_state'>) => lifecyclePhase(lifecycleState(i)) === 'Terminating';
 
 /** VM name of an instance as the controller makes it: "<naming_template>-<last 6 characters of the row id>". */
 export function instanceName(namingTemplate: string, rowId: string): string {

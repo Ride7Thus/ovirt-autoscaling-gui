@@ -7,9 +7,13 @@ test.describe('Instances', () => {
   test('list and search', async ({ page, openApp }) => {
     await openApp('/instances');
     const list = page.getByTestId('list-instances');
-    await expect(list.getByRole('row')).toHaveCount(12);
-    await expect(list.getByRole('row').filter({ hasText: 'drain' })).toContainText('k8s-workers');
+    await expect(list.getByRole('row')).toHaveCount(13);
+    await expect(list.getByRole('row').filter({ hasText: 'Terminating:Wait' })).toContainText('k8s-workers');
     await expect(list.getByRole('row').filter({ hasText: 'Terminating' })).toHaveCount(2);
+    const notice = list.getByRole('row').filter({ hasText: 'Termination notice' });
+    await expect(notice).toContainText('in 1:35');
+    await expect(notice).toContainText('web-frontend');
+    await expect(list.getByTestId('instance-protected')).toHaveCount(1);
     // web-frontend launches version 2 now; one of its VMs still runs version 1
     const old = list.getByRole('row').filter({ hasText: 'not current' });
     await expect(old).toHaveCount(1);
@@ -26,12 +30,14 @@ test.describe('Instances', () => {
     await shot(page, S, '03-list-empty');
   });
 
-  test('terminate with drain and decrement', async ({ page, openApp }) => {
+  test('terminate gracefully with decrement: the termination notice first', async ({ page, openApp }) => {
     const token = await openApp('/instances');
-    await selectRow(page, 'instances', /web-.*InService|InService.*web-/);
+    const row = await selectRow(page, 'instances', /web-.*InService(?!:)|InService(?!:).*web-/);
+    await expect(row).not.toContainText('Termination notice');
     await page.getByTestId('action-terminate').click();
     const d = dialog(page, 'terminate');
-    await expect(d.locator('#terminate-drain')).toBeChecked();
+    await expect(d.locator('#terminate-graceful')).toBeChecked();
+    await expect(d).toContainText('gets the termination notice of the group (120 s)');
     await d.locator('#terminate-decrement').check();
     await expect(d).toContainText('Desired capacity of web-frontend: 3 → 2.');
     await expect(d.getByTestId('terminate-replacement')).toHaveCount(0);
@@ -39,10 +45,11 @@ test.describe('Instances', () => {
     await d.getByTestId('dialog-ok').click();
     await expect(d).toBeHidden();
     await expect(page.getByTestId('toasts')).toContainText('is being terminated');
-    await expect(page.getByTestId('list-instances').getByRole('row').filter({ hasText: 'drain' })).toHaveCount(2);
+    // the mock sets the termination time from its own clock, not the page's
+    await expect(page.getByTestId('list-instances').getByRole('row').filter({ hasText: 'Termination notice' })).toHaveCount(2);
     const st = await mockState(token);
     expect(st.groups.find((g) => g.name === 'web-frontend')!.desired_capacity).toBe(2);
-    await shot(page, S, '05-terminating');
+    expect(st.instances.filter((i) => i.lifecycle_state === 'InService:TerminationNotice')).toHaveLength(2);
   });
 
   test('a terminating instance cannot be terminated again', async ({ page, openApp }) => {

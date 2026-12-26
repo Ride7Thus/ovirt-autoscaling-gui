@@ -1,11 +1,12 @@
 // Columns of instance lists (all instances, instances of a group).
 import { Tooltip } from '@patternfly/react-core';
-import { lifecycleState, type EngineVm, type Group, type Instance, type LaunchTemplate } from '@asg-ui/shared';
+import { lifecycleState, type EngineVm, type Group, type Instance, type LaunchTemplate, type LifecycleState } from '@asg-ui/shared';
 import { nameOf } from '../../app/data';
 import { formatTime, resolveRef } from '../../app/format';
-import { LifecycleLabel, Muted, NameLink, Tag, VmStatus } from '../../components/Bits';
+import { InstanceState, Muted, NameLink, Tag, VmStatus } from '../../components/Bits';
 import type { Column } from '../../components/ResourceList';
 import type { T } from '../../i18n';
+import type { MessageKey } from '../../i18n/en';
 
 export interface InstanceCtx {
   vms: Map<string, EngineVm>;
@@ -13,7 +14,16 @@ export interface InstanceCtx {
   launchTemplates: Map<string, LaunchTemplate>;
 }
 
-const STATE_ORDER = { InService: 0, Pending: 1, Terminating: 2, Failed: 3 };
+const STATE_ORDER: Record<LifecycleState, number> = {
+  InService: 0,
+  Pending: 1,
+  'Pending:Wait': 2,
+  'InService:TerminationNotice': 3,
+  Terminating: 4,
+  'Terminating:Wait': 5,
+  'Terminating:Proceed': 6,
+  Failed: 7,
+};
 
 /**
  * The launch template version an instance was created with, marked when its
@@ -44,7 +54,7 @@ export function InstanceVersion({ instance, ctx, t }: { instance: Instance; ctx:
 
 export function instanceColumns(ctx: InstanceCtx, t: T, which: ('state' | 'name' | 'group' | 'version' | 'vm' | 'host' | 'removal' | 'created' | 'inService')[]): Column<Instance>[] {
   const all: Record<string, Column<Instance>> = {
-    state: { key: 'state', title: t('instance.state'), render: (i) => <LifecycleLabel state={lifecycleState(i)} />, sort: (i) => STATE_ORDER[lifecycleState(i)], nowrap: true },
+    state: { key: 'state', title: t('instance.state'), render: (i) => <InstanceState instance={i} />, sort: (i) => STATE_ORDER[lifecycleState(i)], nowrap: true },
     name: {
       key: 'name',
       title: t('common.name'),
@@ -87,5 +97,6 @@ export function instanceColumns(ctx: InstanceCtx, t: T, which: ('state' | 'name'
 export function instanceSearchText(i: Instance, ctx: InstanceCtx, t: T): string {
   const g = i.autoscaling_group_id ? ctx.groups.get(i.autoscaling_group_id) : undefined;
   const vm = ctx.vms.get(i.instance_id);
-  return `${nameOf(i, ctx.vms, ctx.groups)} ${i.instance_id} ${g?.name ?? ''} ${vm?.host ?? ''} ${t(`lifecycle.${lifecycleState(i)}` as const)}`;
+  const protection = i.protected_from_scale_in ? t('instance.protected') : '';
+  return `${nameOf(i, ctx.vms, ctx.groups)} ${i.instance_id} ${g?.name ?? ''} ${vm?.host ?? ''} ${t(`lifecycle.${lifecycleState(i)}` as MessageKey)} ${protection}`;
 }

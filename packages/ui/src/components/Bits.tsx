@@ -1,8 +1,9 @@
 import { Label, Tooltip } from '@patternfly/react-core';
-import { ArrowCircleDownIcon, ArrowCircleUpIcon, ExclamationCircleIcon, InProgressIcon, QuestionCircleIcon } from '@patternfly/react-icons';
-import type { ReactNode } from 'react';
+import { ArrowCircleDownIcon, ArrowCircleUpIcon, ExclamationCircleIcon, InProgressIcon, LockIcon, OutlinedClockIcon, QuestionCircleIcon } from '@patternfly/react-icons';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import type { EngineVm, LifecycleState, ScalingMode } from '@asg-ui/shared';
+import { lifecycleState, TERMINATION_NOTICE, type EngineVm, type Instance, type LifecycleState, type ScalingMode } from '@asg-ui/shared';
+import { formatTime } from '../app/format';
 import { useT } from '../i18n';
 import type { MessageKey } from '../i18n/en';
 
@@ -55,10 +56,14 @@ export function Tag({ children, color = 'grey', icon }: { children: ReactNode; c
   );
 }
 
-const LIFECYCLE: Record<LifecycleState, { color: 'green' | 'blue' | 'orange' | 'red'; key: MessageKey }> = {
-  InService: { color: 'green', key: 'lifecycle.InService' },
+const LIFECYCLE: Record<LifecycleState, { color: 'green' | 'blue' | 'orange' | 'red' | 'gold'; key: MessageKey; help?: MessageKey }> = {
   Pending: { color: 'blue', key: 'lifecycle.Pending' },
+  'Pending:Wait': { color: 'blue', key: 'lifecycle.Pending:Wait', help: 'lifecycle.waitHelp' },
+  InService: { color: 'green', key: 'lifecycle.InService' },
+  'InService:TerminationNotice': { color: 'gold', key: 'lifecycle.InService:TerminationNotice', help: 'lifecycle.noticeHelp' },
   Terminating: { color: 'orange', key: 'lifecycle.Terminating' },
+  'Terminating:Wait': { color: 'orange', key: 'lifecycle.Terminating:Wait', help: 'lifecycle.waitHelp' },
+  'Terminating:Proceed': { color: 'orange', key: 'lifecycle.Terminating:Proceed', help: 'lifecycle.proceedHelp' },
   Failed: { color: 'red', key: 'lifecycle.Failed' },
 };
 
@@ -66,12 +71,66 @@ const LIFECYCLE: Record<LifecycleState, { color: 'green' | 'blue' | 'orange' | '
 export function LifecycleLabel({ state }: { state: LifecycleState }) {
   const { t } = useT();
   const l = LIFECYCLE[state];
-  const icon = state === 'Pending' || state === 'Terminating' ? <InProgressIcon /> : state === 'Failed' ? <ExclamationCircleIcon /> : undefined;
-  return (
+  const icon = state === 'InService' ? undefined : state === 'Failed' ? <ExclamationCircleIcon /> : state === 'InService:TerminationNotice' ? <OutlinedClockIcon /> : <InProgressIcon />;
+  const label = (
     <span data-lifecycle={state}>
       <Tag color={l.color} icon={icon}>
         {t(l.key)}
       </Tag>
+    </span>
+  );
+  return l.help ? <Tooltip content={t(l.help)}>{label}</Tooltip> : label;
+}
+
+/** "1:35" of the seconds left (at least 0). */
+export function clockText(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+
+/** Seconds until an ISO time, ticking every second. */
+export function useSecondsLeft(iso: string | null | undefined): number | null {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!iso) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [iso]);
+  if (!iso) return null;
+  const at = Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`);
+  return Number.isNaN(at) ? null : (at - now) / 1000;
+}
+
+/** Countdown of the termination notice: "terminates in 1:35", then "terminating now". */
+export function TerminationCountdown({ time, testId }: { time: string | null | undefined; testId?: string }) {
+  const { t } = useT();
+  const left = useSecondsLeft(time);
+  if (left == null) return null;
+  return (
+    <Tooltip content={t('lifecycle.terminationTime', { time: formatTime(time) })}>
+      <span className="asg-countdown" data-testid={testId}>
+        {left > 0 ? t('lifecycle.terminatesIn', { left: clockText(left) }) : t('lifecycle.terminatesNow')}
+      </span>
+    </Tooltip>
+  );
+}
+
+/** Lifecycle state with the countdown of a termination notice and the scale-in protection. */
+export function InstanceState({ instance }: { instance: Pick<Instance, 'status' | 'provisioned' | 'lifecycle_state' | 'termination_time' | 'protected_from_scale_in'> }) {
+  const { t } = useT();
+  const state = lifecycleState(instance);
+  return (
+    <span className="asg-state">
+      <LifecycleLabel state={state} />
+      {state === TERMINATION_NOTICE && <TerminationCountdown time={instance.termination_time} />}
+      {instance.protected_from_scale_in && (
+        <Tooltip content={t('instance.protectedHelp')}>
+          <LockIcon className="asg-protected" aria-label={t('instance.protected')} data-testid="instance-protected" />
+        </Tooltip>
+      )}
     </span>
   );
 }

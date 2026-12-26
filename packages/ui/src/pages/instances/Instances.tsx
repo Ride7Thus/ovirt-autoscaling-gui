@@ -1,16 +1,15 @@
-import { Button, PageSection } from '@patternfly/react-core';
-import { useMemo, useState } from 'react';
+import { PageSection } from '@patternfly/react-core';
+import { useMemo } from 'react';
 import { Route, Routes, useParams } from 'react-router-dom';
-import { lifecycleState, type Instance } from '@asg-ui/shared';
 import { indexBy, nameOf, useGroups, useInstance, useInstances, useLaunchTemplates, useVms } from '../../app/data';
 import { formatTime } from '../../app/format';
-import { LifecycleLabel, Mono, Muted, NameLink, Tag, VmStatus } from '../../components/Bits';
+import { InstanceState, Mono, Muted, NameLink, Tag, TerminationCountdown, VmStatus } from '../../components/Bits';
 import { DetailsPage, Fields } from '../../components/Details';
 import { PageHeader } from '../../components/PageHeader';
 import { ResourceList } from '../../components/ResourceList';
 import { useT } from '../../i18n';
+import { InstanceActionsTab, InstanceToolbar } from './InstanceActions';
 import { instanceColumns, instanceSearchText, InstanceVersion, type InstanceCtx } from './instanceColumns';
-import { TerminateDialog } from './TerminateDialog';
 
 export function InstancesSection() {
   return (
@@ -34,7 +33,6 @@ function InstancesList() {
   const { t } = useT();
   const instances = useInstances();
   const ctx = useInstanceCtx();
-  const [terminate, setTerminate] = useState<Instance | null>(null);
 
   return (
     <>
@@ -56,21 +54,9 @@ function InstancesList() {
           emptyTitle={t('instance.empty')}
           emptyBody={t('instance.emptyBody')}
           defaultSort={{ key: 'name', dir: 'asc' }}
-          actions={(sel) => (
-            <Button variant="secondary" isDisabled={!sel || lifecycleState(sel) === 'Terminating'} onClick={() => sel && setTerminate(sel)} data-testid="action-terminate">
-              {t('instance.terminate')}
-            </Button>
-          )}
+          actions={(sel) => <InstanceToolbar instance={sel} ctx={ctx} />}
         />
       </PageSection>
-      {terminate && (
-        <TerminateDialog
-          instance={terminate}
-          name={nameOf(terminate, ctx.vms, ctx.groups)}
-          group={terminate.autoscaling_group_id ? ctx.groups.get(terminate.autoscaling_group_id) : undefined}
-          onClose={() => setTerminate(null)}
-        />
-      )}
     </>
   );
 }
@@ -80,7 +66,6 @@ function InstanceDetails() {
   const { vmId } = useParams();
   const instance = useInstance(vmId);
   const ctx = useInstanceCtx();
-  const [terminate, setTerminate] = useState(false);
   const i = instance.data;
   const vm = vmId ? ctx.vms.get(vmId) : undefined;
   const group = i?.autoscaling_group_id ? ctx.groups.get(i.autoscaling_group_id) : undefined;
@@ -91,9 +76,11 @@ function InstanceDetails() {
       items={[
         [t('common.name'), name],
         [t('instance.vmId'), <Mono key="vm">{i.instance_id}</Mono>],
-        [t('instance.state'), <LifecycleLabel key="st" state={lifecycleState(i)} />],
+        [t('instance.state'), <InstanceState key="st" instance={i} />],
         [t('instance.group'), group ? <NameLink to={`/groups/${group.id}`}>{group.name}</NameLink> : <Muted>{t('instance.noGroup')}</Muted>],
         [t('instance.removal'), i.termination_requested ? <Tag color="orange">{t(i.termination_requested === 'drain' ? 'instance.removalDrain' : 'instance.removalNow')}</Tag> : <Muted>—</Muted>],
+        [t('instance.terminationTime'), i.termination_time ? <span data-testid="instance-termination-time">{formatTime(i.termination_time)} <TerminationCountdown time={i.termination_time} /></span> : <Muted>—</Muted>],
+        [t('instance.protection'), <span key="prot" data-testid="instance-protection">{i.protected_from_scale_in ? t('instance.protected') : t('instance.notProtected')}</span>],
         [t('instance.vmStatus'), <VmStatus key="vs" vm={vm} />],
         [t('instance.cluster'), vm?.cluster ?? <Muted>—</Muted>],
         [t('instance.host'), vm?.host ?? <Muted>—</Muted>],
@@ -117,14 +104,20 @@ function InstanceDetails() {
         notFound={!i}
         actions={
           i && (
-            <Button variant="secondary" isDisabled={lifecycleState(i) === 'Terminating'} onClick={() => setTerminate(true)} data-testid="action-terminate">
-              {t('instance.terminate')}
-            </Button>
+            <span className="asg-actions">
+              <InstanceToolbar instance={i} ctx={ctx} />
+            </span>
           )
         }
-        tabs={i ? [{ key: 'general', title: t('common.general'), content: general }] : []}
+        tabs={
+          i
+            ? [
+                { key: 'general', title: t('common.general'), content: general },
+                { key: 'lifecycle-actions', title: t('instance.tabActions'), content: <InstanceActionsTab instance={i} name={name} /> },
+              ]
+            : []
+        }
       />
-      {i && terminate && <TerminateDialog instance={i} name={name} group={group} onClose={() => setTerminate(false)} />}
     </>
   );
 }
