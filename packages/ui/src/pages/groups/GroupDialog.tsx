@@ -1,16 +1,17 @@
 // New / Edit group. The VMs start from a launch template version: a number,
 // $Default or $Latest (resolved when a VM is launched). Edit sends only the
 // fields that changed; a removed instance maintenance policy is sent as null.
+// While an instance refresh is active the launch template cannot change.
 import { Checkbox, FormGroup, FormSection, FormSelect, FormSelectOption, Radio, TextInput } from '@patternfly/react-core';
 import { useState } from 'react';
-import { instanceName, type Group, type GroupCreate, type GroupUpdate, type HealthCheckType, type ScalingMode } from '@asg-ui/shared';
+import { instanceName, type Group, type GroupCreate, type GroupUpdate, type HealthCheckType, type LaunchTemplate, type ScalingMode } from '@asg-ui/shared';
 import { useApi } from '../../app/auth';
-import { keys, useApiMutation, useLaunchTemplates, useLaunchVersions, useProfiles } from '../../app/data';
-import { DEFAULT_VERSION, LATEST_VERSION, profileLabel } from '../../app/format';
+import { keys, useApiMutation, useLaunchTemplates, useLaunchVersions, useProfiles, useRefreshes } from '../../app/data';
+import { DAY, DEFAULT_VERSION, isRefreshActive, LATEST_VERSION, profileLabel } from '../../app/format';
 import { FormModal } from '../../components/Dialogs';
 import { rowsToTags, tagRows, TagsEditor, type TagRow } from '../../components/TagsEditor';
 import { useT, type T } from '../../i18n';
-import { digits, fieldError, fieldHelp, isInt, Narrow } from './fields';
+import { digits, fieldError, fieldHelp, fieldWarning, isInt, Narrow } from './fields';
 
 /** The instance maintenance policy of a group in words. */
 export function maintenanceText(g: Pick<Group, 'instance_maintenance_policy'>, t: T): string {
@@ -18,6 +19,24 @@ export function maintenanceText(g: Pick<Group, 'instance_maintenance_policy'>, t
   if (!p) return t('group.maintenanceNone');
   const how = p.max_healthy_percentage > 100 ? t('group.maintenanceLaunchFirst') : t('group.maintenanceTerminateFirst');
   return t('group.maintenanceValue', { min: p.min_healthy_percentage, max: p.max_healthy_percentage, how });
+}
+
+/** $Default, $Latest and the versions of a launch template (with the one chosen even when unknown). */
+export function LaunchVersionSelect({ id, lt, ltId, value, onChange, isDisabled }: { id: string; lt: LaunchTemplate | undefined; ltId: string; value: string; onChange: (v: string) => void; isDisabled?: boolean }) {
+  const { t } = useT();
+  const ltVersions = useLaunchVersions(ltId || undefined);
+  return (
+    <FormSelect id={id} value={value} onChange={(_e, v) => onChange(v)} isDisabled={isDisabled || !ltId}>
+      <FormSelectOption value={DEFAULT_VERSION} label={lt ? t('lt.refDefaultNow', { n: lt.default_version }) : t('lt.refDefault')} />
+      <FormSelectOption value={LATEST_VERSION} label={lt ? t('lt.refLatestNow', { n: lt.latest_version }) : t('lt.refLatest')} />
+      {value !== DEFAULT_VERSION && value !== LATEST_VERSION && !ltVersions.data?.some((v) => String(v.version_number) === value) && (
+        <FormSelectOption value={value} label={t('lt.versionN', { n: value })} />
+      )}
+      {(ltVersions.data ?? []).map((v) => (
+        <FormSelectOption key={v.version_number} value={String(v.version_number)} label={`${t('lt.versionN', { n: v.version_number })}${v.description ? ` — ${v.description}` : ''}`} />
+      ))}
+    </FormSelect>
+  );
 }
 
 interface State {
@@ -39,6 +58,8 @@ interface State {
   maintenance: boolean;
   minHealthy: string;
   maxHealthy: string;
+  lifetime: boolean;
+  lifetimeDays: string;
   tags: TagRow[];
 }
 
@@ -64,6 +85,8 @@ function fromGroup(g?: Group): State {
     // AWS proposes 90 / 120 for a new policy
     minHealthy: String(p?.min_healthy_percentage ?? 90),
     maxHealthy: String(p?.max_healthy_percentage ?? 120),
+    lifetime: !!g?.max_instance_lifetime,
+    lifetimeDays: String(g?.max_instance_lifetime ? Math.max(1, Math.round(g.max_instance_lifetime / DAY)) : 30),
     tags: tagRows(g?.tags),
   };
 }
@@ -91,7 +114,8 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
   const set = <K extends keyof State>(k: K, v: State[K]) => setS((x) => ({ ...x, [k]: v }));
   const isNew = !group;
   const lt = launchTemplates.data?.find((x) => x.id === s.ltId);
-  const ltVersions = useLaunchVersions(s.ltId || undefined);
+  const refreshes = useRefreshes(group?.id);
+  const refreshing = !isNew && !!refreshes.data?.some(isRefreshActive);
 
   const min = Number(s.min);
   const max = Number(s.max);
@@ -109,9 +133,11 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
     notice: !isInt(s.notice) || (Number(s.notice) !== 0 && (Number(s.notice) < 60 || Number(s.notice) > 3600)) ? t('group.noticeRange') : undefined,
     grace: !isInt(s.grace) || Number(s.grace) > 7200 ? t('group.graceRange') : undefined,
     maintenance: maintenanceError(s, t),
+    lifetime: s.lifetime && (!isInt(s.lifetimeDays) || Number(s.lifetimeDays) < 1 || Number(s.lifetimeDays) > 365) ? t('group.lifetimeRange') : undefined,
   };
   const valid = !Object.values(errors).some(Boolean);
   const policy = s.maintenance ? { min_healthy_percentage: Number(s.minHealthy), max_healthy_percentage: Number(s.maxHealthy) } : null;
+  const lifetime = s.lifetime ? Number(s.lifetimeDays) * DAY : null;
 
   const save = useApiMutation(
     async (): Promise<Group> => {
@@ -132,12 +158,13 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
         health_check_type: s.healthCheck,
         health_check_grace_period: Number(s.grace),
         instance_maintenance_policy: policy,
+        max_instance_lifetime: lifetime,
         tags,
       };
       if (isNew) return (await api.asg.POST('/v2/groups', { body: full })).data!;
       const before = fromGroup(group);
       const changed: GroupUpdate = {};
-      const diff = <K extends keyof GroupUpdate>(k: K, f: Exclude<keyof State, 'tags' | 'maintenance' | 'minHealthy' | 'maxHealthy'>) => {
+      const diff = <K extends keyof GroupUpdate>(k: K, f: Exclude<keyof State, 'tags' | 'maintenance' | 'minHealthy' | 'maxHealthy' | 'lifetime' | 'lifetimeDays'>) => {
         if (s[f] !== before[f]) changed[k] = full[k as keyof GroupCreate] as GroupUpdate[K];
       };
       diff('name', 'name');
@@ -156,6 +183,8 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
       diff('health_check_type', 'healthCheck');
       diff('health_check_grace_period', 'grace');
       if (JSON.stringify(policy) !== JSON.stringify(group.instance_maintenance_policy ?? null)) changed.instance_maintenance_policy = policy;
+      // a lifetime of no whole days (set via the API) stays unless it was edited
+      if (s.lifetime !== before.lifetime || (s.lifetime && s.lifetimeDays !== before.lifetimeDays)) changed.max_instance_lifetime = lifetime;
       if (JSON.stringify(tags) !== JSON.stringify(group.tags ?? {})) changed.tags = tags;
       if (!Object.keys(changed).length) return group;
       return (await api.asg.PATCH('/v2/groups/{group_id}', { params: { path: { group_id: group.id } }, body: changed })).data!;
@@ -190,26 +219,18 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
           value={s.ltId}
           onChange={(_e, v) => setS((x) => ({ ...x, ltId: v, ltVersion: DEFAULT_VERSION }))}
           validated={noTemplates ? 'error' : 'default'}
+          isDisabled={refreshing}
         >
           <FormSelectOption value="" label={launchTemplates.isLoading ? t('common.loading') : noTemplates ? t('group.noLaunchTemplates') : t('group.chooseLaunchTemplate')} isPlaceholder isDisabled />
           {(launchTemplates.data ?? []).map((x) => (
             <FormSelectOption key={x.id} value={x.id} label={x.description ? `${x.name} — ${x.description}` : x.name} />
           ))}
         </FormSelect>
-        {noTemplates ? fieldError(t('group.noLaunchTemplates'), 'lt') : fieldHelp(t('group.launchTemplateHelp'))}
+        {noTemplates ? fieldError(t('group.noLaunchTemplates'), 'lt') : refreshing ? fieldWarning(t('group.refreshLocked'), 'refresh-locked') : fieldHelp(t('group.launchTemplateHelp'))}
       </FormGroup>
       <FormGroup label={t('group.launchVersion')} fieldId="group-version" isRequired>
         <Narrow width={420}>
-          <FormSelect id="group-version" value={s.ltVersion} onChange={(_e, v) => set('ltVersion', v)} isDisabled={!s.ltId}>
-            <FormSelectOption value={DEFAULT_VERSION} label={lt ? t('lt.refDefaultNow', { n: lt.default_version }) : t('lt.refDefault')} />
-            <FormSelectOption value={LATEST_VERSION} label={lt ? t('lt.refLatestNow', { n: lt.latest_version }) : t('lt.refLatest')} />
-            {s.ltVersion !== DEFAULT_VERSION && s.ltVersion !== LATEST_VERSION && !ltVersions.data?.some((v) => String(v.version_number) === s.ltVersion) && (
-              <FormSelectOption value={s.ltVersion} label={t('lt.versionN', { n: s.ltVersion })} />
-            )}
-            {(ltVersions.data ?? []).map((v) => (
-              <FormSelectOption key={v.version_number} value={String(v.version_number)} label={`${t('lt.versionN', { n: v.version_number })}${v.description ? ` — ${v.description}` : ''}`} />
-            ))}
-          </FormSelect>
+          <LaunchVersionSelect id="group-version" lt={lt} ltId={s.ltId} value={s.ltVersion} onChange={(v) => set('ltVersion', v)} isDisabled={refreshing} />
         </Narrow>
         {fieldHelp(t('group.launchVersionHelp'))}
       </FormGroup>
@@ -299,6 +320,17 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
                   )}
             </FormGroup>
           </>
+        )}
+        <FormGroup fieldId="group-lifetime">
+          <Checkbox id="group-lifetime" label={t('group.lifetimeOn')} description={t('group.lifetimeHelp')} isChecked={s.lifetime} onChange={(_e, v) => set('lifetime', v)} />
+        </FormGroup>
+        {s.lifetime && (
+          <FormGroup label={t('group.lifetimeLabel')} fieldId="group-lifetime-days" isRequired>
+            <Narrow>
+              <TextInput id="group-lifetime-days" value={s.lifetimeDays} onChange={(_e, v) => set('lifetimeDays', digits(v))} validated={errors.lifetime ? 'error' : 'default'} />
+            </Narrow>
+            {errors.lifetime ? fieldError(errors.lifetime, 'lifetime') : fieldHelp(t('group.lifetimeDaysHelp'))}
+          </FormGroup>
         )}
       </FormSection>
 

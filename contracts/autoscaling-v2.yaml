@@ -450,11 +450,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '409':
+          description: The launch template cannot change while an instance refresh has not ended
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     delete:
       tags:
       - groups
       summary: Delete Group
-      description: The group is marked for deletion; the controller deletes its VMs, then the group
+      description: |-
+        The group is marked for deletion; the controller deletes its VMs, then the group. An
+        instance refresh that has not ended is cancelled.
       operationId: delete_group
       security:
       - HTTPBearer: []
@@ -2428,6 +2436,354 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /v2/groups/{group_id}/instance-refreshes:
+    post:
+      tags:
+      - instance refresh
+      summary: Start Instance Refresh
+      description: |-
+        Like AWS StartInstanceRefresh: the instances of the group are replaced in batches, bounded
+        by the minimum and maximum healthy percentage, by instances of the launch template version
+        the group launches. The desired configuration, when given, is set on the group right away
+        (scale out launches it too); a rollback restores the previous one.
+
+        The minimum and maximum healthy percentage default to the instance maintenance policy of
+        the group (90 / 100 without one), the warmup to its health check grace period. 422: the
+        desired launch template version does not exist or cannot name the VMs of the group.
+      operationId: start_instance_refresh
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Group Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstanceRefreshCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstanceRefresh'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The group is being deleted or has an instance refresh that has not ended
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      tags:
+      - instance refresh
+      summary: List Instance Refreshes
+      description: 'Like AWS DescribeInstanceRefreshes: the refreshes of the group, the newest first (at
+        most 50)'
+      operationId: list_instance_refreshes
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Group Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InstanceRefresh'
+                title: Response List Instance Refreshes
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/instance-refreshes/{refresh_id}:
+    get:
+      tags:
+      - instance refresh
+      summary: Get Instance Refresh
+      operationId: get_instance_refresh
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: refresh_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Refresh Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstanceRefresh'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/instance-refreshes/{refresh_id}/cancel:
+    post:
+      tags:
+      - instance refresh
+      summary: Cancel Instance Refresh
+      description: |-
+        Like AWS CancelInstanceRefresh: no more instances are replaced; the replacements already
+        started finish (Cancelling, then Cancelled). The configuration of the group stays as it is.
+      operationId: cancel_instance_refresh
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: refresh_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Refresh Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstanceRefresh'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The refresh is not Pending or InProgress
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/instance-refreshes/{refresh_id}/rollback:
+    post:
+      tags:
+      - instance refresh
+      summary: Rollback Instance Refresh
+      description: |-
+        Like AWS RollbackInstanceRefresh: the configuration of the group before the refresh is
+        restored, and the instances the refresh replaced are replaced back (RollbackInProgress).
+      operationId: rollback_instance_refresh
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: refresh_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Refresh Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstanceRefresh'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The refresh is not Pending or InProgress, or has no desired configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /v2/groups/{group_id}/load-balancers:
     get:
       tags:
@@ -4052,6 +4408,23 @@ components:
       required:
       - desired_capacity
       title: DesiredCapacity
+    DesiredConfiguration:
+      properties:
+        launch_template_id:
+          type: string
+          format: uuid
+          title: Launch Template Id
+        launch_template_version:
+          type: string
+          pattern: ^(\$Default|\$Latest|[1-9][0-9]{0,8})$
+          title: Launch Template Version
+          description: A version number, '$Default' or '$Latest'
+          default: $Default
+      type: object
+      required:
+      - launch_template_id
+      title: DesiredConfiguration
+      description: The launch template version the group launches from the start of the refresh
     DetachInstance:
       properties:
         decrement_desired_capacity:
@@ -4199,6 +4572,15 @@ components:
           - $ref: '#/components/schemas/InstanceMaintenancePolicy'
           - type: 'null'
           description: 'null: an unhealthy instance is terminated first, all at once'
+        max_instance_lifetime:
+          anyOf:
+          - type: integer
+            maximum: 31536000.0
+            minimum: 0.0
+            description: 'Seconds an instance may serve before it is replaced: 0 or null (no limit) or
+              86400..31536000'
+          - type: 'null'
+          title: Max Instance Lifetime
         id:
           type: string
           format: uuid
@@ -4321,6 +4703,15 @@ components:
           - $ref: '#/components/schemas/InstanceMaintenancePolicy'
           - type: 'null'
           description: 'null: an unhealthy instance is terminated first, all at once'
+        max_instance_lifetime:
+          anyOf:
+          - type: integer
+            maximum: 31536000.0
+            minimum: 0.0
+            description: 'Seconds an instance may serve before it is replaced: 0 or null (no limit) or
+              86400..31536000'
+          - type: 'null'
+          title: Max Instance Lifetime
       type: object
       required:
       - name
@@ -4504,6 +4895,16 @@ components:
           - $ref: '#/components/schemas/InstanceMaintenancePolicy'
           - type: 'null'
           description: null removes the policy
+        max_instance_lifetime:
+          anyOf:
+          - type: integer
+            maximum: 31536000.0
+            minimum: 0.0
+            description: 'Seconds an instance may serve before it is replaced: 0 or null (no limit) or
+              86400..31536000'
+          - type: 'null'
+          title: Max Instance Lifetime
+          description: '0 or null: no limit'
       type: object
       title: GroupUpdate
       description: Only the fields given change
@@ -4685,6 +5086,14 @@ components:
           - type: 'null'
           title: Replacement Of
           description: The VM this instance replaces, until it is in service
+        rebalance_recommended_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Rebalance Recommended At
+          description: Since when the instance is scheduled to be replaced (instance refresh, maximum
+            instance lifetime)
         created_at:
           type: string
           format: date-time
@@ -4778,6 +5187,107 @@ components:
       - protected_from_scale_in
       title: InstanceProtection
       description: Like AWS SetInstanceProtection
+    InstanceRefresh:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        autoscaling_group_id:
+          type: string
+          format: uuid
+          title: Autoscaling Group Id
+        status:
+          type: string
+          enum:
+          - Pending
+          - InProgress
+          - Successful
+          - Failed
+          - Cancelling
+          - Cancelled
+          - RollbackInProgress
+          - RollbackSuccessful
+          - RollbackFailed
+          title: Status
+        status_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Status Reason
+        start_time:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Start Time
+          description: When the instances to replace were chosen
+        end_time:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: End Time
+        percentage_complete:
+          type: integer
+          title: Percentage Complete
+          description: '% of the instances to replace that were replaced'
+        instances_to_update:
+          type: integer
+          title: Instances To Update
+          description: Instances still to replace
+        checkpoint_until:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Checkpoint Until
+          description: Waiting at a checkpoint until then
+        desired_configuration:
+          anyOf:
+          - $ref: '#/components/schemas/DesiredConfiguration'
+          - type: 'null'
+        rollback_configuration:
+          anyOf:
+          - $ref: '#/components/schemas/DesiredConfiguration'
+          - type: 'null'
+          description: 'The configuration of the group before the refresh: what a rollback restores'
+        preferences:
+          $ref: '#/components/schemas/RefreshPreferencesResponse'
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - id
+      - autoscaling_group_id
+      - status
+      - percentage_complete
+      - instances_to_update
+      - preferences
+      - created_at
+      - updated_at
+      title: InstanceRefresh
+      description: |-
+        Like an AWS instance refresh. Active: Pending, InProgress, Cancelling, RollbackInProgress;
+        ended: Successful, Failed, Cancelled, RollbackSuccessful, RollbackFailed.
+    InstanceRefreshCreate:
+      properties:
+        desired_configuration:
+          anyOf:
+          - $ref: '#/components/schemas/DesiredConfiguration'
+          - type: 'null'
+          description: 'Set on the group at the start; null: the instances are replaced by the current
+            configuration of the group'
+        preferences:
+          $ref: '#/components/schemas/RefreshPreferences'
+      type: object
+      title: InstanceRefreshCreate
     LaunchTemplate:
       properties:
         id:
@@ -6095,6 +6605,119 @@ components:
           title: Adjustment Value
       type: object
       title: PolicyUpdate
+    RefreshPreferences:
+      properties:
+        min_healthy_percentage:
+          anyOf:
+          - type: integer
+            maximum: 100.0
+            minimum: 0.0
+          - type: 'null'
+          title: Min Healthy Percentage
+          description: '% of desired_capacity that stays in service; default: the instance maintenance
+            policy of the group, or 90'
+        max_healthy_percentage:
+          anyOf:
+          - type: integer
+            maximum: 200.0
+            minimum: 100.0
+          - type: 'null'
+          title: Max Healthy Percentage
+          description: '% of desired_capacity that may run at a time (above 100: new instances are launched
+            before the old ones are terminated); default: the instance maintenance policy, or 100'
+        instance_warmup:
+          anyOf:
+          - type: integer
+            maximum: 7200.0
+            minimum: 0.0
+          - type: 'null'
+          title: Instance Warmup
+          description: 'Seconds a new instance is in service before it counts as healthy; default: health_check_grace_period
+            of the group'
+        skip_matching:
+          type: boolean
+          title: Skip Matching
+          description: Instances already of the desired launch template version are not replaced
+          default: false
+        checkpoint_percentages:
+          anyOf:
+          - items:
+              type: integer
+            type: array
+          - type: 'null'
+          title: Checkpoint Percentages
+          description: Ascending percentages of replaced instances to wait at; the last one is 100
+        checkpoint_delay:
+          type: integer
+          maximum: 172800.0
+          minimum: 0.0
+          title: Checkpoint Delay
+          description: Seconds to wait at a checkpoint
+          default: 3600
+        auto_rollback:
+          type: boolean
+          title: Auto Rollback
+          description: If the refresh fails, the previous configuration is restored and the replaced instances
+            are replaced back (needs desired_configuration)
+          default: false
+        scale_in_protected_instances:
+          type: string
+          enum:
+          - Refresh
+          - Ignore
+          - Wait
+          title: Scale In Protected Instances
+          description: 'Refresh: replaced too; Ignore: left as they are; Wait: the refresh waits until
+            their protection is removed. Standby instances are always left.'
+          default: Ignore
+      type: object
+      title: RefreshPreferences
+      description: Like the preferences of an AWS instance refresh
+    RefreshPreferencesResponse:
+      properties:
+        min_healthy_percentage:
+          type: integer
+          title: Min Healthy Percentage
+        max_healthy_percentage:
+          type: integer
+          title: Max Healthy Percentage
+        instance_warmup:
+          type: integer
+          title: Instance Warmup
+        skip_matching:
+          type: boolean
+          title: Skip Matching
+        checkpoint_percentages:
+          anyOf:
+          - items:
+              type: integer
+            type: array
+          - type: 'null'
+          title: Checkpoint Percentages
+        checkpoint_delay:
+          type: integer
+          title: Checkpoint Delay
+        auto_rollback:
+          type: boolean
+          title: Auto Rollback
+        scale_in_protected_instances:
+          type: string
+          enum:
+          - Refresh
+          - Ignore
+          - Wait
+          title: Scale In Protected Instances
+      type: object
+      required:
+      - min_healthy_percentage
+      - max_healthy_percentage
+      - instance_warmup
+      - skip_matching
+      - checkpoint_delay
+      - auto_rollback
+      - scale_in_protected_instances
+      title: RefreshPreferencesResponse
+      description: The preferences of a refresh with the defaults resolved
     Token:
       properties:
         token:

@@ -2,8 +2,8 @@ import { Alert, Button, Stack, StackItem } from '@patternfly/react-core';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { instanceName } from '@asg-ui/shared';
-import { useGroup, useGroupInstances, useGroupNotifications, useHooks, useLaunchVersion, useLoadBalancers, usePolicies } from '../../app/data';
-import { DEFAULT_VERSION, formatTime, profileLabel, refLabel, sizeSummary, templateName } from '../../app/format';
+import { useGroup, useGroupInstances, useGroupNotifications, useHooks, useLaunchVersion, useLoadBalancers, usePolicies, useRefreshes } from '../../app/data';
+import { DEFAULT_VERSION, formatTime, isRefreshActive, lifetimeText, profileLabel, refLabel, sizeSummary, templateName } from '../../app/format';
 import { Capacity, ModeLabel, Mono, Muted, NameLink, TagChips, YesNo } from '../../components/Bits';
 import { DetailsPage, Fields } from '../../components/Details';
 import { ResourceList } from '../../components/ResourceList';
@@ -21,6 +21,7 @@ import { countByState, useGroupContext } from './groupCtx';
 import { GroupState, RemoveGroupDialog } from './Groups';
 import { LoadBalancingTab } from './LoadBalancing';
 import { PoliciesTab } from './Policies';
+import { RefreshStatusLabel, RefreshTab } from './Refresh';
 
 export function GroupDetails() {
   const { t } = useT();
@@ -35,6 +36,8 @@ export function GroupDetails() {
   const hooks = useHooks(id);
   const notifications = useGroupNotifications(id);
   const loadBalancers = useLoadBalancers(id);
+  const refreshes = useRefreshes(id);
+  const activeRefresh = refreshes.data?.find(isRefreshActive);
 
   const g = group.data;
   const counts = countByState(instances.data);
@@ -106,6 +109,22 @@ export function GroupDetails() {
               </span>,
             ],
             [t('group.maintenance'), <span key="mp" data-testid="group-maintenance">{maintenanceText(g, t)}</span>],
+            [
+              t('group.lifetime'),
+              <span key="lt" data-testid="group-lifetime">
+                {g.max_instance_lifetime ? lifetimeText(g.max_instance_lifetime, t) : t('group.lifetimeNone')}
+              </span>,
+            ],
+            [
+              t('group.refresh'),
+              activeRefresh ? (
+                <NameLink key="rf" to={`/groups/${g.id}/instance-refresh`} testId="group-refresh">
+                  <RefreshStatusLabel status={activeRefresh.status} /> {t('refresh.percent', { n: activeRefresh.percentage_complete })}
+                </NameLink>
+              ) : (
+                <Muted key="rf">{t('group.refreshNone')}</Muted>
+              ),
+            ],
             [t('group.kubernetes'), <YesNo key="k8s" value={g.kubernetes_node} />],
             [t('group.softScaleDown'), <YesNo key="soft" value={g.soft_scale_down_enabled} />],
             [t('group.tags'), <TagChips key="tags" tags={g.tags} />],
@@ -170,6 +189,7 @@ export function GroupDetails() {
                 { key: 'lifecycle-hooks', title: `${t('group.tabHooks')} (${hooks.data?.length ?? 0})`, content: <HooksTab group={g} /> },
                 { key: 'notifications', title: `${t('group.tabNotifications')} (${notifications.data?.length ?? 0})`, content: <NotificationsTab group={g} /> },
                 { key: 'load-balancing', title: `${t('group.tabLoadBalancing')} (${loadBalancers.data?.length ?? 0})`, content: <LoadBalancingTab group={g} /> },
+                { key: 'instance-refresh', title: t('group.tabRefresh'), content: <RefreshTab group={g} /> },
                 { key: 'activity', title: t('group.tabActivity'), content: <ActivityTab group={g} /> },
               ]
             : []

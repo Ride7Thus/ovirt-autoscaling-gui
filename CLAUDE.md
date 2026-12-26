@@ -55,8 +55,12 @@ make rpm                        # RPMs in a CentOS Stream 9 container
   anywhere in the row (`orders-api` launches the template `legacy-api`):
   use `/^name/` when a name can appear in another row.
 - New groups or instances in the seed change counts and screenshots of the
-  earlier specs; add them with their own id sequence (`uuid3()`) and fixed
-  times so the ids of the rest stay as they were.
+  earlier specs; add them with their own id sequence (`uuid3()`, `uuid4()`
+  for instance refreshes; a new stage gets the next one) and fixed times so
+  the ids of the rest stay as they were.
+- `web-frontend` of the seed has an instance refresh in progress, so its
+  launch template cannot change (409): tests that edit the launch template of
+  a group use another group.
 - Pages run on a fixed clock (`NOW` in `tests/e2e/helpers/fixtures.ts`), so
   countdowns and screenshots are stable; the mock uses real time.
 

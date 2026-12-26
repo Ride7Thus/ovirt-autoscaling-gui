@@ -50,7 +50,13 @@ against the fake engine, init scripts parsed) and the lifecycle (hooks and
 their actions, termination notice, detach, protection, notification targets,
 group notifications, activities) and load balancing (pools attached to a
 group, members, draining with the deregistration delay, set-health,
-standby, the instance maintenance policy). The fake ovirt-provider-ovn of
+standby, the instance maintenance policy) and instance refresh (start with
+the defaults of the group resolved, one active refresh per group, cancel,
+rollback, the launch template of the group locked, the maximum instance
+lifetime). Without a controller a refresh stays where the API leaves it
+(Pending, Cancelling, RollbackInProgress); the seed has one in progress on
+`web-frontend` (its VM of version 1 to be replaced) and history on
+`batch-workers`. The fake ovirt-provider-ovn of
 the mock (`/provider/keystone/v2.0/tokens`, `/provider/octavia/...`,
 `/provider/neutron/...`) takes the session token as the SSO token; the
 group `orders-api` of the seed sits behind `api-pool` with one unhealthy

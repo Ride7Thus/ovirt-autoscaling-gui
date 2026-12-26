@@ -1,9 +1,21 @@
 // Display helpers shared by the pages.
-import type { ClusterProfile, EngineItem, EngineTemplate, InitKind, LaunchTemplate, LaunchTemplateVersion } from '@asg-ui/shared';
+import type { ClusterProfile, EngineItem, EngineTemplate, InitKind, InstanceRefresh, LaunchTemplate, LaunchTemplateVersion, RefreshStatus } from '@asg-ui/shared';
 import type { T } from '../i18n';
 
 export const DEFAULT_VERSION = '$Default';
 export const LATEST_VERSION = '$Latest';
+
+/** Statuses of an instance refresh that has not ended: a group has at most one. */
+export const REFRESH_ACTIVE: readonly RefreshStatus[] = ['Pending', 'InProgress', 'Cancelling', 'RollbackInProgress'];
+export const isRefreshActive = (r: Pick<InstanceRefresh, 'status'>) => REFRESH_ACTIVE.includes(r.status);
+
+export const DAY = 86400;
+
+/** "30 d", or a duration when the lifetime is not whole days (set via the API). */
+export function lifetimeText(seconds: number, t: T): string {
+  if (seconds % DAY === 0) return t('common.days', { n: seconds / DAY });
+  return t('common.hours', { n: Math.round((seconds / 3600) * 10) / 10 });
+}
 
 /** The version number a reference ('$Default', '$Latest' or a number) stands for now. */
 export function resolveRef(lt: LaunchTemplate | undefined, ref: string | undefined): number | undefined {

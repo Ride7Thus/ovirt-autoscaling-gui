@@ -42,6 +42,19 @@ export function ReplacementOf({ instance, ctx }: { instance: Instance; ctx: Inst
   );
 }
 
+/** "to be replaced": an instance refresh or the maximum instance lifetime replaces the instance. */
+export function RebalanceMark({ instance }: { instance: Instance }) {
+  const { t } = useT();
+  if (!instance.rebalance_recommended_at) return null;
+  return (
+    <Tooltip content={t('instance.rebalanceHelp', { time: formatTime(instance.rebalance_recommended_at) })}>
+      <span data-testid="instance-rebalance">
+        <Tag color="purple">{t('instance.rebalance')}</Tag>
+      </span>
+    </Tooltip>
+  );
+}
+
 /**
  * The launch template version an instance was created with, marked when its
  * group launches another version now.
@@ -78,6 +91,7 @@ export function instanceColumns(ctx: InstanceCtx, t: T, which: ('state' | 'name'
         <span className="asg-state">
           <InstanceState instance={i} />
           <ReplacementOf instance={i} ctx={ctx} />
+          <RebalanceMark instance={i} />
         </span>
       ),
       sort: (i) => STATE_ORDER[lifecycleState(i)],
@@ -127,5 +141,6 @@ export function instanceSearchText(i: Instance, ctx: InstanceCtx, t: T): string 
   const vm = ctx.vms.get(i.instance_id);
   const protection = i.protected_from_scale_in ? t('instance.protected') : '';
   const health = i.health_status === 'Unhealthy' ? t('health.Unhealthy') : '';
-  return `${nameOf(i, ctx.vms, ctx.groups)} ${i.instance_id} ${g?.name ?? ''} ${vm?.host ?? ''} ${t(`lifecycle.${lifecycleState(i)}` as MessageKey)} ${protection} ${health}`;
+  const rebalance = i.rebalance_recommended_at ? t('instance.rebalance') : '';
+  return `${nameOf(i, ctx.vms, ctx.groups)} ${i.instance_id} ${g?.name ?? ''} ${vm?.host ?? ''} ${t(`lifecycle.${lifecycleState(i)}` as MessageKey)} ${protection} ${health} ${rebalance}`;
 }

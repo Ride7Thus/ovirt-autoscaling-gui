@@ -95,6 +95,17 @@ Standalone (no `embedded=1`) the UI shows a login form and calls
   instance carries `replacement_of`, and the instance page links both ways.
   An instance can be set unhealthy or healthy only while it is in service;
   healthy again is refused by the service once the replacement has started.
+- Instance refresh. The tab lists `/v2/groups/{id}/instance-refreshes` (the
+  newest first) and shows the active refresh, or the one selected in the
+  history; cancel and rollback go to `/v2/instance-refreshes/{id}/...`. The
+  start dialog proposes the defaults the service would resolve (the instance
+  maintenance policy of the group or 90 / 100, the health check grace period
+  as warmup) and sends them explicitly; auto rollback needs a desired
+  configuration. The service sets the desired configuration on the group at
+  the start, so the group dialog disables the launch template while a
+  refresh has not ended (the service answers 409 too). Instances with
+  `rebalance_recommended_at` (to be replaced by a refresh or by the maximum
+  instance lifetime) are marked; the lifetime is edited in whole days.
 - Times without a time zone (`created_at` of the service) are read as UTC.
 
 ## Contract

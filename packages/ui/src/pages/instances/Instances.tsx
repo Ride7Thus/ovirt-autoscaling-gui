@@ -105,6 +105,9 @@ function InstanceDetails() {
         ],
         ...(i.replacement_of ? [[t('health.replacementOf'), instanceLink(i.replacement_of, all.data?.find((x) => x.instance_id === i.replacement_of))] as [string, ReactNode]] : []),
         ...(replacedBy ? [[t('health.replacedBy'), instanceLink(replacedBy.instance_id, replacedBy)] as [string, ReactNode]] : []),
+        ...(i.rebalance_recommended_at
+          ? [[t('instance.rebalanceSince'), <span key="rb" data-testid="instance-rebalance-since">{formatTime(i.rebalance_recommended_at)}</span>] as [string, ReactNode]]
+          : []),
         [t('instance.vmStatus'), <VmStatus key="vs" vm={vm} />],
         [t('instance.cluster'), vm?.cluster ?? <Muted>—</Muted>],
         [t('instance.host'), vm?.host ?? <Muted>—</Muted>],

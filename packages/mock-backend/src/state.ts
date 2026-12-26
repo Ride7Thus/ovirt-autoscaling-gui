@@ -5,6 +5,7 @@ import type {
   Group,
   GroupNotification,
   Instance,
+  InstanceRefresh,
   LaunchTemplate,
   LaunchTemplateVersion,
   LifecycleAction,
@@ -155,6 +156,9 @@ export class Session {
   providerConfigured = true;
   lbAttachments = new Map<string, AttachmentRec>();
   lbMembers: LoadBalancerMember[] = [];
+  instanceRefreshes = new Map<string, InstanceRefresh>();
+  /** the VMs a refresh replaces (instance_ids of the service: not in the API) */
+  refreshInstances = new Map<string, string[]>();
   metricsSource: 'prometheus' | 'dwh' = 'prometheus';
   controller = { healthy: true, leader: true };
   faults: Fault[] = [];
@@ -163,6 +167,8 @@ export class Session {
   private rnd2: () => number;
   /** ids of load balancing (stage 9), for the same reason */
   private rnd3: () => number;
+  /** ids of instance refreshes (stage 10), for the same reason */
+  private rnd4: () => number;
   private clock: number;
 
   constructor(token: string, scenario: string, seed = 20261225) {
@@ -171,11 +177,16 @@ export class Session {
     this.rnd = prng(seed);
     this.rnd2 = prng(seed + 7);
     this.rnd3 = prng(seed + 9);
+    this.rnd4 = prng(seed + 11);
     this.clock = Date.parse('2026-12-20T09:00:00Z');
   }
 
   uuid3(): string {
     return uuidFrom(this.rnd3);
+  }
+
+  uuid4(): string {
+    return uuidFrom(this.rnd4);
   }
 
   /** Id of an engine object by kind and name (undefined when the engine has none). */

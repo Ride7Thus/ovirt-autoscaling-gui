@@ -226,6 +226,7 @@ export function buildMock(opts: MockOptions = {}): FastifyInstance {
       lbAttachments: dump(s.lbAttachments),
       lbMembers: s.lbMembers,
       provider: s.provider,
+      instanceRefreshes: dump(s.instanceRefreshes),
     };
   });
   app.get('/__mock/calls', async () => ({

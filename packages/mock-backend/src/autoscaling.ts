@@ -8,6 +8,7 @@ import type { ClusterProfile, Group, Instance, Policy } from '@asg-ui/shared';
 import { balancingHandlers } from './balancing';
 import { checkLaunch, DEFAULT_VERSION, launchHandlers } from './launch';
 import { abandonActions, addActivity, lifecycleHandlers } from './lifecycle';
+import { activeRefresh, endRefresh, refreshHandlers } from './refresh';
 import { HttpError, notFound, type Session } from './state';
 
 export interface Req {
@@ -66,6 +67,18 @@ function checkMaintenance(p: { min_healthy_percentage: number; max_healthy_perce
   if (msg) throw Object.assign(new HttpError(422, ''), { detail: [{ loc: ['body', 'instance_maintenance_policy'], msg: `Value error, ${msg}`, type: 'value_error' }] });
 }
 
+const MIN_INSTANCE_LIFETIME = 86400;
+const MAX_INSTANCE_LIFETIME = 31536000;
+
+/** schemas.check_instance_lifetime: 0 or null (no limit) or a day..a year (the contract checks 0..a year) */
+function checkLifetime(seconds: unknown) {
+  if (typeof seconds === 'number' && seconds > 0 && seconds < MIN_INSTANCE_LIFETIME) {
+    throw Object.assign(new HttpError(422, ''), {
+      detail: [{ loc: ['body'], msg: `Value error, max_instance_lifetime must be 0 (no limit) or within [${MIN_INSTANCE_LIFETIME}, ${MAX_INSTANCE_LIFETIME}]`, type: 'value_error' }],
+    });
+  }
+}
+
 const isTrue = (v: string | undefined) => v === 'true' || v === '1';
 const isoPlus = (iso: string, seconds: number) => new Date(Date.parse(iso) + seconds * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
@@ -101,6 +114,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       checkMinMax(b.min_size, b.max_size);
       checkNotice(b.termination_notice_seconds);
       checkMaintenance(b.instance_maintenance_policy);
+      checkLifetime(b.max_instance_lifetime);
       checkProfile(s, b.cluster_configuration_profile_id);
       const version = b.launch_template_version ?? DEFAULT_VERSION;
       checkLaunch(s, b.launch_template_id, version, b.naming_template);
@@ -123,6 +137,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
         health_check_type: b.health_check_type ?? 'ovirt',
         health_check_grace_period: b.health_check_grace_period ?? 300,
         instance_maintenance_policy: b.instance_maintenance_policy ?? null,
+        max_instance_lifetime: b.max_instance_lifetime || null,
         id: s.uuid(),
         marked_for_deletion: false,
         created_at: at,
@@ -138,8 +153,16 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       checkMinMax(b.min_size as number | null, b.max_size as number | null);
       checkNotice(b.termination_notice_seconds);
       checkMaintenance(b.instance_maintenance_policy as Group['instance_maintenance_policy']);
-      // like the API: null leaves a field as it is, but removes the maintenance policy
-      const data = Object.fromEntries(Object.entries(b).filter(([k, v]) => v !== null || k === 'instance_maintenance_policy'));
+      checkLifetime(b.max_instance_lifetime);
+      // like the API: null leaves a field as it is, but removes the maintenance policy and the
+      // maximum instance lifetime (0 too)
+      const data = Object.fromEntries(
+        Object.entries(b).filter(([k, v]) => v !== null || k === 'instance_maintenance_policy' || k === 'max_instance_lifetime'),
+      );
+      if ('max_instance_lifetime' in data) data.max_instance_lifetime = data.max_instance_lifetime || null;
+      if (['launch_template_id', 'launch_template_version'].some((k) => k in data) && activeRefresh(s, g.id)) {
+        throw new HttpError(409, 'The group has an instance refresh that has not ended: its launch template cannot change until it ends (cancel or roll it back)');
+      }
       const min = (data.min_size as number | undefined) ?? g.min_size;
       const max = (data.max_size as number | undefined) ?? g.max_size;
       if (min > max) throw new HttpError(422, `min_size (${min}) must not exceed max_size (${max})`);
@@ -159,6 +182,9 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       const g = group(s, r.params.group_id);
       g.marked_for_deletion = true;
       g.updated_at = s.now();
+      // an instance refresh that has not ended is cancelled
+      const active = activeRefresh(s, g.id);
+      if (active) endRefresh(s, active, 'Cancelled', 'The group is being deleted');
       return ok(g, 202);
     },
     set_desired_capacity: (s, r) => {
@@ -300,5 +326,6 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
     ...launchHandlers,
     ...lifecycleHandlers,
     ...balancingHandlers,
+    ...refreshHandlers,
   };
 }

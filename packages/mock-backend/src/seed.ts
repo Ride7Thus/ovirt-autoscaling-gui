@@ -6,7 +6,9 @@
 //            cluster profiles, five launch templates (one unused, with sysprep),
 //            lifecycle hooks with open actions, four notification targets
 //            (one unreachable), group notifications, activities, two load
-//            balancers of ovirt-provider-ovn with four pools
+//            balancers of ovirt-provider-ovn with four pools, instance
+//            refreshes (one in progress on web-frontend, its VM of version 1
+//            to be replaced; history), a maximum instance lifetime
 //   empty    no groups, profiles, launch templates, targets and load balancers
 //            (the engine has templates)
 //   dwh      default with the DWH metrics source (policies of 2 minutes at least)
@@ -17,6 +19,7 @@ import {
   type Group,
   type GroupNotification,
   type Instance,
+  type InstanceRefresh,
   type LaunchTemplate,
   type LaunchTemplateData,
   type LifecycleHook,
@@ -128,6 +131,7 @@ function group(s: Session, g: GroupSeed, ids?: { id: string; at: string }): Grou
     health_check_type: 'ovirt',
     health_check_grace_period: 300,
     instance_maintenance_policy: null,
+    max_instance_lifetime: null,
     ...g,
     id: ids?.id ?? s.uuid(),
     created_at: at,
@@ -168,6 +172,7 @@ function instance(s: Session, g: Group, version: number, state: State, cluster: 
     health_status: 'Healthy',
     health_status_reason: null,
     replacement_of: null,
+    rebalance_recommended_at: null,
     created_at: at,
     updated_at: s.now(),
   };
@@ -527,6 +532,7 @@ export function seed(s: Session, scenario: string) {
     naming_template: 'web',
     scaling_mode: 'metrics',
     tags: { team: 'web', env: 'prod' },
+    max_instance_lifetime: 30 * 86400,
   });
   const batch = group(s, {
     name: 'batch-workers',
@@ -587,4 +593,95 @@ export function seed(s: Session, scenario: string) {
   policy(s, k8s, { metric_name: 'ram_requests', comparison_operator: '<', threshold: 30, evaluation_period: 15, adjustment_value: 1 });
   lifecycleSeed(s, { web: webGroup, batch, k8s, legacy });
   balancingSeed(s, legacyLt, large);
+  refreshSeed(s, webGroup, batch);
+}
+
+/**
+ * Stage 10: instance refreshes. web-frontend has one in progress (no desired
+ * configuration, skip matching: its VM of version 1 is to be replaced) and a
+ * successful one; batch-workers a rolled back and a cancelled one (no active
+ * refresh: tests edit its launch template). Runs last, with its own ids and
+ * fixed times.
+ */
+function refreshSeed(s: Session, web: Group, batch: Group) {
+  const at = (d: number, hhmm: string) => `2026-12-${d}T${hhmm}:00Z`;
+  const add = (g: Group, r: Partial<InstanceRefresh> & Pick<InstanceRefresh, 'status' | 'created_at'>, prefs: Partial<InstanceRefresh['preferences']> = {}) => {
+    const row: InstanceRefresh = {
+      id: s.uuid4(),
+      autoscaling_group_id: g.id,
+      status_reason: null,
+      start_time: null,
+      end_time: null,
+      percentage_complete: 0,
+      instances_to_update: 0,
+      checkpoint_until: null,
+      desired_configuration: null,
+      rollback_configuration: null,
+      updated_at: r.end_time ?? r.start_time ?? r.created_at,
+      ...r,
+      preferences: {
+        min_healthy_percentage: 90,
+        max_healthy_percentage: 100,
+        instance_warmup: g.health_check_grace_period ?? 300,
+        skip_matching: false,
+        checkpoint_percentages: null,
+        checkpoint_delay: 3600,
+        auto_rollback: false,
+        scale_in_protected_instances: 'Ignore',
+        ...prefs,
+      },
+    };
+    s.instanceRefreshes.set(row.id, row);
+    return row;
+  };
+  const config = (g: Group, version: string) => ({ launch_template_id: g.launch_template_id, launch_template_version: version });
+
+  add(
+    web,
+    {
+      status: 'Successful',
+      created_at: at(14, '10:05'),
+      start_time: at(14, '10:06'),
+      end_time: at(14, '10:48'),
+      percentage_complete: 100,
+      desired_configuration: config(web, '$Default'),
+      rollback_configuration: config(web, '1'),
+    },
+    { checkpoint_percentages: [50, 100], checkpoint_delay: 600 },
+  );
+  const started = at(20, '13:41');
+  const old = [...s.instances.values()].filter((i) => i.autoscaling_group_id === web.id && i.launch_template_version === 1);
+  for (const i of old) i.rebalance_recommended_at = started;
+  const active = add(
+    web,
+    { status: 'InProgress', created_at: at(20, '13:40'), start_time: started, instances_to_update: old.length },
+    { min_healthy_percentage: 100, max_healthy_percentage: 150, skip_matching: true },
+  );
+  s.refreshInstances.set(active.id, old.map((i) => i.instance_id));
+
+  add(
+    batch,
+    {
+      status: 'Cancelled',
+      status_reason: 'Cancelled via the API: waiting for the replacements in progress',
+      created_at: at(12, '09:30'),
+      start_time: at(12, '09:31'),
+      end_time: at(12, '09:47'),
+      percentage_complete: 50,
+      instances_to_update: 2,
+    },
+  );
+  add(
+    batch,
+    {
+      status: 'RollbackSuccessful',
+      created_at: at(17, '15:10'),
+      start_time: at(17, '15:11'),
+      end_time: at(17, '15:52'),
+      percentage_complete: 100,
+      desired_configuration: config(batch, '2'),
+      rollback_configuration: config(batch, '1'),
+    },
+    { auto_rollback: true, instance_warmup: 120 },
+  );
 }

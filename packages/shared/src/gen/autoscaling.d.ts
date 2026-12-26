@@ -147,7 +147,8 @@ export interface paths {
         post?: never;
         /**
          * Delete Group
-         * @description The group is marked for deletion; the controller deletes its VMs, then the group
+         * @description The group is marked for deletion; the controller deletes its VMs, then the group. An
+         *     instance refresh that has not ended is cancelled.
          */
         delete: operations["delete_group"];
         options?: never;
@@ -515,6 +516,96 @@ export interface paths {
          *     is registered in the load balancer pools of its group again, then InService
          */
         post: operations["exit_standby"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/groups/{group_id}/instance-refreshes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Instance Refreshes
+         * @description Like AWS DescribeInstanceRefreshes: the refreshes of the group, the newest first (at most 50)
+         */
+        get: operations["list_instance_refreshes"];
+        put?: never;
+        /**
+         * Start Instance Refresh
+         * @description Like AWS StartInstanceRefresh: the instances of the group are replaced in batches, bounded
+         *     by the minimum and maximum healthy percentage, by instances of the launch template version
+         *     the group launches. The desired configuration, when given, is set on the group right away
+         *     (scale out launches it too); a rollback restores the previous one.
+         *
+         *     The minimum and maximum healthy percentage default to the instance maintenance policy of
+         *     the group (90 / 100 without one), the warmup to its health check grace period. 422: the
+         *     desired launch template version does not exist or cannot name the VMs of the group.
+         */
+        post: operations["start_instance_refresh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/instance-refreshes/{refresh_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Instance Refresh */
+        get: operations["get_instance_refresh"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/instance-refreshes/{refresh_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Instance Refresh
+         * @description Like AWS CancelInstanceRefresh: no more instances are replaced; the replacements already
+         *     started finish (Cancelling, then Cancelled). The configuration of the group stays as it is.
+         */
+        post: operations["cancel_instance_refresh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/instance-refreshes/{refresh_id}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rollback Instance Refresh
+         * @description Like AWS RollbackInstanceRefresh: the configuration of the group before the refresh is
+         *     restored, and the instances the refresh replaced are replaced back (RollbackInProgress).
+         */
+        post: operations["rollback_instance_refresh"];
         delete?: never;
         options?: never;
         head?: never;
@@ -906,6 +997,23 @@ export interface components {
             honor_cooldown?: boolean;
         };
         /**
+         * DesiredConfiguration
+         * @description The launch template version the group launches from the start of the refresh
+         */
+        DesiredConfiguration: {
+            /**
+             * Launch Template Id
+             * Format: uuid
+             */
+            launch_template_id: string;
+            /**
+             * Launch Template Version
+             * @description A version number, '$Default' or '$Latest'
+             * @default $Default
+             */
+            launch_template_version?: string;
+        };
+        /**
          * DetachInstance
          * @description Like AWS DetachInstances
          */
@@ -1027,6 +1135,8 @@ export interface components {
             health_check_grace_period?: number;
             /** @description null: an unhealthy instance is terminated first, all at once */
             instance_maintenance_policy?: components["schemas"]["InstanceMaintenancePolicy"] | null;
+            /** Max Instance Lifetime */
+            max_instance_lifetime?: number | null;
             /**
              * Id
              * Format: uuid
@@ -1123,6 +1233,8 @@ export interface components {
             health_check_grace_period?: number;
             /** @description null: an unhealthy instance is terminated first, all at once */
             instance_maintenance_policy?: components["schemas"]["InstanceMaintenancePolicy"] | null;
+            /** Max Instance Lifetime */
+            max_instance_lifetime?: number | null;
         };
         /** GroupNotification */
         GroupNotification: {
@@ -1198,6 +1310,11 @@ export interface components {
             health_check_grace_period?: number | null;
             /** @description null removes the policy */
             instance_maintenance_policy?: components["schemas"]["InstanceMaintenancePolicy"] | null;
+            /**
+             * Max Instance Lifetime
+             * @description 0 or null: no limit
+             */
+            max_instance_lifetime?: number | null;
         };
         /** Info */
         Info: {
@@ -1319,6 +1436,11 @@ export interface components {
              */
             replacement_of?: string | null;
             /**
+             * Rebalance Recommended At
+             * @description Since when the instance is scheduled to be replaced (instance refresh, maximum instance lifetime)
+             */
+            rebalance_recommended_at?: string | null;
+            /**
              * Created At
              * Format: date-time
              */
@@ -1386,6 +1508,72 @@ export interface components {
         InstanceProtection: {
             /** Protected From Scale In */
             protected_from_scale_in: boolean;
+        };
+        /**
+         * InstanceRefresh
+         * @description Like an AWS instance refresh. Active: Pending, InProgress, Cancelling, RollbackInProgress;
+         *     ended: Successful, Failed, Cancelled, RollbackSuccessful, RollbackFailed.
+         */
+        InstanceRefresh: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Autoscaling Group Id
+             * Format: uuid
+             */
+            autoscaling_group_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "Pending" | "InProgress" | "Successful" | "Failed" | "Cancelling" | "Cancelled" | "RollbackInProgress" | "RollbackSuccessful" | "RollbackFailed";
+            /** Status Reason */
+            status_reason?: string | null;
+            /**
+             * Start Time
+             * @description When the instances to replace were chosen
+             */
+            start_time?: string | null;
+            /** End Time */
+            end_time?: string | null;
+            /**
+             * Percentage Complete
+             * @description % of the instances to replace that were replaced
+             */
+            percentage_complete: number;
+            /**
+             * Instances To Update
+             * @description Instances still to replace
+             */
+            instances_to_update: number;
+            /**
+             * Checkpoint Until
+             * @description Waiting at a checkpoint until then
+             */
+            checkpoint_until?: string | null;
+            desired_configuration?: components["schemas"]["DesiredConfiguration"] | null;
+            /** @description The configuration of the group before the refresh: what a rollback restores */
+            rollback_configuration?: components["schemas"]["DesiredConfiguration"] | null;
+            preferences: components["schemas"]["RefreshPreferencesResponse"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** InstanceRefreshCreate */
+        InstanceRefreshCreate: {
+            /** @description Set on the group at the start; null: the instances are replaced by the current configuration of the group */
+            desired_configuration?: components["schemas"]["DesiredConfiguration"] | null;
+            preferences?: components["schemas"]["RefreshPreferences"];
         };
         /**
          * LaunchTemplate
@@ -2213,6 +2401,82 @@ export interface components {
             /** Adjustment Value */
             adjustment_value?: number | null;
         };
+        /**
+         * RefreshPreferences
+         * @description Like the preferences of an AWS instance refresh
+         */
+        RefreshPreferences: {
+            /**
+             * Min Healthy Percentage
+             * @description % of desired_capacity that stays in service; default: the instance maintenance policy of the group, or 90
+             */
+            min_healthy_percentage?: number | null;
+            /**
+             * Max Healthy Percentage
+             * @description % of desired_capacity that may run at a time (above 100: new instances are launched before the old ones are terminated); default: the instance maintenance policy, or 100
+             */
+            max_healthy_percentage?: number | null;
+            /**
+             * Instance Warmup
+             * @description Seconds a new instance is in service before it counts as healthy; default: health_check_grace_period of the group
+             */
+            instance_warmup?: number | null;
+            /**
+             * Skip Matching
+             * @description Instances already of the desired launch template version are not replaced
+             * @default false
+             */
+            skip_matching?: boolean;
+            /**
+             * Checkpoint Percentages
+             * @description Ascending percentages of replaced instances to wait at; the last one is 100
+             */
+            checkpoint_percentages?: number[] | null;
+            /**
+             * Checkpoint Delay
+             * @description Seconds to wait at a checkpoint
+             * @default 3600
+             */
+            checkpoint_delay?: number;
+            /**
+             * Auto Rollback
+             * @description If the refresh fails, the previous configuration is restored and the replaced instances are replaced back (needs desired_configuration)
+             * @default false
+             */
+            auto_rollback?: boolean;
+            /**
+             * Scale In Protected Instances
+             * @description Refresh: replaced too; Ignore: left as they are; Wait: the refresh waits until their protection is removed. Standby instances are always left.
+             * @default Ignore
+             * @enum {string}
+             */
+            scale_in_protected_instances?: "Refresh" | "Ignore" | "Wait";
+        };
+        /**
+         * RefreshPreferencesResponse
+         * @description The preferences of a refresh with the defaults resolved
+         */
+        RefreshPreferencesResponse: {
+            /** Min Healthy Percentage */
+            min_healthy_percentage: number;
+            /** Max Healthy Percentage */
+            max_healthy_percentage: number;
+            /** Instance Warmup */
+            instance_warmup: number;
+            /** Skip Matching */
+            skip_matching: boolean;
+            /** Checkpoint Percentages */
+            checkpoint_percentages?: number[] | null;
+            /** Checkpoint Delay */
+            checkpoint_delay: number;
+            /** Auto Rollback */
+            auto_rollback: boolean;
+            /**
+             * Scale In Protected Instances
+             * @enum {string}
+             */
+            scale_in_protected_instances: "Refresh" | "Ignore" | "Wait";
+        };
         /** Token */
         Token: {
             /**
@@ -2864,6 +3128,15 @@ export interface operations {
             };
             /** @description No such object */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The launch template cannot change while an instance refresh has not ended */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5159,6 +5432,417 @@ export interface operations {
                 };
             };
             /** @description Not in standby, or the group is at max_size */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    list_instance_refreshes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceRefresh"][];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    start_instance_refresh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstanceRefreshCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceRefresh"];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The group is being deleted or has an instance refresh that has not ended */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_instance_refresh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                refresh_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceRefresh"];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancel_instance_refresh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                refresh_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceRefresh"];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The refresh is not Pending or InProgress */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    rollback_instance_refresh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                refresh_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceRefresh"];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The refresh is not Pending or InProgress, or has no desired configuration */
             409: {
                 headers: {
                     [name: string]: unknown;

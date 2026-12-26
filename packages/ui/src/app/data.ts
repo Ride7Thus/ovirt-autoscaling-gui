@@ -16,6 +16,7 @@ import {
   type EngineVm,
   type Group,
   type Instance,
+  type InstanceRefresh,
   type LaunchTemplate,
   type LaunchTemplateVersion,
   type LoadBalancerAttachment,
@@ -40,6 +41,7 @@ export const keys = {
   notifications: ['asg', 'group-notifications'] as const,
   activities: ['asg', 'activities'] as const,
   loadBalancers: ['asg', 'load-balancers'] as const,
+  refreshes: ['asg', 'instance-refreshes'] as const,
   vms: ['engine', 'vms'] as const,
   templates: ['engine', 'templates'] as const,
   catalog: ['engine', 'catalog'] as const,
@@ -206,6 +208,16 @@ export function useActivities(groupId: string | undefined, limit = 100) {
   return useList<Activity>(
     [...keys.activities, groupId, limit],
     async () => (await api.asg.GET('/v2/groups/{group_id}/activities', { params: { path: { group_id: groupId! }, query: { limit } } })).data!,
+    !!groupId,
+  );
+}
+
+/** Instance refreshes of a group, the newest first (the active one, if any, is the first). */
+export function useRefreshes(groupId: string | undefined) {
+  const api = useApi();
+  return useList<InstanceRefresh>(
+    [...keys.refreshes, groupId],
+    async () => (await api.asg.GET('/v2/groups/{group_id}/instance-refreshes', { params: { path: { group_id: groupId! } } })).data!,
     !!groupId,
   );
 }

@@ -176,7 +176,7 @@ describe('launch templates', () => {
 
   it('launches groups from existing versions; sysprep names are short', async () => {
     const groups = (await call('GET', '/v2/groups')).json() as { id: string; name: string; launch_template_id: string; cluster_configuration_profile_id: string }[];
-    const g = groups.find((x) => x.name === 'web-frontend')!;
+    const g = groups.find((x) => x.name === 'k8s-workers')!;
     const r = await call('PATCH', `/v2/groups/${g.id}`, { launch_template_version: '9' });
     expect(r.statusCode).toBe(422);
     expect(r.json().detail).toMatch(/has no version 9/);
@@ -388,6 +388,102 @@ describe('load balancing', () => {
     expect(bad.json().detail[0].msg).toMatch(/cannot both be 100/);
     const r = await call('PATCH', `/v2/groups/${api}`, { instance_maintenance_policy: null, health_check_grace_period: null });
     expect(r.json()).toMatchObject({ instance_maintenance_policy: null, health_check_grace_period: 300 });
+  });
+
+  it('answers inside the contract', async () => {
+    const v = (await violations()) as { kind: string; token?: string }[];
+    expect(v.filter((x) => x.token === tok)).toEqual([]);
+  });
+});
+
+describe('instance refresh', () => {
+  let tok = '';
+  const call = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, body?: unknown) =>
+    mock.inject({
+      method,
+      url: `/autoscaling${url}`,
+      headers: { 'x-auth-token': tok, ...(body ? { 'content-type': 'application/json' } : {}) },
+      payload: body ? JSON.stringify(body) : undefined,
+    });
+  type Group = { id: string; name: string; launch_template_id: string; launch_template_version: string; max_instance_lifetime: number | null };
+  const group = async (name: string) => ((await call('GET', '/v2/groups')).json() as Group[]).find((g) => g.name === name)!;
+  const refreshes = async (gid: string) => (await call('GET', `/v2/groups/${gid}/instance-refreshes`)).json() as { id: string; status: string }[];
+
+  beforeAll(async () => {
+    tok = (await mock.inject({ method: 'POST', url: '/__mock/sessions', payload: { scenario: 'default' } })).json().token;
+  });
+
+  it('lists the refreshes of a group, the newest first; the group launch template is locked', async () => {
+    const web = await group('web-frontend');
+    expect((await refreshes(web.id)).map((r) => r.status)).toEqual(['InProgress', 'Successful']);
+    const busy = await call('POST', `/v2/groups/${web.id}/instance-refreshes`, {});
+    expect(busy.statusCode).toBe(409);
+    const locked = await call('PATCH', `/v2/groups/${web.id}`, { launch_template_version: '1' });
+    expect(locked.statusCode).toBe(409);
+    expect(locked.json().detail).toMatch(/cannot change until it ends/);
+    const old = ((await call('GET', `/v2/groups/${web.id}/instances`)).json() as { launch_template_version: number; rebalance_recommended_at: string | null }[]).filter(
+      (i) => i.launch_template_version === 1,
+    );
+    expect(old.map((i) => i.rebalance_recommended_at)).toEqual(['2026-12-20T13:41:00Z']);
+  });
+
+  it('starts a refresh with the defaults of the group resolved; desired configuration is set on the group', async () => {
+    const batch = await group('batch-workers');
+    const bad = await call('POST', `/v2/groups/${batch.id}/instance-refreshes`, { preferences: { checkpoint_percentages: [50, 90] } });
+    expect(bad.json().detail[0].msg).toMatch(/last of checkpoint_percentages must be 100/);
+    const noConfig = await call('POST', `/v2/groups/${batch.id}/instance-refreshes`, { preferences: { auto_rollback: true } });
+    expect(noConfig.json().detail[0].msg).toMatch(/auto_rollback needs desired_configuration/);
+    const missing = await call('POST', `/v2/groups/${batch.id}/instance-refreshes`, { desired_configuration: { launch_template_id: batch.launch_template_id, launch_template_version: '9' } });
+    expect(missing.statusCode).toBe(422);
+    const halfway = await call('POST', `/v2/groups/${batch.id}/instance-refreshes`, { preferences: { max_healthy_percentage: 200 } });
+    expect(halfway.json().detail).toMatch(/exceed min_healthy_percentage by at most 100/);
+    const r = await call('POST', `/v2/groups/${batch.id}/instance-refreshes`, {
+      desired_configuration: { launch_template_id: batch.launch_template_id, launch_template_version: '2' },
+      preferences: { auto_rollback: true, checkpoint_percentages: [50, 100] },
+    });
+    expect(r.statusCode).toBe(201);
+    expect(r.json()).toMatchObject({
+      status: 'Pending',
+      desired_configuration: { launch_template_version: '2' },
+      rollback_configuration: { launch_template_version: '1' },
+      preferences: { min_healthy_percentage: 90, max_healthy_percentage: 100, instance_warmup: 300, checkpoint_delay: 3600, scale_in_protected_instances: 'Ignore' },
+    });
+    expect((await group('batch-workers')).launch_template_version).toBe('2');
+    const back = await call('POST', `/v2/instance-refreshes/${r.json().id}/rollback`);
+    expect(back.json()).toMatchObject({ status: 'RollbackInProgress', status_reason: 'Rollback requested via the API' });
+    expect((await group('batch-workers')).launch_template_version).toBe('1');
+    expect((await call('POST', `/v2/instance-refreshes/${r.json().id}/cancel`)).statusCode).toBe(409);
+  });
+
+  it('cancels: Pending at once, InProgress via Cancelling; no rollback without a desired configuration', async () => {
+    const web = await group('web-frontend');
+    const [active] = await refreshes(web.id);
+    const noBack = await call('POST', `/v2/instance-refreshes/${active.id}/rollback`);
+    expect(noBack.statusCode).toBe(409);
+    expect(noBack.json().detail).toMatch(/nothing to roll back to/);
+    expect((await call('POST', `/v2/instance-refreshes/${active.id}/cancel`)).json()).toMatchObject({ status: 'Cancelling' });
+    const k8s = await group('k8s-workers');
+    const r = (await call('POST', `/v2/groups/${k8s.id}/instance-refreshes`, {})).json();
+    expect((await call('POST', `/v2/instance-refreshes/${r.id}/cancel`)).json()).toMatchObject({ status: 'Cancelled', status_reason: 'Cancelled via the API before it started' });
+    expect((await call('GET', '/v2/instance-refreshes/00000000-0000-4000-8000-000000000000')).statusCode).toBe(404);
+  });
+
+  it('cancels the refresh of a group being deleted', async () => {
+    const k8s = await group('k8s-workers');
+    const r = (await call('POST', `/v2/groups/${k8s.id}/instance-refreshes`, {})).json();
+    await call('DELETE', `/v2/groups/${k8s.id}`);
+    expect((await call('GET', `/v2/instance-refreshes/${r.id}`)).json()).toMatchObject({ status: 'Cancelled', status_reason: 'The group is being deleted' });
+    expect((await call('POST', `/v2/groups/${k8s.id}/instance-refreshes`, {})).json().detail).toBe('The group is being deleted');
+  });
+
+  it('keeps the maximum instance lifetime within a day..a year; 0 or null removes it', async () => {
+    const web = await group('web-frontend');
+    expect(web.max_instance_lifetime).toBe(2592000);
+    const short = await call('PATCH', `/v2/groups/${web.id}`, { max_instance_lifetime: 3600 });
+    expect(short.json().detail[0].msg).toMatch(/max_instance_lifetime must be 0/);
+    expect((await call('PATCH', `/v2/groups/${web.id}`, { max_instance_lifetime: 0 })).json().max_instance_lifetime).toBeNull();
+    expect((await call('PATCH', `/v2/groups/${web.id}`, { max_instance_lifetime: 86400 })).json().max_instance_lifetime).toBe(86400);
+    expect((await call('PATCH', `/v2/groups/${web.id}`, { max_instance_lifetime: null })).json().max_instance_lifetime).toBeNull();
   });
 
   it('answers inside the contract', async () => {

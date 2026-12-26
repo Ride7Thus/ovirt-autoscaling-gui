@@ -6,12 +6,18 @@ oVirt WebAdmin UI for [ovirt-autoscaling](https://github.com/Ride7Thus/ovirt-aut
 - Dashboard: groups, instances by lifecycle state, capacity, the controller,
   what needs attention.
 - Autoscaling groups: create, edit, set desired capacity, remove; details with
-  instances, scaling policies, lifecycle hooks, notifications, load balancing
-  and the activity of the group. The termination notice (seconds of warning
-  before scale in, like the Spot interruption notice) and scale-in protection
-  of new instances; the health check (oVirt, or oVirt and load balancers)
-  with its grace period and the instance maintenance policy (min / max
-  healthy %: how unhealthy instances are replaced).
+  instances, scaling policies, lifecycle hooks, notifications, load balancing,
+  instance refresh and the activity of the group. The termination notice
+  (seconds of warning before scale in, like the Spot interruption notice) and
+  scale-in protection of new instances; the health check (oVirt, or oVirt and
+  load balancers) with its grace period and the instance maintenance policy
+  (min / max healthy %: how unhealthy instances are replaced); the maximum
+  instance lifetime.
+- Instance refresh, like AWS: replace the instances of a group in batches
+  (min / max healthy %, warmup, checkpoints, skip matching, protected
+  instances), optionally with a new launch template version and auto
+  rollback; progress and history, cancel and roll back. While a refresh
+  runs, the launch template of the group is locked.
 - Load balancing: pools of the load balancers of ovirt-provider-ovn attached
   to a group (load balancer → listener → pool, member port, subnet,
   deregistration delay), the members of the instances with their operating
@@ -26,7 +32,9 @@ oVirt WebAdmin UI for [ovirt-autoscaling](https://github.com/Ride7Thus/ovirt-aut
   capacity), detach, scale-in protection; the lifecycle actions of an instance
   and completing the one it waits for. Health: set an instance unhealthy (the
   group replaces it) or healthy again, the replacement and what it replaces;
-  enter and exit standby; the pools an instance is a member of.
+  enter and exit standby; the pools an instance is a member of; "To be
+  replaced" on instances an instance refresh or the maximum lifetime
+  schedules for replacement.
 - Notification targets: webhook (signed with HMAC-SHA256), Amazon SNS / SQS
   (or a compatible service), AMQP; write-only secrets, Test.
 - Cluster profiles and service info. English and Russian.

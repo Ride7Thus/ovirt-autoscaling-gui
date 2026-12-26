@@ -46,6 +46,7 @@ export interface MockState {
     health_check_type: string;
     health_check_grace_period: number;
     instance_maintenance_policy: { min_healthy_percentage: number; max_healthy_percentage: number } | null;
+    max_instance_lifetime: number | null;
   }[];
   launchTemplates: { id: string; name: string; description: string | null; default_version: number; latest_version: number }[];
   launchVersions: (Record<string, unknown> & { launch_template_id: string; version_number: number })[];
@@ -61,6 +62,8 @@ export interface MockState {
     status: string;
     health_status: string;
     replacement_of: string | null;
+    launch_template_version: number;
+    rebalance_recommended_at: string | null;
   }[];
   hooks: { id: string; autoscaling_group_id: string; name: string; transition: string; default_result: string; heartbeat_timeout: number; notification_target_id: string | null; notification_metadata: string | null }[];
   actions: { id: string; instance_id: string; lifecycle_hook_name: string; result: string | null; completed_by: string | null }[];
@@ -73,6 +76,24 @@ export interface MockState {
   lbMembers: { attachment_id: string; instance_id: string; state: string }[];
   /** the fake ovirt-provider-ovn */
   provider: { pools: { id: string; name: string }[]; subnets: { id: string; name: string }[] };
+  instanceRefreshes: {
+    id: string;
+    autoscaling_group_id: string;
+    status: string;
+    status_reason: string | null;
+    desired_configuration: { launch_template_id: string; launch_template_version: string } | null;
+    rollback_configuration: { launch_template_id: string; launch_template_version: string } | null;
+    preferences: {
+      min_healthy_percentage: number;
+      max_healthy_percentage: number;
+      instance_warmup: number;
+      skip_matching: boolean;
+      checkpoint_percentages: number[] | null;
+      checkpoint_delay: number;
+      auto_rollback: boolean;
+      scale_in_protected_instances: string;
+    };
+  }[];
 }
 
 export async function mockState(token: string): Promise<MockState> {
