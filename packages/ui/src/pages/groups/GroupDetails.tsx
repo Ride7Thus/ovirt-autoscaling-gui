@@ -1,8 +1,8 @@
 import { Alert, Button, Stack, StackItem } from '@patternfly/react-core';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { instanceName } from '@asg-ui/shared';
-import { useGroup, useGroupInstances, useGroupNotifications, useHooks, useLaunchVersion, useLoadBalancers, usePolicies, useRefreshes } from '../../app/data';
+import { useGroup, useGroupInstances, useGroupNotifications, useGroupVnicProfiles, useHooks, useLaunchVersion, useLoadBalancers, usePolicies, useRefreshes } from '../../app/data';
 import { DEFAULT_VERSION, formatTime, isRefreshActive, lifetimeText, profileLabel, refLabel, sizeSummary, templateName } from '../../app/format';
 import { Capacity, ModeLabel, Mono, Muted, NameLink, TagChips, YesNo } from '../../components/Bits';
 import { DetailsPage, Fields } from '../../components/Details';
@@ -17,6 +17,7 @@ import { CapacityDialog } from './CapacityDialog';
 import { NotificationsTab } from './GroupNotifications';
 import { duration, HooksTab } from './Hooks';
 import { GroupDialog, maintenanceText } from './GroupDialog';
+import { GroupNics, GroupProfiles } from './GroupNetworks';
 import { countByState, useGroupContext } from './groupCtx';
 import { GroupState, RemoveGroupDialog } from './Groups';
 import { LoadBalancingTab } from './LoadBalancing';
@@ -38,6 +39,8 @@ export function GroupDetails() {
   const loadBalancers = useLoadBalancers(id);
   const refreshes = useRefreshes(id);
   const activeRefresh = refreshes.data?.find(isRefreshActive);
+  const vnicProfiles = useGroupVnicProfiles(id);
+  const former = new Set((vnicProfiles.data ?? []).filter((p) => !p.current && p.vnic_profile_id).map((p) => p.vnic_profile_id!));
 
   const g = group.data;
   const counts = countByState(instances.data);
@@ -91,6 +94,8 @@ export function GroupDetails() {
               ),
             ],
             [t('lt.template'), v ? (vctx.templates.get(v.template_id) ? templateName(vctx.templates.get(v.template_id)!) : <Mono key="tpl">{v.template_id}</Mono>) : <Muted key="tpl">—</Muted>],
+            [t('group.networks'), <GroupNics key="nets" group={g} />],
+            ...(g.network_interfaces?.length || vnicProfiles.data?.length ? [[t('group.vnicProfiles'), <GroupProfiles key="vp" profiles={vnicProfiles.data} />] as [string, ReactNode]] : []),
             [t('group.profile'), profile ? profileLabel(profile, t) : <Mono key="p">{g.cluster_configuration_profile_id}</Mono>],
             [t('group.naming'), <span key="n">
               <Mono>{g.naming_template}</Mono> <Muted>{t('group.namingExample', { example: instanceName(g.naming_template, '000000-3f9a2c') })}</Muted>
@@ -141,7 +146,7 @@ export function GroupDetails() {
       compact
       rows={instances.data}
       rowId={(i) => i.instance_id}
-      columns={instanceColumns(ictx, t, ['state', 'name', 'version', 'vm', 'host', 'removal', 'created', 'inService'])}
+      columns={instanceColumns({ ...ictx, formerProfiles: former }, t, ['state', 'name', 'version', 'vm', 'host', 'removal', 'created', 'inService'])}
       isLoading={instances.isLoading}
       error={instances.error}
       onRetry={() => instances.refetch()}

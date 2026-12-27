@@ -15,6 +15,7 @@ import {
   type EngineTemplate,
   type EngineVm,
   type Group,
+  type GroupVnicProfile,
   type Instance,
   type InstanceRefresh,
   type LaunchTemplate,
@@ -222,6 +223,16 @@ export function useRefreshes(groupId: string | undefined) {
   );
 }
 
+/** The vNIC profiles the service keeps for the NICs of a group (refreshed with the groups: an edit changes them). */
+export function useGroupVnicProfiles(groupId: string | undefined) {
+  const api = useApi();
+  return useList<GroupVnicProfile>(
+    [...keys.groups, 'vnic-profiles', groupId],
+    async () => (await api.asg.GET('/v2/groups/{group_id}/vnic-profiles', { params: { path: { group_id: groupId! } } })).data!,
+    !!groupId,
+  );
+}
+
 /** Load balancer pools attached to a group, with their member counts. */
 export function useLoadBalancers(groupId: string | undefined) {
   const api = useApi();
@@ -319,8 +330,9 @@ export function useCatalog() {
 }
 
 /**
- * Load balancers, listeners, pools and subnets of ovirt-provider-ovn (names for the ids of
- * attachments, the choices of the attach dialog). Optional: without it the UI shows ids.
+ * Load balancers, listeners, pools, subnets and security groups of ovirt-provider-ovn (names
+ * for the ids of attachments and NICs, the choices of the dialogs). Optional: without it the
+ * UI shows ids.
  */
 export function useProviderCatalog() {
   const q = useEngine<ProviderCatalog>(keys.provider, './api/provider/catalog', (b) => b);
@@ -331,6 +343,7 @@ export function useProviderCatalog() {
     listeners: new Map((d?.listeners ?? []).map((x) => [x.id, x])),
     pools: new Map((d?.pools ?? []).map((x) => [x.id, x])),
     subnets: new Map((d?.subnets ?? []).map((x) => [x.id, x])),
+    securityGroups: new Map((d?.securityGroups ?? []).map((x) => [x.id, x])),
   };
 }
 

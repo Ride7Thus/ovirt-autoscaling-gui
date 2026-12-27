@@ -31,6 +31,7 @@ import {
 import { addMember } from './balancing';
 import { addLaunchTemplate, addVersion, initKind } from './launch';
 import { addActivity, addTarget, LAUNCHING, startAction, TERMINATING } from './lifecycle';
+import { reconcileNetworks } from './networks';
 import type { EngineTemplateRec, EngineVmRec, Session } from './state';
 
 export const SCENARIOS = ['default', 'empty', 'dwh', 'standby', 'admin-user'] as const;
@@ -64,14 +65,16 @@ function engineCatalog(s: Session) {
   ] as const) {
     s.addEngine('instanceTypes', { name, cpus, memoryMiB });
   }
-  for (const [name, network] of [
-    ['ovirtmgmt', 'ovirtmgmt'],
-    ['frontend', 'prod-frontend'],
-    ['backend', 'prod-backend'],
-    ['staging', 'staging-net'],
+  // ovirtmgmt is attached to every cluster and not external, the rest are networks of
+  // ovirt-provider-ovn on one cluster
+  for (const [name, network, cluster] of [
+    ['ovirtmgmt', 'ovirtmgmt', null],
+    ['frontend', 'prod-frontend', 'Production'],
+    ['backend', 'prod-backend', 'Production'],
+    ['staging', 'staging-net', 'Staging'],
   ]) {
-    s.addEngine('networks', { name: network });
-    s.addEngine('vnicProfiles', { name, network });
+    s.addEngine('networks', { name: network!, ...(cluster ? { external: true, clusters: [cluster] } : {}) });
+    s.addEngine('vnicProfiles', { name: name!, network: network! });
   }
   for (const [name, cluster] of [
     ['Production', 'Production'],
@@ -133,6 +136,7 @@ function group(s: Session, g: GroupSeed, ids?: { id: string; at: string }): Grou
     health_check_grace_period: 300,
     instance_maintenance_policy: null,
     max_instance_lifetime: null,
+    network_interfaces: [],
     ...g,
     id: ids?.id ?? s.uuid(),
     created_at: at,
@@ -174,6 +178,7 @@ function instance(s: Session, g: Group, version: number, state: State, cluster: 
     health_status_reason: null,
     replacement_of: null,
     rebalance_recommended_at: null,
+    vnic_profile_ids: null,
     created_at: at,
     updated_at: s.now(),
   };
@@ -322,7 +327,7 @@ function balancingSeed(s: Session, lt: LaunchTemplate, profileId: string) {
   const at = (hhmm: string, d = 20) => `2026-12-${d}T${hhmm}:00Z`;
   const p = s.provider;
   const network = (name: string) => {
-    const n = { id: id(), name };
+    const n = { id: id(), name, port_security_enabled: true };
     p.networks.push(n);
     return n;
   };
@@ -594,6 +599,38 @@ export function seed(s: Session, scenario: string) {
   lifecycleSeed(s, { web: webGroup, batch, k8s, legacy });
   balancingSeed(s, legacyLt, large);
   refreshSeed(s, webGroup, batch);
+  networksSeed(s, webGroup);
+}
+
+/**
+ * 2.1: the security groups of ovirt-provider-ovn and the networks of web-frontend: nic1 on
+ * prod-frontend with web-http and ssh-admin; it was on prod-backend before, and its VM of
+ * version 1 still is. Runs last, with its own ids.
+ */
+function networksSeed(s: Session, web: Group) {
+  const p = s.provider;
+  // staging-net at the provider, without port security
+  p.networks.push({ id: s.uuid5(), name: 'staging-net', port_security_enabled: false });
+  const sg = (name: string, description: string) => {
+    const x = { id: s.uuid5(), name, description };
+    p.security_groups.push(x);
+    return x.id;
+  };
+  sg('Default', 'Default security group');
+  const http = sg('web-http', 'HTTP and HTTPS from anywhere');
+  const ssh = sg('ssh-admin', 'SSH from the admin network');
+  sg('db-clients', 'PostgreSQL from the application tier');
+  const eng = (name: string) => s.engineId('networks', name)!;
+  web.network_interfaces = [{ nic: 'nic1', network_id: eng('prod-backend'), security_group_ids: [http] }];
+  reconcileNetworks(s, web);
+  const former = s.groupProfiles.find((x) => x.group === web.id)!;
+  web.network_interfaces = [{ nic: 'nic1', network_id: eng('prod-frontend'), security_group_ids: [http, ssh] }];
+  const vms = [...s.instances.values()].filter((i) => i.autoscaling_group_id === web.id);
+  // the VM of version 1 was launched on prod-backend, the others after the change
+  for (const i of vms) if (i.launch_template_version === 1) i.vnic_profile_ids = { nic1: former.vnic_profile_id };
+  reconcileNetworks(s, web);
+  const current = s.groupProfiles.find((x) => x.group === web.id && x.current)!;
+  for (const i of vms) if (i.launch_template_version !== 1) i.vnic_profile_ids = { nic1: current.vnic_profile_id };
 }
 
 /**

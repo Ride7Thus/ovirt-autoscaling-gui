@@ -15,6 +15,8 @@ type W = { [K in keyof S]: Writable<S[K]> };
 export type Group = R['Group'];
 export type GroupCreate = W['GroupCreate'];
 export type GroupUpdate = W['GroupUpdate'];
+export type NetworkInterface = W['NetworkInterface'];
+export type GroupVnicProfile = R['GroupVnicProfile'];
 export type DesiredCapacity = W['DesiredCapacity'];
 export type Policy = R['Policy'];
 export type PolicyCreate = W['PolicyCreate'];
@@ -108,6 +110,8 @@ export interface EngineItem {
   clusterId?: string;
   /** network of a vNIC profile */
   network?: string;
+  /** a network on an external provider (ovirt-provider-ovn): security groups apply on it */
+  external?: boolean;
   /** size of an instance type */
   cpus?: number;
   memoryMiB?: number;
@@ -121,6 +125,8 @@ export interface EngineCatalog {
   clusters: EngineItem[];
   hosts: EngineItem[];
   instanceTypes: EngineItem[];
+  /** the networks a group may put the NICs of its VMs on */
+  networks: EngineItem[];
   vnicProfiles: EngineItem[];
   cpuProfiles: EngineItem[];
   affinityGroups: EngineItem[];
@@ -173,11 +179,20 @@ export interface ProviderSubnet {
  * ovirt-provider-ovn, for the attach dialog and the names of attachments.
  * Subnets the provider could not give are empty and named in `unavailable`.
  */
+/** A security group of ovirt-provider-ovn, for the network interfaces of groups. */
+export interface ProviderSecurityGroup {
+  id: string;
+  name: string;
+  description?: string;
+}
+
 export interface ProviderCatalog {
   loadBalancers: ProviderLoadBalancer[];
   listeners: ProviderListener[];
   pools: ProviderPool[];
   subnets: ProviderSubnet[];
+  /** optional, like subnets: named in `unavailable` when the provider does not give them */
+  securityGroups: ProviderSecurityGroup[];
   unavailable: string[];
 }
 

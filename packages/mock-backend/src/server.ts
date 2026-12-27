@@ -192,6 +192,7 @@ export function buildMock(opts: MockOptions = {}): FastifyInstance {
   provider('octavia/v2/lbaas/pools', 'listPools', (s) => ({ pools: s.provider.pools }));
   provider('neutron/v2.0/subnets', 'listSubnets', (s) => ({ subnets: s.provider.subnets }));
   provider('neutron/v2.0/networks', 'listNetworks', (s) => ({ networks: s.provider.networks }));
+  provider('neutron/v2.0/security-groups', 'listSecurityGroups', (s) => ({ security_groups: s.provider.security_groups }));
 
   app.post('/__mock/sessions', async (req) => {
     const scenario = ((req.body as { scenario?: string }) ?? {}).scenario ?? 'default';
@@ -227,6 +228,9 @@ export function buildMock(opts: MockOptions = {}): FastifyInstance {
       lbMembers: s.lbMembers,
       provider: s.provider,
       instanceRefreshes: dump(s.instanceRefreshes),
+      engineNetworks: dump(s.engine.networks),
+      engineVnicProfiles: dump(s.engine.vnicProfiles),
+      groupProfiles: s.groupProfiles,
     };
   });
   app.get('/__mock/calls', async () => ({

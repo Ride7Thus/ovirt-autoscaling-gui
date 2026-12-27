@@ -226,6 +226,27 @@ export interface paths {
         patch: operations["update_group"];
         trace?: never;
     };
+    "/v2/groups/{group_id}/vnic-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Group Vnic Profiles
+         * @description The vNIC profiles the service keeps for the NICs of the group (network_interfaces): the
+         *     current ones, and those of a former network or NIC still used by VMs
+         */
+        get: operations["list_group_vnic_profiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/groups/{group_id}/set-desired-capacity": {
         parameters: {
             query?: never;
@@ -1183,6 +1204,11 @@ export interface components {
             /** Max Instance Lifetime */
             max_instance_lifetime?: number | null;
             /**
+             * Network Interfaces
+             * @description The service makes a vNIC profile asg-<group>-<nic> per NIC on its network, with its security groups, and new VMs get it instead of the vNIC profile of the launch template. Security groups changed here apply to the running VMs at once; VMs on a former network are replaced by an instance refresh
+             */
+            network_interfaces?: components["schemas"]["NetworkInterface"][];
+            /**
              * Id
              * Format: uuid
              */
@@ -1278,6 +1304,11 @@ export interface components {
             instance_maintenance_policy?: components["schemas"]["InstanceMaintenancePolicy"] | null;
             /** Max Instance Lifetime */
             max_instance_lifetime?: number | null;
+            /**
+             * Network Interfaces
+             * @description The service makes a vNIC profile asg-<group>-<nic> per NIC on its network, with its security groups, and new VMs get it instead of the vNIC profile of the launch template. Security groups changed here apply to the running VMs at once; VMs on a former network are replaced by an instance refresh
+             */
+            network_interfaces?: components["schemas"]["NetworkInterface"][];
         };
         /** GroupNotification */
         GroupNotification: {
@@ -1359,6 +1390,55 @@ export interface components {
              * @description 0 or null: no limit
              */
             max_instance_lifetime?: number | null;
+            /**
+             * Network Interfaces
+             * @description All of them ([]: none; the vNIC profiles of the launch template again)
+             */
+            network_interfaces?: components["schemas"]["NetworkInterface"][] | null;
+        };
+        /**
+         * GroupVnicProfile
+         * @description A vNIC profile the service keeps for a NIC of a group
+         */
+        GroupVnicProfile: {
+            /** Nic */
+            nic: string;
+            /**
+             * Network Id
+             * Format: uuid
+             */
+            network_id: string;
+            /**
+             * Vnic Profile Id
+             * @description null until it is made in the engine
+             */
+            vnic_profile_id?: string | null;
+            /**
+             * Name
+             * @description asg-<group>-<nic>
+             */
+            name?: string | null;
+            /**
+             * Security Group Ids
+             * @description Of the profile; null: the default of the provider
+             */
+            security_group_ids?: string[] | null;
+            /**
+             * Ports Security Group Ids
+             * @description What the ports of the running VMs were last given (the profile applies at their next start, the service changes them at once)
+             */
+            ports_security_group_ids?: string[] | null;
+            /**
+             * Current
+             * @description False: of a former network or NIC; removed once no VM uses it
+             */
+            current: boolean;
+            /**
+             * Instances
+             * @description Instances of the group launched with it
+             * @default 0
+             */
+            instances?: number;
         };
         /** Info */
         Info: {
@@ -1489,6 +1569,13 @@ export interface components {
              * @description Since when the instance is scheduled to be replaced (instance refresh, maximum instance lifetime)
              */
             rebalance_recommended_at?: string | null;
+            /**
+             * Vnic Profile Ids
+             * @description NIC name -> the vNIC profile of the group it was launched with (null: the group named no NICs); a profile no longer current means a former network
+             */
+            vnic_profile_ids?: {
+                [key: string]: string;
+            } | null;
             /**
              * Created At
              * Format: date-time
@@ -2301,6 +2388,28 @@ export interface components {
             "instance-action": components["schemas"]["MetadataInstanceAction"];
             /** Termination-Time */
             "termination-time": string;
+        };
+        /**
+         * NetworkInterface
+         * @description A NIC of the VMs of a group on a network of the group, like the subnets and security groups in AWS
+         */
+        NetworkInterface: {
+            /**
+             * Nic
+             * @description NIC name of the template or launch template version, e.g. nic1
+             */
+            nic: string;
+            /**
+             * Network Id
+             * Format: uuid
+             * @description An engine network of the cluster the VMs are launched in
+             */
+            network_id: string;
+            /**
+             * Security Group Ids
+             * @description Security groups of ovirt-provider-ovn for the ports of the NIC (an external network with port security); null: the default of the provider
+             */
+            security_group_ids?: string[] | null;
         };
         /**
          * NicConfiguration
@@ -3333,7 +3442,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description An autoscaling group has the name (also one being deleted) */
+            /** @description An autoscaling group has the name (also one being deleted), or a vNIC profile of its name is on a network of the group */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3351,7 +3460,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The engine is not reachable */
+            /** @description The engine or ovirt-provider-ovn could not be asked */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -3576,6 +3685,82 @@ export interface operations {
             };
             /** @description Another autoscaling group has the name (nothing changes), or the launch template cannot change while an instance refresh has not ended */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    list_group_vnic_profiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupVnicProfile"][];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

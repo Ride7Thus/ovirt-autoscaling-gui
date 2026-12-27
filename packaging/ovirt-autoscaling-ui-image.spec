@@ -64,7 +64,7 @@ fi
 
 %changelog
 * Sun Dec 27 2026 Ride7Thus <dred924@gmail.com> - 0.6.0-1
-- Image of ovirt-autoscaling-ui 0.6.0: for ovirt-autoscaling 2.1 (no Kubernetes, unique group names)
+- Image of ovirt-autoscaling-ui 0.6.0: for ovirt-autoscaling 2.1 (no Kubernetes, unique group names, group networks)
 
 * Sat Dec 26 2026 Ride7Thus <dred924@gmail.com> - 0.5.0-1
 - Image of ovirt-autoscaling-ui 0.5.0: the lifecycle helper of launch template versions

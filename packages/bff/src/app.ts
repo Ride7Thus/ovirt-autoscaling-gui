@@ -9,8 +9,8 @@
 //   /api/engine/vms         -> names, status, cluster and host of the VMs
 //   /api/engine/templates   -> templates (not Blank) with cluster, vCPUs, memory and OS type
 //   /api/engine/catalog     -> what a launch template version may name: clusters, hosts,
-//                              instance types, vNIC profiles, CPU profiles, affinity groups / labels
-//   /api/provider/catalog   -> load balancers, listeners, pools and subnets of ovirt-provider-ovn
+//                              instance types, networks, vNIC profiles, CPU profiles, affinity groups / labels
+//   /api/provider/catalog   -> load balancers, listeners, pools, subnets and security groups of ovirt-provider-ovn
 //                              (read only: the autoscaling service registers the members)
 //   /api/capabilities, /healthz
 //
@@ -24,7 +24,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { Agent, request } from 'undici';
-import type { ProviderCatalog, ProviderSubnet } from '@asg-ui/shared';
+import type { ProviderCatalog, ProviderSecurityGroup, ProviderSubnet } from '@asg-ui/shared';
 import type { Config } from './config';
 
 const HOP_BY_HOP = new Set(['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'content-length', 'content-encoding']);
@@ -221,9 +221,10 @@ export function buildApp(cfg: Config): FastifyInstance {
       }
     };
     const inCluster = (x: any): CatalogItem => ({ id: x.id, name: x.name, clusterId: x.cluster?.id, cluster: clusterNames.get(x.cluster?.id) });
-    const [hosts, instanceTypes, vnicProfiles, cpuProfiles, affinityGroups, affinityLabels] = await Promise.all([
+    const [hosts, instanceTypes, networks, vnicProfiles, cpuProfiles, affinityGroups, affinityLabels] = await Promise.all([
       optional('hosts', async () => ((await engineGet(token, 'hosts')).host ?? []).map(inCluster)),
       optional('instanceTypes', async () => ((await engineGet(token, 'instancetypes')).instance_type ?? []).map((x) => ({ id: x.id, name: x.name, ...size(x) }))),
+      optional('networks', async () => ((await engineGet(token, 'networks')).network ?? []).map((x) => ({ id: x.id, name: x.name, external: !!x.external_provider }))),
       optional('vnicProfiles', async () => {
         const [profiles, networks] = await Promise.all([engineGet(token, 'vnicprofiles'), namesOf(req, token, 'networks', 'network')]);
         return (profiles.vnic_profile ?? []).map((x) => ({ id: x.id, name: x.name, network: networks.get(x.network?.id) }));
@@ -242,6 +243,7 @@ export function buildApp(cfg: Config): FastifyInstance {
       clusters: clusterList.map((c) => ({ id: c.id as string, name: c.name as string })).sort(byName),
       hosts: hosts.sort(byName),
       instanceTypes: instanceTypes.sort(byName),
+      networks: networks.sort(byName),
       vnicProfiles: vnicProfiles.sort(byName),
       cpuProfiles: cpuProfiles.sort(byName),
       affinityGroups: affinityGroups.sort(byName),
@@ -275,6 +277,16 @@ export function buildApp(cfg: Config): FastifyInstance {
     } catch (e) {
       req.log.warn({ err: e }, 'provider subnets not available');
       unavailable.push('subnets');
+    }
+    let securityGroups: ProviderSecurityGroup[] = [];
+    try {
+      const net = endpoints.get('network');
+      if (!net) throw new Error('no network endpoint in the catalog');
+      const g = await providerSend(`${versioned(net, 'v2.0')}/security-groups`, ptoken);
+      securityGroups = (g.security_groups ?? []).map((x: any) => ({ id: x.id, name: x.name ?? '', description: x.description || undefined }));
+    } catch (e) {
+      req.log.warn({ err: e }, 'provider security groups not available');
+      unavailable.push('securityGroups');
     }
     const first = (xs: { id?: string }[] | undefined) => xs?.find((x) => x.id)?.id;
     const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
@@ -312,6 +324,7 @@ export function buildApp(cfg: Config): FastifyInstance {
         }))
         .sort(byName),
       subnets: subnets.sort(byName),
+      securityGroups: securityGroups.sort(byName),
       unavailable,
     } satisfies ProviderCatalog;
   });

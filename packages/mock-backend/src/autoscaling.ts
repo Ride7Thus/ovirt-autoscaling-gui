@@ -8,6 +8,7 @@ import type { ClusterProfile, Group, Instance, Policy } from '@asg-ui/shared';
 import { balancingHandlers } from './balancing';
 import { checkLaunch, DEFAULT_VERSION, launchHandlers } from './launch';
 import { abandonActions, addActivity, lifecycleHandlers } from './lifecycle';
+import { checkNetworks, networkHandlers, reconcileNetworks } from './networks';
 import { activeRefresh, endRefresh, refreshHandlers } from './refresh';
 import { HttpError, notFound, type Session } from './state';
 
@@ -126,6 +127,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       checkProfile(s, b.cluster_configuration_profile_id);
       const version = b.launch_template_version ?? DEFAULT_VERSION;
       checkLaunch(s, b.launch_template_id, version, b.naming_template);
+      checkNetworks(s, b.network_interfaces, b.launch_template_id, version, b.name);
       checkGroupName(s, b.name);
       const at = s.now();
       const g: Group = {
@@ -146,12 +148,14 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
         health_check_grace_period: b.health_check_grace_period ?? 300,
         instance_maintenance_policy: b.instance_maintenance_policy ?? null,
         max_instance_lifetime: b.max_instance_lifetime || null,
+        network_interfaces: b.network_interfaces ?? [],
         id: s.uuid(),
         marked_for_deletion: false,
         created_at: at,
         updated_at: at,
       };
       s.groups.set(g.id, g);
+      reconcileNetworks(s, g);
       return ok(g, 201);
     },
     get_group: (s, r) => ok(group(s, r.params.group_id)),
@@ -183,8 +187,19 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
           (data.naming_template as string | undefined) ?? g.naming_template,
         );
       }
+      if (['network_interfaces', 'name', 'launch_template_id', 'launch_template_version'].some((k) => k in data)) {
+        checkNetworks(
+          s,
+          (data.network_interfaces as Group['network_interfaces']) ?? g.network_interfaces,
+          (data.launch_template_id as string | undefined) ?? g.launch_template_id,
+          (data.launch_template_version as string | undefined) ?? g.launch_template_version ?? DEFAULT_VERSION,
+          (data.name as string | undefined) ?? g.name,
+          g.id,
+        );
+      }
       if (typeof data.name === 'string') checkGroupName(s, data.name, g.id);
       Object.assign(g, data, { updated_at: s.now() });
+      reconcileNetworks(s, g);
       return ok(g);
     },
     delete_group: (s, r) => {
@@ -335,6 +350,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
     ...launchHandlers,
     ...lifecycleHandlers,
     ...balancingHandlers,
+    ...networkHandlers,
     ...refreshHandlers,
   };
 }

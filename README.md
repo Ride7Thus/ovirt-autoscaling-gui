@@ -12,7 +12,9 @@ oVirt WebAdmin UI for [ovirt-autoscaling](https://github.com/Ride7Thus/ovirt-aut
   scale-in protection of new instances; the health check (oVirt, or oVirt and
   load balancers) with its grace period and the instance maintenance policy
   (min / max healthy %: how unhealthy instances are replaced); the maximum
-  instance lifetime.
+  instance lifetime. Networks of a group: NICs of its VMs on networks of the
+  group, with security groups of ovirt-provider-ovn on external networks; the
+  vNIC profiles the service makes for them, current and former.
 - Instance refresh, like AWS: replace the instances of a group in batches
   (min / max healthy %, warmup, checkpoints, skip matching, protected
   instances), optionally with a new launch template version and auto

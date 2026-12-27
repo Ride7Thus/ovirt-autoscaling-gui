@@ -7,11 +7,14 @@ import { InstanceState, Muted, NameLink, Tag, VmStatus } from '../../components/
 import type { Column } from '../../components/ResourceList';
 import { useT, type T } from '../../i18n';
 import type { MessageKey } from '../../i18n/en';
+import { NetworkMark } from '../groups/GroupNetworks';
 
 export interface InstanceCtx {
   vms: Map<string, EngineVm>;
   groups: Map<string, Group>;
   launchTemplates: Map<string, LaunchTemplate>;
+  /** vNIC profiles of former networks or NICs (the instances of one group): their VMs are marked */
+  formerProfiles?: Set<string>;
 }
 
 const STATE_ORDER: Record<LifecycleState, number> = {
@@ -92,6 +95,7 @@ export function instanceColumns(ctx: InstanceCtx, t: T, which: ('state' | 'name'
           <InstanceState instance={i} />
           <ReplacementOf instance={i} ctx={ctx} />
           <RebalanceMark instance={i} />
+          <NetworkMark profileIds={i.vnic_profile_ids} former={ctx.formerProfiles} />
         </span>
       ),
       sort: (i) => STATE_ORDER[lifecycleState(i)],

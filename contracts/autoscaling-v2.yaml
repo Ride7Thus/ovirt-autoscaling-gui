@@ -529,7 +529,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '502':
-          description: The engine is not reachable
+          description: The engine or ovirt-provider-ovn could not be asked
           content:
             application/json:
               schema:
@@ -541,7 +541,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: An autoscaling group has the name (also one being deleted)
+          description: An autoscaling group has the name (also one being deleted), or a vNIC profile of
+            its name is on a network of the group
           content:
             application/json:
               schema:
@@ -709,6 +710,73 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Group'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/groups/{group_id}/vnic-profiles:
+    get:
+      tags:
+      - groups
+      summary: List Group Vnic Profiles
+      description: |-
+        The vNIC profiles the service keeps for the NICs of the group (network_interfaces): the
+        current ones, and those of a former network or NIC still used by VMs
+      operationId: list_group_vnic_profiles
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Group Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GroupVnicProfile'
+                title: Response List Group Vnic Profiles
         '401':
           description: No token, or the engine does not accept it
           content:
@@ -4743,6 +4811,15 @@ components:
               86400..31536000'
           - type: 'null'
           title: Max Instance Lifetime
+        network_interfaces:
+          items:
+            $ref: '#/components/schemas/NetworkInterface'
+          type: array
+          title: Network Interfaces
+          description: The service makes a vNIC profile asg-<group>-<nic> per NIC on its network, with
+            its security groups, and new VMs get it instead of the vNIC profile of the launch template.
+            Security groups changed here apply to the running VMs at once; VMs on a former network are
+            replaced by an instance refresh
         id:
           type: string
           format: uuid
@@ -4872,6 +4949,15 @@ components:
               86400..31536000'
           - type: 'null'
           title: Max Instance Lifetime
+        network_interfaces:
+          items:
+            $ref: '#/components/schemas/NetworkInterface'
+          type: array
+          title: Network Interfaces
+          description: The service makes a vNIC profile asg-<group>-<nic> per NIC on its network, with
+            its security groups, and new VMs get it instead of the vNIC profile of the launch template.
+            Security groups changed here apply to the running VMs at once; VMs on a former network are
+            replaced by an instance refresh
       type: object
       required:
       - name
@@ -5062,9 +5148,74 @@ components:
           - type: 'null'
           title: Max Instance Lifetime
           description: '0 or null: no limit'
+        network_interfaces:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/NetworkInterface'
+            type: array
+          - type: 'null'
+          title: Network Interfaces
+          description: 'All of them ([]: none; the vNIC profiles of the launch template again)'
       type: object
       title: GroupUpdate
       description: Only the fields given change
+    GroupVnicProfile:
+      properties:
+        nic:
+          type: string
+          title: Nic
+        network_id:
+          type: string
+          format: uuid
+          title: Network Id
+        vnic_profile_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Vnic Profile Id
+          description: null until it is made in the engine
+        name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Name
+          description: asg-<group>-<nic>
+        security_group_ids:
+          anyOf:
+          - items:
+              type: string
+              format: uuid
+            type: array
+          - type: 'null'
+          title: Security Group Ids
+          description: 'Of the profile; null: the default of the provider'
+        ports_security_group_ids:
+          anyOf:
+          - items:
+              type: string
+              format: uuid
+            type: array
+          - type: 'null'
+          title: Ports Security Group Ids
+          description: What the ports of the running VMs were last given (the profile applies at their
+            next start, the service changes them at once)
+        current:
+          type: boolean
+          title: Current
+          description: 'False: of a former network or NIC; removed once no VM uses it'
+        instances:
+          type: integer
+          title: Instances
+          description: Instances of the group launched with it
+          default: 0
+      type: object
+      required:
+      - nic
+      - network_id
+      - current
+      title: GroupVnicProfile
+      description: A vNIC profile the service keeps for a NIC of a group
     Info:
       properties:
         version:
@@ -5259,6 +5410,16 @@ components:
           title: Rebalance Recommended At
           description: Since when the instance is scheduled to be replaced (instance refresh, maximum
             instance lifetime)
+        vnic_profile_ids:
+          anyOf:
+          - additionalProperties:
+              type: string
+              format: uuid
+            type: object
+          - type: 'null'
+          title: Vnic Profile Ids
+          description: 'NIC name -> the vNIC profile of the group it was launched with (null: the group
+            named no NICs); a profile no longer current means a former network'
         created_at:
           type: string
           format: date-time
@@ -6483,6 +6644,37 @@ components:
       - termination-time
       title: MetadataSpot
       description: 'Like meta-data/spot/: while the instance is warned of its termination'
+    NetworkInterface:
+      properties:
+        nic:
+          type: string
+          maxLength: 50
+          minLength: 1
+          title: Nic
+          description: NIC name of the template or launch template version, e.g. nic1
+        network_id:
+          type: string
+          format: uuid
+          title: Network Id
+          description: An engine network of the cluster the VMs are launched in
+        security_group_ids:
+          anyOf:
+          - items:
+              type: string
+              format: uuid
+            type: array
+            minItems: 1
+          - type: 'null'
+          title: Security Group Ids
+          description: 'Security groups of ovirt-provider-ovn for the ports of the NIC (an external network
+            with port security); null: the default of the provider'
+      type: object
+      required:
+      - nic
+      - network_id
+      title: NetworkInterface
+      description: A NIC of the VMs of a group on a network of the group, like the subnets and security
+        groups in AWS
     NicConfiguration:
       properties:
         name:

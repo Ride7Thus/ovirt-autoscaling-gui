@@ -68,6 +68,9 @@ describe('bff', () => {
     expect(c.hosts.find((x: { name: string }) => x.name === 'host-04')).toMatchObject({ cluster: 'Staging', clusterId: staging });
     expect(c.instanceTypes.find((x: { name: string }) => x.name === 'XLarge')).toMatchObject({ cpus: 4, memoryMiB: 16384 });
     expect(c.vnicProfiles.find((x: { name: string }) => x.name === 'frontend')).toMatchObject({ network: 'prod-frontend' });
+    // networks of ovirt-provider-ovn are external (security groups apply on them)
+    expect(c.networks.find((x: { name: string }) => x.name === 'prod-frontend')).toMatchObject({ external: true });
+    expect(c.networks.find((x: { name: string }) => x.name === 'ovirtmgmt')).toMatchObject({ external: false });
     expect(c.affinityGroups.find((x: { name: string }) => x.name === 'k8s-spread')).toMatchObject({ cluster: 'Staging' });
     expect(c.affinityLabels.map((x: { name: string }) => x.name)).toEqual(['gpu', 'rack-a', 'ssd']);
     const templates = (await bff.inject({ method: 'GET', url: '/api/engine/templates', headers: auth })).json().templates;
@@ -96,6 +99,8 @@ describe('bff', () => {
     expect(pool.healthMonitorId).toBeTruthy();
     expect(pool.listenerIds).toEqual([c.listeners.find((x: { name: string }) => x.name === 'api-http').id]);
     expect(c.subnets.find((x: { id: string }) => x.id === api.vipSubnetId)).toMatchObject({ name: 'backend-v4', cidr: '10.20.0.0/24', network: 'prod-backend' });
+    expect(c.securityGroups.map((x: { name: string }) => x.name)).toEqual(['db-clients', 'Default', 'ssh-admin', 'web-http']);
+    expect(c.securityGroups.find((x: { name: string }) => x.name === 'web-http')).toMatchObject({ description: 'HTTP and HTTPS from anywhere' });
   });
   it('passes the refusal of the provider Keystone on', async () => {
     const r = await bff.inject({ method: 'GET', url: '/api/provider/catalog', headers: { 'x-auth-token': 'not-a-session' } });
@@ -109,6 +114,12 @@ describe('bff', () => {
     expect(r.statusCode).toBe(200);
     expect(r.json()).toMatchObject({ unavailable: ['subnets'], subnets: [] });
     expect(r.json().pools).toHaveLength(4);
+    // a session of its own: the BFF keeps the catalog of a token for a while
+    const other2 = (await mock.inject({ method: 'POST', url: '/__mock/sessions', payload: { scenario: 'default' } })).json().token;
+    await mock.inject({ method: 'POST', url: `/__mock/sessions/${other2}/faults`, payload: { op: 'provider:listSecurityGroups', status: 500 } });
+    const noGroups = await bff.inject({ method: 'GET', url: '/api/provider/catalog', headers: { 'x-auth-token': other2 } });
+    expect(noGroups.json()).toMatchObject({ unavailable: ['securityGroups'], securityGroups: [] });
+    expect(noGroups.json().subnets).not.toHaveLength(0);
     // the pools are needed (another BFF: this one keeps the catalog of the token)
     await mock.inject({ method: 'POST', url: `/__mock/sessions/${token}/faults`, payload: { op: 'provider:listPools', status: 500 } });
     const other = buildApp(loadConfig({ PROVIDER_KEYSTONE_URL: keystone, LOG_LEVEL: 'silent' }));
