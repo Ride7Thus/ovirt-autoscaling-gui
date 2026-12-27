@@ -80,6 +80,19 @@ describe('mock backend', () => {
     const r = await mock.inject({ method: 'POST', url: `/autoscaling/v2/groups/${id}/policies`, headers: { 'x-auth-token': dwh, 'content-type': 'application/json' }, payload: JSON.stringify(policy) });
     expect(r.statusCode).toBe(422);
     expect(r.json().detail).toMatch(/at least 2 minutes/);
+    const requests = await send('POST', `/v2/groups/${web}/policies`, { ...policy, metric_name: 'cpu_requests' });
+    expect(requests.statusCode).toBe(422);
+  });
+  it('keeps group names unique', async () => {
+    const batch = await groupId('batch-workers');
+    const taken = await send('PATCH', `/v2/groups/${batch}`, { name: 'web-frontend' });
+    expect(taken.statusCode).toBe(409);
+    expect(taken.json().detail).toBe('An autoscaling group named web-frontend exists');
+    const deleting = await send('PATCH', `/v2/groups/${batch}`, { name: 'legacy-api' });
+    expect(deleting.json().detail).toBe('An autoscaling group named legacy-api exists (being deleted)');
+    expect((await send('PATCH', `/v2/groups/${batch}`, { name: 'batch-workers', max_size: 9 })).statusCode).toBe(200);
+    const groups = (await get('/v2/groups')).json() as Record<string, unknown>[];
+    expect(groups.some((g) => 'kubernetes_node' in g)).toBe(false);
   });
   it('answers 404 with a body for unknown ids', async () => {
     const r = await get('/v2/groups/00000000-0000-4000-8000-000000000000');
@@ -97,10 +110,11 @@ describe('mock backend', () => {
     expect((await mock.inject({ method: 'GET', url: '/engine/ovirt-engine/api/vms?follow=nics', headers: { authorization: 'Bearer tok' } })).statusCode).toBe(400);
   });
   it('kept every answer inside the contract', async () => {
-    // the request outside the contract above is recorded; every answer fits it
+    // the requests outside the contract above (a profile, a policy on cpu_requests)
+    // are recorded; every answer fits it
     const v = (await violations()) as { kind: string }[];
     expect(v.filter((x) => x.kind === 'response')).toEqual([]);
-    expect(v.filter((x) => x.kind === 'request')).toHaveLength(1);
+    expect(v.filter((x) => x.kind === 'request')).toHaveLength(2);
   });
 });
 
@@ -211,6 +225,21 @@ describe('lifecycle', () => {
 
   beforeAll(async () => {
     tok = (await mock.inject({ method: 'POST', url: '/__mock/sessions', payload: { scenario: 'default' } })).json().token;
+  });
+
+  it('extends the wait of an instance by its heartbeat', async () => {
+    const batch = await group('batch-workers');
+    const [waiting] = (await instances(batch)).filter((i) => i.lifecycle_state === 'Pending:Wait');
+    const url = `/v2/instances/${waiting.instance_id}/record-lifecycle-action-heartbeat`;
+    const [before] = (await call('GET', `/v2/instances/${waiting.instance_id}/lifecycle-actions`)).json();
+    const r = await call('POST', url, {});
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ lifecycle_hook_name: 'register-cmdb', result: null });
+    expect(r.json().expires_at >= before.expires_at).toBe(true);
+    expect((await call('POST', url, { lifecycle_hook_name: 'other' })).statusCode).toBe(404);
+    const web = await group('web-frontend');
+    const inService = (await instances(web)).find((i) => i.lifecycle_state === 'InService')!;
+    expect((await call('POST', `/v2/instances/${inService.instance_id}/record-lifecycle-action-heartbeat`, {})).statusCode).toBe(404);
   });
 
   it('completes the action an instance waits for; it goes in service', async () => {

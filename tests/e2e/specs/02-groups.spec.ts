@@ -97,6 +97,32 @@ test.describe('Autoscaling groups', () => {
     await shot(page, S, '07-new-service-error');
   });
 
+  test('group names are unique', async ({ page, openApp }) => {
+    const token = await openApp('/groups');
+    await page.getByTestId('action-new').click();
+    const d = dialog(page, 'group');
+    await d.locator('#group-name').fill('web-frontend');
+    await expect(d.getByTestId('error-name')).toHaveText('Another group has this name');
+    await d.locator('#group-name').fill('legacy-api');
+    await expect(d.getByTestId('error-name')).toContainText('A group being deleted has this name');
+    await selectByText(d.locator('#group-lt'), 'batch-workers');
+    await selectByText(d.locator('#group-profile'), '8 vCPU');
+    await d.locator('#group-naming').fill('dup');
+    await expect(d.getByTestId('dialog-ok')).toBeDisabled();
+    await shot(page, S, '09-name-taken');
+    await d.getByTestId('dialog-cancel').click();
+
+    // its own name is fine; a name another session took meanwhile ends in 409
+    await selectRow(page, 'groups', 'batch-workers');
+    await page.getByTestId('action-edit').click();
+    await expect(d.getByTestId('error-name')).toHaveCount(0);
+    await d.locator('#group-name').fill('batch-v2');
+    await injectFault(token, 'asg:update_group', 409, 'An autoscaling group named batch-v2 exists');
+    await d.getByTestId('dialog-ok').click();
+    await expect(d.getByTestId('dialog-error')).toContainText('An autoscaling group named batch-v2 exists');
+    await expect(d.getByTestId('dialog-error')).toContainText('409');
+  });
+
   test('edit sends only what changed', async ({ page, openApp }) => {
     const token = await openApp('/groups');
     await selectRow(page, 'groups', 'batch-workers');

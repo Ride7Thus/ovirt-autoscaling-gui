@@ -3,7 +3,8 @@
 //     in oVirt but leaves the group; only an instance in service
 //   Scale-in protection (POST .../set-protection, like AWS SetInstanceProtection)
 //   Complete lifecycle action (POST .../complete-lifecycle-action, like AWS
-//     CompleteLifecycleAction by instance id) for an instance waiting for hooks
+//     CompleteLifecycleAction by instance id) for an instance waiting for hooks,
+//     and Extend (POST .../record-lifecycle-action-heartbeat) of its wait
 //   Set health (POST .../set-health, like AWS SetInstanceHealth): Unhealthy
 //     replaces the instance by the maintenance policy of its group
 //   Enter / exit standby (like AWS EnterStandby / ExitStandby)
@@ -16,6 +17,7 @@ import { keys, nameOf, useApiMutation, useInstanceActions } from '../../app/data
 import { formatTime } from '../../app/format';
 import { Muted, Tag } from '../../components/Bits';
 import { FormModal } from '../../components/Dialogs';
+import { useNotify } from '../../components/Notifications';
 import { ResourceList, type Column } from '../../components/ResourceList';
 import { useT, type T } from '../../i18n';
 import type { MessageKey } from '../../i18n/en';
@@ -284,10 +286,25 @@ function ActionResult({ a, t }: { a: LifecycleAction; t: T }) {
 /** Lifecycle actions of an instance: which hooks it waits for, and how the others ended. */
 export function InstanceActionsTab({ instance, name }: { instance: Instance; name: string }) {
   const { t } = useT();
+  const api = useApi();
+  const notify = useNotify();
   const actions = useInstanceActions(instance.instance_id);
   const [complete, setComplete] = useState(false);
   const state = lifecycleState(instance);
-  const waiting = (actions.data ?? []).some((a) => !a.result);
+  const open = (actions.data ?? []).filter((a) => !a.result);
+  const waiting = open.length > 0;
+  // the selected open action, or the only one
+  const toExtend = (selected: LifecycleAction | undefined) => (selected && !selected.result ? selected : open.length === 1 ? open[0] : undefined);
+  const heartbeat = useApiMutation(
+    async (a: LifecycleAction) =>
+      (
+        await api.asg.POST('/v2/instances/{vm_id}/record-lifecycle-action-heartbeat', {
+          params: { path: { vm_id: instance.instance_id } },
+          body: { lifecycle_hook_name: a.lifecycle_hook_name },
+        })
+      ).data!,
+    { invalidate: [keys.actions], success: (_a, done) => t('action.extended', { hook: done.lifecycle_hook_name, name, time: formatTime(done.expires_at) }) },
+  );
   const columns: Column<LifecycleAction>[] = [
     { key: 'hook', title: t('action.hook'), render: (a) => a.lifecycle_hook_name, sort: (a) => a.lifecycle_hook_name, nowrap: true },
     { key: 'transition', title: t('hook.transition'), render: (a) => transitionLabel(a.transition, t), sort: (a) => a.transition },
@@ -311,11 +328,28 @@ export function InstanceActionsTab({ instance, name }: { instance: Instance; nam
         emptyTitle={t('action.empty')}
         emptyBody={t('action.emptyBody')}
         defaultSort={{ key: 'started', dir: 'asc' }}
-        actions={() => (
-          <Button variant="secondary" isDisabled={!waiting || (state !== 'Pending:Wait' && state !== 'Terminating:Wait')} onClick={() => setComplete(true)} data-testid="action-complete">
-            {t('action.complete')}
-          </Button>
-        )}
+        actions={(selected) => {
+          const extend = toExtend(selected);
+          return (
+            <>
+              <Button variant="secondary" isDisabled={!waiting || (state !== 'Pending:Wait' && state !== 'Terminating:Wait')} onClick={() => setComplete(true)} data-testid="action-complete">
+                {t('action.complete')}
+              </Button>
+              <Button
+                variant="secondary"
+                isDisabled={!extend || heartbeat.isPending}
+                onClick={() =>
+                  extend &&
+                  heartbeat.mutateAsync(extend).catch((e) => notify.error(t('action.extendFailed', { hook: extend.lifecycle_hook_name, error: e instanceof Error ? e.message : String(e) })))
+                }
+                title={t(open.length > 1 && !extend ? 'action.extendSelect' : 'action.extendHelp')}
+                data-testid="action-extend"
+              >
+                {t('action.extend')}
+              </Button>
+            </>
+          );
+        }}
       />
       {complete && <CompleteActionDialog instance={instance} name={name} onClose={() => setComplete(false)} />}
     </>

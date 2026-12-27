@@ -42,9 +42,9 @@ the changed images before committing.
 
 ## Mock backend
 
-`packages/mock-backend` answers like ovirt-autoscaling 2.0: the same 404, 409
+`packages/mock-backend` answers like ovirt-autoscaling 2.1: the same 404, 409
 and 422 messages, the cooldown of `set-desired-capacity`, profiles in use,
-groups being deleted, the launch template rules (immutable versions,
+groups being deleted, unique group names, the launch template rules (immutable versions,
 `$Default`/`$Latest`, versions in use cannot be removed, engine IDs checked
 against the fake engine, init scripts parsed) and the lifecycle (hooks and
 their actions, termination notice, detach, protection, notification targets,

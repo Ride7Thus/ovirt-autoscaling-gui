@@ -143,6 +143,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/instances/{vm_id}/record-lifecycle-action-heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Instance Lifecycle Action Heartbeat
+         * @description Like AWS RecordLifecycleActionHeartbeat with the instance id instead of the token: the
+         *     heartbeat timeout of the open action starts again (never past its global timeout). For a
+         *     client that did not get the message of the hook, e.g. to extend a long drain
+         */
+        post: operations["record_instance_lifecycle_action_heartbeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/info": {
         parameters: {
             query?: never;
@@ -170,7 +192,10 @@ export interface paths {
         /** List Groups */
         get: operations["list_groups"];
         put?: never;
-        /** Create Group */
+        /**
+         * Create Group
+         * @description The name is unique: a repeated request gets 409 instead of making a second group
+         */
         post: operations["create_group"];
         delete?: never;
         options?: never;
@@ -442,8 +467,9 @@ export interface paths {
          *     scaled down by exactly this VM.
          *
          *     - gracefully (force=false): an instance in service gets the termination notice of its group,
-         *       then the terminating lifecycle hooks run, a Kubernetes node is drained and the VM deleted
-         *     - force=true: the VM is deleted right away, without notice, hooks and drain
+         *       then its load balancer members drain, the terminating lifecycle hooks run and the VM is deleted
+         *     - force=true: the VM is deleted right away, without notice, drain and hooks; like every
+         *       removal, it ends with autoscaling:EC2_INSTANCE_TERMINATE to the targets of the group
          *     - decrement_desired_capacity=true: desired_capacity is lowered by one (409 at min_size);
          *       otherwise the group launches a replacement
          *
@@ -488,8 +514,8 @@ export interface paths {
         put?: never;
         /**
          * Detach Instance
-         * @description Like AWS DetachInstances: the VM keeps running in oVirt but leaves the group (a
-         *     Kubernetes node is not touched, no lifecycle hooks run). Only an instance in service.
+         * @description Like AWS DetachInstances: the VM keeps running in oVirt but leaves the group (no
+         *     lifecycle hooks run). Only an instance in service.
          *     Answers the instance as it was; an instance in load balancer pools is Detaching until its
          *     members have drained for the deregistration delay and are deleted.
          */
@@ -1128,11 +1154,6 @@ export interface components {
              */
             soft_scale_down_enabled?: boolean;
             /**
-             * Kubernetes Node
-             * @default false
-             */
-            kubernetes_node?: boolean;
-            /**
              * Termination Notice Seconds
              * @description Seconds between the termination warning and the termination: 0 (no warning) or 60..3600
              * @default 120
@@ -1184,7 +1205,10 @@ export interface components {
         };
         /** GroupCreate */
         GroupCreate: {
-            /** Name */
+            /**
+             * Name
+             * @description Unique among the groups
+             */
             name: string;
             /**
              * Launch Template Id
@@ -1225,11 +1249,6 @@ export interface components {
              * @default true
              */
             soft_scale_down_enabled?: boolean;
-            /**
-             * Kubernetes Node
-             * @default false
-             */
-            kubernetes_node?: boolean;
             /**
              * Termination Notice Seconds
              * @description Seconds between the termination warning and the termination: 0 (no warning) or 60..3600
@@ -1298,7 +1317,10 @@ export interface components {
          * @description Only the fields given change
          */
         GroupUpdate: {
-            /** Name */
+            /**
+             * Name
+             * @description Unique among the groups
+             */
             name?: string | null;
             /** Launch Template Id */
             launch_template_id?: string | null;
@@ -1322,8 +1344,6 @@ export interface components {
             } | null;
             /** Soft Scale Down Enabled */
             soft_scale_down_enabled?: boolean | null;
-            /** Kubernetes Node */
-            kubernetes_node?: boolean | null;
             /** Termination Notice Seconds */
             termination_notice_seconds?: number | null;
             /** New Instances Protected From Scale In */
@@ -1493,6 +1513,14 @@ export interface components {
              */
             should_respect_grace_period?: boolean;
         };
+        /** InstanceLifecycleActionHeartbeat */
+        InstanceLifecycleActionHeartbeat: {
+            /**
+             * Lifecycle Hook Name
+             * @description Needed when the instance waits for several hooks
+             */
+            lifecycle_hook_name?: string | null;
+        };
         /** InstanceLifecycleActionResult */
         InstanceLifecycleActionResult: {
             /**
@@ -1541,7 +1569,7 @@ export interface components {
             lifecycle: components["schemas"]["MetadataLifecycle"];
             /**
              * Cloud-Init
-             * @description A cloud-init part that installs the lifecycle helper (cloud-init guests, lifecycle_helper of the launch template version); ovirt-ovn-metadata-agent applies it as vendor data
+             * @description A cloud-init part, a shell script, that installs the lifecycle helper (cloud-init guests, lifecycle_helper of the launch template version); ovirt-ovn-metadata-agent applies it as vendor data
              */
             "cloud-init"?: string | null;
         };
@@ -1992,7 +2020,7 @@ export interface components {
          * LifecycleHookCreate
          * @description Like an AWS lifecycle hook. Instances wait in Pending:Wait (launching: after the VM got its
          *     address, before it is in service) or Terminating:Wait (terminating: after the termination
-         *     notice, before a Kubernetes node is drained and the VM deleted) until the action is
+         *     notice and the load balancer drain, before the VM is deleted) until the action is
          *     completed, or its heartbeat timeout runs out (then default_result applies). ABANDON of a
          *     launching action deletes the VM; the group launches another one.
          */
@@ -2391,7 +2419,7 @@ export interface components {
             ca_file?: string | null;
             /**
              * Secret
-             * @description Webhook HMAC key, AWS secret access key or AMQP password; never read back
+             * @description Webhook HMAC key, AWS secret access key or AMQP password; stored encrypted, never read back
              */
             secret?: string | null;
         };
@@ -2456,7 +2484,7 @@ export interface components {
              * Metric Name
              * @enum {string}
              */
-            metric_name: "cpu" | "ram" | "cpu_requests" | "ram_requests";
+            metric_name: "cpu" | "ram";
             /**
              * Comparison Operator
              * @description '>' / '>=' scale up, '<' / '<=' scale down
@@ -2508,7 +2536,7 @@ export interface components {
              * Metric Name
              * @enum {string}
              */
-            metric_name: "cpu" | "ram" | "cpu_requests" | "ram_requests";
+            metric_name: "cpu" | "ram";
             /**
              * Comparison Operator
              * @description '>' / '>=' scale up, '<' / '<=' scale down
@@ -2534,7 +2562,7 @@ export interface components {
         /** PolicyUpdate */
         PolicyUpdate: {
             /** Metric Name */
-            metric_name?: ("cpu" | "ram" | "cpu_requests" | "ram_requests") | null;
+            metric_name?: ("cpu" | "ram") | null;
             /** Comparison Operator */
             comparison_operator?: (">" | ">=" | "<" | "<=") | null;
             /** Threshold */
@@ -3041,6 +3069,95 @@ export interface operations {
             };
         };
     };
+    record_instance_lifecycle_action_heartbeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstanceLifecycleActionHeartbeat"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LifecycleAction"];
+                };
+            };
+            /** @description No token, or neither the engine nor the instance accepts it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user may not do this, or the token is the one of another instance */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Already completed, or several hooks wait: name one */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_info: {
         parameters: {
             query?: never;
@@ -3204,6 +3321,15 @@ export interface operations {
             };
             /** @description The user is not allowed to manage autoscaling */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An autoscaling group has the name (also one being deleted) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3443,7 +3569,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The launch template cannot change while an instance refresh has not ended */
+            /** @description Another autoscaling group has the name (nothing changes), or the launch template cannot change while an instance refresh has not ended */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7206,6 +7332,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description A secret is given, but the service has no key to encrypt it with ([DATABASE] secret-key-file) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description The engine did not answer in time */
             504: {
                 headers: {
@@ -7447,6 +7582,15 @@ export interface operations {
             };
             /** @description The engine is not reachable */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A secret is given, but the service has no key to encrypt it with ([DATABASE] secret-key-file) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

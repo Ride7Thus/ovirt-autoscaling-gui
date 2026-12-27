@@ -1,5 +1,6 @@
 // Scenarios of the mock: the data a fresh session starts with.
-//   default  five groups (metrics, manual, Kubernetes, one being deleted, one
+//   default  five groups (metrics, manual, Kubernetes workers whose client
+//            drains them in a hook, one being deleted, one
 //            behind a load balancer), instances in every lifecycle state (one
 //            under the termination notice, one protected from scale in, one
 //            unhealthy and its replacement, one in standby), policies, three
@@ -116,15 +117,14 @@ function profile(s: Session, cpu_max: number, ram_max: number): string {
   return p.id;
 }
 
-type GroupSeed = Omit<Group, 'id' | 'created_at' | 'updated_at' | 'marked_for_deletion' | 'soft_scale_down_enabled' | 'kubernetes_node' | 'tags'> &
-  Partial<Pick<Group, 'marked_for_deletion' | 'soft_scale_down_enabled' | 'kubernetes_node' | 'tags'>>;
+type GroupSeed = Omit<Group, 'id' | 'created_at' | 'updated_at' | 'marked_for_deletion' | 'soft_scale_down_enabled' | 'tags'> &
+  Partial<Pick<Group, 'marked_for_deletion' | 'soft_scale_down_enabled' | 'tags'>>;
 
 function group(s: Session, g: GroupSeed, ids?: { id: string; at: string }): Group {
   const at = ids?.at ?? s.now(30);
   const full: Group = {
     tags: {},
     soft_scale_down_enabled: true,
-    kubernetes_node: false,
     marked_for_deletion: false,
     termination_notice_seconds: 120,
     new_instances_protected_from_scale_in: false,
@@ -555,8 +555,8 @@ export function seed(s: Session, scenario: string) {
     max_size: 6,
     desired_capacity: 2,
     naming_template: 'k8s-wrk',
-    scaling_mode: 'metrics',
-    kubernetes_node: true,
+    // a Kubernetes service sets the capacity and drains its nodes in the hook drain-node
+    scaling_mode: 'manual',
     tags: { 'kubernetes.io/cluster': 'staging' },
   });
   const legacy = group(s, {
@@ -589,8 +589,6 @@ export function seed(s: Session, scenario: string) {
   policy(s, webGroup, { metric_name: 'cpu', comparison_operator: '>', threshold: 75, evaluation_period: 5, adjustment_value: 2 });
   policy(s, webGroup, { metric_name: 'cpu', comparison_operator: '<', threshold: 25, evaluation_period: 10, adjustment_value: 1 });
   policy(s, webGroup, { metric_name: 'ram', comparison_operator: '>=', threshold: 85, evaluation_period: 5, adjustment_value: 1 });
-  policy(s, k8s, { metric_name: 'cpu_requests', comparison_operator: '>=', threshold: 80, evaluation_period: 3, adjustment_value: 1 });
-  policy(s, k8s, { metric_name: 'ram_requests', comparison_operator: '<', threshold: 30, evaluation_period: 15, adjustment_value: 1 });
   lifecycleSeed(s, { web: webGroup, batch, k8s, legacy });
   balancingSeed(s, legacyLt, large);
   refreshSeed(s, webGroup, batch);

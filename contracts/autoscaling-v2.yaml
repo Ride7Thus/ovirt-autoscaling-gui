@@ -8,7 +8,7 @@ info:
     Every /v2 path but POST /v2/tokens needs an SSO token of the engine, as
     'Authorization: Bearer <token>' or 'X-Auth-Token: <token>', of a user the [AUTH] auth-plugin
     allows. /healthz and /metrics are open (probes, Prometheus).
-  version: 2.0.0.dev0
+  version: 2.1.0
 paths:
   /healthz:
     get:
@@ -316,6 +316,83 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /v2/instances/{vm_id}/record-lifecycle-action-heartbeat:
+    post:
+      tags:
+      - lifecycle
+      summary: Record Instance Lifecycle Action Heartbeat
+      description: |-
+        Like AWS RecordLifecycleActionHeartbeat with the instance id instead of the token: the
+        heartbeat timeout of the open action starts again (never past its global timeout). For a
+        client that did not get the message of the hook, e.g. to extend a long drain
+      operationId: record_instance_lifecycle_action_heartbeat
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: vm_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Vm Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstanceLifecycleActionHeartbeat'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LifecycleAction'
+        '401':
+          description: No token, or neither the engine nor the instance accepts it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user may not do this, or the token is the one of another instance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 'Already completed, or several hooks wait: name one'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /v2/info:
     get:
       tags:
@@ -417,6 +494,7 @@ paths:
       tags:
       - groups
       summary: Create Group
+      description: 'The name is unique: a repeated request gets 409 instead of making a second group'
       operationId: create_group
       requestBody:
         content:
@@ -458,6 +536,12 @@ paths:
                 $ref: '#/components/schemas/Error'
         '504':
           description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: An autoscaling group has the name (also one being deleted)
           content:
             application/json:
               schema:
@@ -593,7 +677,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: The launch template cannot change while an instance refresh has not ended
+          description: Another autoscaling group has the name (nothing changes), or the launch template
+            cannot change while an instance refresh has not ended
           content:
             application/json:
               schema:
@@ -2123,8 +2208,9 @@ paths:
         scaled down by exactly this VM.
 
         - gracefully (force=false): an instance in service gets the termination notice of its group,
-          then the terminating lifecycle hooks run, a Kubernetes node is drained and the VM deleted
-        - force=true: the VM is deleted right away, without notice, hooks and drain
+          then its load balancer members drain, the terminating lifecycle hooks run and the VM is deleted
+        - force=true: the VM is deleted right away, without notice, drain and hooks; like every
+          removal, it ends with autoscaling:EC2_INSTANCE_TERMINATE to the targets of the group
         - decrement_desired_capacity=true: desired_capacity is lowered by one (409 at min_size);
           otherwise the group launches a replacement
 
@@ -2281,8 +2367,8 @@ paths:
       - instances
       summary: Detach Instance
       description: |-
-        Like AWS DetachInstances: the VM keeps running in oVirt but leaves the group (a
-        Kubernetes node is not touched, no lifecycle hooks run). Only an instance in service.
+        Like AWS DetachInstances: the VM keeps running in oVirt but leaves the group (no
+        lifecycle hooks run). Only an instance in service.
         Answers the instance as it was; an instance in load balancer pools is Detaching until its
         members have drained for the deregistration delay and are deleted.
       operationId: detach_instance
@@ -3768,6 +3854,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '503':
+          description: A secret is given, but the service has no key to encrypt it with ([DATABASE] secret-key-file)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
       security:
       - HTTPBearer: []
       - APIKeyHeader: []
@@ -3900,6 +3992,12 @@ paths:
                 $ref: '#/components/schemas/Error'
         '409':
           description: The name is taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: A secret is given, but the service has no key to encrypt it with ([DATABASE] secret-key-file)
           content:
             application/json:
               schema:
@@ -4603,10 +4701,6 @@ components:
           type: boolean
           title: Soft Scale Down Enabled
           default: true
-        kubernetes_node:
-          type: boolean
-          title: Kubernetes Node
-          default: false
         termination_notice_seconds:
           type: integer
           maximum: 3600.0
@@ -4682,8 +4776,10 @@ components:
       properties:
         name:
           type: string
+          maxLength: 255
           minLength: 1
           title: Name
+          description: Unique among the groups
         launch_template_id:
           type: string
           format: uuid
@@ -4734,10 +4830,6 @@ components:
           type: boolean
           title: Soft Scale Down Enabled
           default: true
-        kubernetes_node:
-          type: boolean
-          title: Kubernetes Node
-          default: false
         termination_notice_seconds:
           type: integer
           maximum: 3600.0
@@ -4854,9 +4946,11 @@ components:
         name:
           anyOf:
           - type: string
+            maxLength: 255
             minLength: 1
           - type: 'null'
           title: Name
+          description: Unique among the groups
         launch_template_id:
           anyOf:
           - type: string
@@ -4924,11 +5018,6 @@ components:
           - type: boolean
           - type: 'null'
           title: Soft Scale Down Enabled
-        kubernetes_node:
-          anyOf:
-          - type: boolean
-          - type: 'null'
-          title: Kubernetes Node
         termination_notice_seconds:
           anyOf:
           - type: integer
@@ -5200,6 +5289,19 @@ components:
       - health_status
       title: InstanceHealth
       description: Like AWS SetInstanceHealth
+    InstanceLifecycleActionHeartbeat:
+      properties:
+        lifecycle_hook_name:
+          anyOf:
+          - type: string
+            maxLength: 255
+            minLength: 1
+            pattern: ^[A-Za-z0-9\-_/.]+$
+          - type: 'null'
+          title: Lifecycle Hook Name
+          description: Needed when the instance waits for several hooks
+      type: object
+      title: InstanceLifecycleActionHeartbeat
     InstanceLifecycleActionResult:
       properties:
         result:
@@ -5269,8 +5371,9 @@ components:
           - type: string
           - type: 'null'
           title: Cloud-Init
-          description: A cloud-init part that installs the lifecycle helper (cloud-init guests, lifecycle_helper
-            of the launch template version); ovirt-ovn-metadata-agent applies it as vendor data
+          description: A cloud-init part, a shell script, that installs the lifecycle helper (cloud-init
+            guests, lifecycle_helper of the launch template version); ovirt-ovn-metadata-agent applies
+            it as vendor data
       type: object
       required:
       - autoscaling
@@ -6006,7 +6109,7 @@ components:
       description: |-
         Like an AWS lifecycle hook. Instances wait in Pending:Wait (launching: after the VM got its
         address, before it is in service) or Terminating:Wait (terminating: after the termination
-        notice, before a Kubernetes node is drained and the VM deleted) until the action is
+        notice and the load balancer drain, before the VM is deleted) until the action is
         completed, or its heartbeat timeout runs out (then default_result applies). ABANDON of a
         launching action deletes the VM; the group launches another one.
     LifecycleHookUpdate:
@@ -6584,7 +6687,8 @@ components:
             maxLength: 4096
           - type: 'null'
           title: Secret
-          description: Webhook HMAC key, AWS secret access key or AMQP password; never read back
+          description: Webhook HMAC key, AWS secret access key or AMQP password; stored encrypted, never
+            read back
       type: object
       required:
       - name
@@ -6716,8 +6820,6 @@ components:
           enum:
           - cpu
           - ram
-          - cpu_requests
-          - ram_requests
           title: Metric Name
         comparison_operator:
           type: string
@@ -6779,8 +6881,6 @@ components:
           enum:
           - cpu
           - ram
-          - cpu_requests
-          - ram_requests
           title: Metric Name
         comparison_operator:
           type: string
@@ -6824,8 +6924,6 @@ components:
             enum:
             - cpu
             - ram
-            - cpu_requests
-            - ram_requests
           - type: 'null'
           title: Metric Name
         comparison_operator:
@@ -7028,6 +7126,6 @@ components:
     APIKeyHeader:
       type: apiKey
       description: SSO token of the engine; on /v2/instances/{vm_id}/metadata and complete-lifecycle-action
-        also the instance token of that VM
+        / record-lifecycle-action-heartbeat also the instance token of that VM
       in: header
       name: X-Auth-Token
