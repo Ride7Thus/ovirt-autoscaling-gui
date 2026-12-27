@@ -14,6 +14,7 @@
 //            (the engine has templates)
 //   dwh      default with the DWH metrics source (policies of 2 minutes at least)
 //   standby  default on a controller that is not the leader
+//   admin-user  default with the service working in the engine as admin@internal
 import {
   instanceName,
   type ClusterProfile,
@@ -32,7 +33,7 @@ import { addLaunchTemplate, addVersion, initKind } from './launch';
 import { addActivity, addTarget, LAUNCHING, startAction, TERMINATING } from './lifecycle';
 import type { EngineTemplateRec, EngineVmRec, Session } from './state';
 
-export const SCENARIOS = ['default', 'empty', 'dwh', 'standby'] as const;
+export const SCENARIOS = ['default', 'empty', 'dwh', 'standby', 'admin-user'] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
 type TemplateExtra = Pick<EngineTemplateRec, 'os' | 'diskGb' | 'init'>;
@@ -473,6 +474,7 @@ export function seed(s: Session, scenario: string) {
   if (scenario === 'empty') return;
   if (scenario === 'dwh') s.metricsSource = 'dwh';
   if (scenario === 'standby') s.controller = { healthy: true, leader: false };
+  if (scenario === 'admin-user') s.engineUser = 'admin@internal';
 
   const eng = (kind: Parameters<Session['engineId']>[0], name: string) => s.engineId(kind, name)!;
   const webLt = addLaunchTemplate(

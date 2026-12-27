@@ -14,7 +14,16 @@ test.describe('Service info', () => {
     await expect(ui).toContainText('0.1.0-test');
     await expect(ui).toContainText('1a2b3c4');
     await expect(page.getByTestId('engine-state')).toContainText('available (5 templates)');
+    await expect(page.getByTestId('engine-user')).toHaveText('ovirt-autoscaling@internal');
+    await expect(page.getByTestId('engine-user-admin')).toHaveCount(0);
     await shot(page, S, '01-service-info');
+  });
+
+  test('the service works as the engine administrator', async ({ page, openApp }) => {
+    await openApp('/service', { scenario: 'admin-user' });
+    await expect(page.getByTestId('engine-user')).toHaveText('admin@internal');
+    await expect(page.getByTestId('engine-user-admin')).toContainText('ovirt-autoscaling-setup engine-user');
+    await shot(page, S, '05-engine-admin');
   });
 
   test('DWH metrics', async ({ page, openApp }) => {

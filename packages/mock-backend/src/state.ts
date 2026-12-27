@@ -160,6 +160,8 @@ export class Session {
   /** the VMs a refresh replaces (instance_ids of the service: not in the API) */
   refreshInstances = new Map<string, string[]>();
   metricsSource: 'prometheus' | 'dwh' = 'prometheus';
+  /** [OVIRT] username of the service */
+  engineUser = 'ovirt-autoscaling@internal';
   controller = { healthy: true, leader: true };
   faults: Fault[] = [];
   private rnd: () => number;

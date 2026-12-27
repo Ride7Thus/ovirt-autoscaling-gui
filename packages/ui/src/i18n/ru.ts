@@ -798,6 +798,9 @@ export const ru: Partial<Record<MessageKey, string>> = {
   'service.metricsSource': 'Источник метрик',
   'service.minPeriod': 'Мин. период оценки',
   'service.authPlugin': 'Авторизация',
+  'service.engineUser': 'Пользователь движка',
+  'service.engineUserAdmin':
+    'Сервис работает в движке как администратор. Дайте ему своего пользователя только с нужными правами: выполните ovirt-autoscaling-setup engine-user на хосте движка и перезапустите ovirt-autoscaling.',
   'service.commit': 'Коммит',
   'service.buildDate': 'Сборка',
   'service.engineApi': 'API движка',

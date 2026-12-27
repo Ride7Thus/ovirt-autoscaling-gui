@@ -174,6 +174,8 @@ systemctl enable %{service}.service >/dev/null 2>&1 || :
 - Lifecycle actions of an instance: Extend wait (record-lifecycle-action-heartbeat)
 - Notification targets: secrets are stored encrypted; 503 of a service
   without its secret key is shown
+- Service info: the engine user of the service, with a warning while it is
+  admin@internal (ovirt-autoscaling-setup engine-user)
 
 * Sat Dec 26 2026 Ride7Thus <dred924@gmail.com> - 0.5.0-1
 - Launch template versions: the lifecycle helper of the instance metadata (on by default)

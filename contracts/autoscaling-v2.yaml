@@ -5083,6 +5083,13 @@ components:
         auth_plugin:
           type: string
           title: Auth Plugin
+        engine_user:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Engine User
+          description: The engine user the service works as ([OVIRT] username); `ovirt-autoscaling-setup
+            engine-user` makes one of its own
         controller:
           $ref: '#/components/schemas/ControllerInfo'
       type: object
@@ -5091,6 +5098,7 @@ components:
       - metrics_source
       - min_evaluation_period
       - auth_plugin
+      - engine_user
       - controller
       title: Info
     Initialization:

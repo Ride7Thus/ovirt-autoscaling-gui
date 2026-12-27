@@ -34,7 +34,11 @@ describe('mock backend', () => {
     expect(bad.statusCode).toBe(401);
     const good = await mock.inject({ method: 'POST', url: '/autoscaling/v2/tokens', headers: { 'content-type': 'application/json' }, payload: JSON.stringify({ username: 'admin@internal', password: 'x' }) });
     expect(good.statusCode).toBe(201);
-    expect((await get('/v2/info', { 'x-auth-token': good.json().token })).json()).toMatchObject({ metrics_source: 'prometheus', controller: { leader: true } });
+    expect((await get('/v2/info', { 'x-auth-token': good.json().token })).json()).toMatchObject({
+      metrics_source: 'prometheus',
+      engine_user: 'ovirt-autoscaling@internal',
+      controller: { leader: true },
+    });
   });
   it('rejects requests outside the contract with 422 and a list', async () => {
     const r = await send('POST', '/v2/cluster-profiles', { cpu_max: 0, ram_max: 8 });
