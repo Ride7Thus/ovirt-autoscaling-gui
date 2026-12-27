@@ -106,10 +106,21 @@ of these ways:
 dnf install ./ovirt-autoscaling-ui-image-<version>-1.el9.x86_64.rpm
 # built on the host from the sources (tags :<version> and :latest)
 make image ENGINE=podman            # or ENGINE=docker
-# pulled from your registry and tagged with the local name
-podman pull <registry>/ovirt-autoscaling-ui:<version>
-podman tag <registry>/ovirt-autoscaling-ui:<version> ovirt-autoscaling-ui:<version>
+# pulled from GitHub Container Registry and tagged with the local name
+podman pull ghcr.io/ride7thus/ovirt-autoscaling-ui:<version>
+podman tag ghcr.io/ride7thus/ovirt-autoscaling-ui:<version> ovirt-autoscaling-ui:<version>
+# (docker: the same with docker pull / docker tag)
 ```
+
+Images in `ghcr.io/ride7thus/ovirt-autoscaling-ui` (linux/amd64 and
+linux/arm64):
+
+| Tag | Image |
+|---|---|
+| `<version>`, for example `0.5.0` | the release `v<version>` |
+| `<major>.<minor>`, for example `0.5` | the latest release of that line |
+| `latest` | the latest release |
+| `master`, `sha-<commit>` | the current `master`, not a release |
 
 ## Updating the UI
 

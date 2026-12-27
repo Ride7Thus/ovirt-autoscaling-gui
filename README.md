@@ -54,6 +54,10 @@ All screenshots: [screenshots/index.html](screenshots/index.html).
 - [docs/install.md](docs/install.md) — packages, installation, configuration
 - [docs/architecture.md](docs/architecture.md) — plugin, BFF, token handshake, contract
 - [docs/development.md](docs/development.md) — `make dev`, tests, screenshots
+- [Maintainers.md](Maintainers.md) — contributing and releases
+
+Releases with the RPMs: [GitHub releases](https://github.com/Ride7Thus/ovirt-autoscaling-gui/releases);
+image: `ghcr.io/ride7thus/ovirt-autoscaling-ui`.
 
 ## License
 
