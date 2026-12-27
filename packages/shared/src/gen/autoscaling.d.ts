@@ -1376,6 +1376,11 @@ export interface components {
             min_evaluation_period: number;
             /** Auth Plugin */
             auth_plugin: string;
+            /**
+             * Engine User
+             * @description The engine user the service works as ([OVIRT] username); `ovirt-autoscaling-setup engine-user` makes one of its own
+             */
+            engine_user: string | null;
             controller: components["schemas"]["ControllerInfo"];
         };
         /**

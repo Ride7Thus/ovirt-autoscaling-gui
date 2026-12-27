@@ -111,6 +111,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
         metrics_source: s.metricsSource,
         min_evaluation_period: s.minEvaluationPeriod,
         auth_plugin: 'role',
+        engine_user: s.engineUser,
         controller: { ...s.controller },
       }),
 

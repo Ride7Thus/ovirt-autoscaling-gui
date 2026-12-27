@@ -811,6 +811,9 @@ export const en = {
   'service.metricsSource': 'Metrics source',
   'service.minPeriod': 'Min evaluation period',
   'service.authPlugin': 'Authorization',
+  'service.engineUser': 'Engine user',
+  'service.engineUserAdmin':
+    'The service works in the engine as the administrator. Give it a user of its own with only the permissions it needs: run ovirt-autoscaling-setup engine-user on the engine host, then restart ovirt-autoscaling.',
   'service.commit': 'Commit',
   'service.buildDate': 'Built',
   'service.engineApi': 'Engine API',

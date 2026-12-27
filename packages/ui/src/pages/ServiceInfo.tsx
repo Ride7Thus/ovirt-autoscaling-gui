@@ -1,7 +1,7 @@
 // Service info: the autoscaling service (GET /v2/info), its controller, the
 // engine API and ovirt-provider-ovn as the BFF reaches them, and the version
 // of this UI.
-import { Card, CardBody, CardTitle, Grid, GridItem, PageSection } from '@patternfly/react-core';
+import { Alert, Card, CardBody, CardTitle, Grid, GridItem, PageSection } from '@patternfly/react-core';
 import { useCapabilities } from '../app/capabilities';
 import { useInfo, useProviderCatalog, useTemplates } from '../app/data';
 import { formatTime } from '../app/format';
@@ -11,6 +11,11 @@ import { PageHeader } from '../components/PageHeader';
 import { ErrorAlert, Loading } from '../components/States';
 import { useT } from '../i18n';
 import { errorMessage } from '@asg-ui/shared';
+
+/** The administrator of the engine: `ovirt-autoscaling-setup engine-user` gives the service a user of its own */
+export function isEngineAdmin(user: string | null | undefined): boolean {
+  return user?.toLowerCase() === 'admin@internal';
+}
 
 export function ServiceInfo() {
   const { t } = useT();
@@ -69,22 +74,33 @@ export function ServiceInfo() {
                 ) : !info.data ? (
                   <Loading />
                 ) : (
-                  <Fields
-                    columns={1}
-                    items={[
-                      [t('service.version'), <Mono key="v">{info.data.version}</Mono>],
-                      [
-                        t('service.controller'),
-                        <span key="c" data-testid="controller-state">
-                          <UpDown up={info.data.controller.healthy} /> {t(info.data.controller.healthy ? 'service.healthy' : 'service.unhealthy')}
-                        </span>,
-                      ],
-                      [t('service.leader'), <YesNo key="l" value={info.data.controller.leader} />],
-                      [t('service.metricsSource'), info.data.metrics_source],
-                      [t('service.minPeriod'), t('common.minutes', { n: info.data.min_evaluation_period })],
-                      [t('service.authPlugin'), info.data.auth_plugin],
-                    ]}
-                  />
+                  <>
+                    {isEngineAdmin(info.data.engine_user) && (
+                      <Alert variant="warning" isInline isPlain title={t('service.engineUserAdmin')} style={{ marginBottom: 12 }} data-testid="engine-user-admin" />
+                    )}
+                    <Fields
+                      columns={1}
+                      items={[
+                        [t('service.version'), <Mono key="v">{info.data.version}</Mono>],
+                        [
+                          t('service.controller'),
+                          <span key="c" data-testid="controller-state">
+                            <UpDown up={info.data.controller.healthy} /> {t(info.data.controller.healthy ? 'service.healthy' : 'service.unhealthy')}
+                          </span>,
+                        ],
+                        [t('service.leader'), <YesNo key="l" value={info.data.controller.leader} />],
+                        [t('service.metricsSource'), info.data.metrics_source],
+                        [t('service.minPeriod'), t('common.minutes', { n: info.data.min_evaluation_period })],
+                        [t('service.authPlugin'), info.data.auth_plugin],
+                        [
+                          t('service.engineUser'),
+                          <span key="u" data-testid="engine-user">
+                            {info.data.engine_user ? <Mono>{info.data.engine_user}</Mono> : <Muted>—</Muted>}
+                          </span>,
+                        ],
+                      ]}
+                    />
+                  </>
                 )}
               </CardBody>
             </Card>
