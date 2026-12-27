@@ -62,6 +62,8 @@ export interface EngineObjectRec {
   external?: boolean;
   /** the clusters a network is attached to (networks; none: all) */
   clusters?: string[];
+  /** data center name (networks) */
+  dataCenter?: string;
   cpus?: number;
   memoryMiB?: number;
 }
@@ -172,6 +174,8 @@ export class Session {
   provider: ProviderRecs = { loadbalancers: [], listeners: [], pools: [], subnets: [], networks: [], security_groups: [] };
   /** vNIC profiles of the groups, in the order they were made */
   groupProfiles: GroupProfileRec[] = [];
+  /** data centers of the engine (the networks name theirs) */
+  dataCenters: { id: string; name: string }[] = [];
   /** [LOAD_BALANCING] of the service is configured: otherwise attaching a pool answers 502 */
   providerConfigured = true;
   lbAttachments = new Map<string, AttachmentRec>();

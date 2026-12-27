@@ -582,8 +582,11 @@ describe('group networks', () => {
     expect((await patch([{ nic: 'nic1', network_id: net('ovirtmgmt'), security_group_ids: [sg('web-http')] }])).json().detail).toBe(
       'nic1: security groups need an external network of ovirt-provider-ovn, ovirtmgmt is not',
     );
+    // the service names the cluster by its id
+    const clusters = (await mock.inject({ method: 'GET', url: '/engine/ovirt-engine/api/clusters', headers: { authorization: `Bearer ${tok}` } })).json().cluster as { id: string; name: string }[];
+    const production = clusters.find((c) => c.name === 'Production')!.id;
     expect((await patch([{ nic: 'nic1', network_id: net('staging-net') }])).json().detail).toBe(
-      'nic1: network staging-net is not attached to the cluster Production the VMs are launched in',
+      `nic1: network staging-net is not attached to the cluster ${production} the VMs are launched in`,
     );
     expect((await patch([{ nic: 'nic1', network_id: net('prod-backend'), security_group_ids: ['00000000-0000-4000-8000-000000000000'] }])).json().detail).toBe(
       'Security group 00000000-0000-4000-8000-000000000000 does not exist at ovirt-provider-ovn',

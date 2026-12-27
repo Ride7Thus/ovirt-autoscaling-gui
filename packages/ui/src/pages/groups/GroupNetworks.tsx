@@ -11,8 +11,14 @@ import { useT } from '../../i18n';
 function useNames() {
   const catalog = useCatalog();
   const provider = useProviderCatalog();
+  const networks = catalog.data?.networks ?? [];
   return {
-    network: (id: string) => catalog.byId.get(id)?.name ?? id.slice(0, 8),
+    // with the data center when another network has the name
+    network: (id: string) => {
+      const n = catalog.byId.get(id);
+      if (!n) return id.slice(0, 8);
+      return n.dataCenter && networks.filter((x) => x.name === n.name).length > 1 ? `${n.name} — ${n.dataCenter}` : n.name;
+    },
     groups: (ids: string[] | null | undefined) => (ids ?? []).map((id) => provider.securityGroups.get(id)?.name || id.slice(0, 8)),
   };
 }

@@ -609,6 +609,11 @@ export function seed(s: Session, scenario: string) {
  */
 function networksSeed(s: Session, web: Group) {
   const p = s.provider;
+  // the networks are in the data center Default; Edge has an ovirtmgmt of its own (on no cluster here)
+  for (const name of ['Default', 'Edge']) s.dataCenters.push({ id: s.uuid5(), name });
+  for (const n of s.engine.networks.values()) n.dataCenter = 'Default';
+  const edge = s.uuid5();
+  s.engine.networks.set(edge, { id: edge, name: 'ovirtmgmt', dataCenter: 'Edge', clusters: [] });
   // staging-net at the provider, without port security
   p.networks.push({ id: s.uuid5(), name: 'staging-net', port_security_enabled: false });
   const sg = (name: string, description: string) => {

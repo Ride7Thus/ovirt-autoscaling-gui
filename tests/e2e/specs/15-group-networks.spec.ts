@@ -43,7 +43,15 @@ test.describe('Group networks', () => {
     await expect(d.locator('#group-nic-name-0')).toHaveValue('nic1');
     await expect(d.getByTestId('error-nics')).toHaveText('Every row needs a NIC name and a network');
     await expect(d.getByTestId('dialog-ok')).toBeDisabled();
-    await expect(d.locator('#group-nic-network-0 option')).toHaveText(['Choose a network', 'ovirtmgmt', 'prod-backend (external)', 'prod-frontend (external)', 'staging-net (external)']);
+    // a name of two data centers gets the data center
+    await expect(d.locator('#group-nic-network-0 option')).toHaveText([
+      'Choose a network',
+      'ovirtmgmt — Default',
+      'ovirtmgmt — Edge',
+      'prod-backend (external)',
+      'prod-frontend (external)',
+      'staging-net (external)',
+    ]);
 
     // an internal network takes no security groups
     await selectByText(d.locator('#group-nic-network-0'), 'ovirtmgmt');
@@ -93,7 +101,7 @@ test.describe('Group networks', () => {
     // staging-net is attached to the cluster Staging, the VMs start in Production
     await selectByText(d.locator('#group-nic-network-0'), 'staging-net');
     await d.getByTestId('dialog-ok').click();
-    await expect(d.getByTestId('dialog-error')).toContainText('nic1: network staging-net is not attached to the cluster Production the VMs are launched in');
+    await expect(d.getByTestId('dialog-error')).toContainText(/nic1: network staging-net is not attached to the cluster [0-9a-f-]{36} the VMs are launched in/);
     await expect(d.getByTestId('dialog-error')).toContainText('422');
     await shot(page, S, '05-not-attached');
   });

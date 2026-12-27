@@ -110,6 +110,12 @@ function fromGroup(g?: Group): State {
   };
 }
 
+/** "md-test — Default (external)": the data center only when another network has the name. */
+function networkLabel(x: EngineItem, all: EngineItem[], t: T): string {
+  const named = all.filter((n) => n.name === x.name).length > 1 && x.dataCenter ? `${x.name} — ${x.dataCenter}` : x.name;
+  return x.external ? `${named} (${t('group.networkExternal')})` : named;
+}
+
 /** The first NIC name given twice. */
 function dupe(names: string[]): string | undefined {
   const seen = new Set<string>();
@@ -332,7 +338,7 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
                       available={catalog.isLoading || !!networks}
                       loading={catalog.isLoading}
                       empty={t('group.chooseNetwork')}
-                      label={(x) => (x.external ? `${x.name} (${t('group.networkExternal')})` : x.name)}
+                      label={(x) => networkLabel(x, catalog.data?.networks ?? [], t)}
                     />
                   </FlexItem>
                   <FlexItem flex={{ default: 'flex_1' }} data-testid={`group-nic-sg-cell-${i}`}>

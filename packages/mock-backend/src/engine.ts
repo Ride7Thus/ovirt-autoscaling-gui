@@ -64,7 +64,18 @@ export function engineInstanceTypes(s: Session) {
 
 export function engineNetworks(s: Session) {
   // an external network refers to its provider (ovirt-provider-ovn)
-  return { network: list(s, 'networks').map((x) => ({ ...ref('networks', x.id), name: x.name, ...(x.external ? { external_provider: ref('openstacknetworkproviders', PROVIDER_ID) } : {}) })) };
+  return {
+    network: list(s, 'networks').map((x) => ({
+      ...ref('networks', x.id),
+      name: x.name,
+      ...(x.external ? { external_provider: ref('openstacknetworkproviders', PROVIDER_ID) } : {}),
+      ...(x.dataCenter ? { data_center: ref('datacenters', s.dataCenters.find((d) => d.name === x.dataCenter)?.id) } : {}),
+    })),
+  };
+}
+
+export function engineDataCenters(s: Session) {
+  return { data_center: s.dataCenters.map((d) => ({ ...ref('datacenters', d.id), name: d.name })) };
 }
 
 export function engineVnicProfiles(s: Session) {

@@ -112,6 +112,8 @@ export interface EngineItem {
   network?: string;
   /** a network on an external provider (ovirt-provider-ovn): security groups apply on it */
   external?: boolean;
+  /** data center of a network (names repeat across data centers) */
+  dataCenter?: string;
   /** size of an instance type */
   cpus?: number;
   memoryMiB?: number;

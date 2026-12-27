@@ -224,7 +224,10 @@ export function buildApp(cfg: Config): FastifyInstance {
     const [hosts, instanceTypes, networks, vnicProfiles, cpuProfiles, affinityGroups, affinityLabels] = await Promise.all([
       optional('hosts', async () => ((await engineGet(token, 'hosts')).host ?? []).map(inCluster)),
       optional('instanceTypes', async () => ((await engineGet(token, 'instancetypes')).instance_type ?? []).map((x) => ({ id: x.id, name: x.name, ...size(x) }))),
-      optional('networks', async () => ((await engineGet(token, 'networks')).network ?? []).map((x) => ({ id: x.id, name: x.name, external: !!x.external_provider }))),
+      optional('networks', async () => {
+        const [networks, dataCenters] = await Promise.all([engineGet(token, 'networks'), namesOf(req, token, 'datacenters', 'data_center')]);
+        return (networks.network ?? []).map((x) => ({ id: x.id, name: x.name, external: !!x.external_provider, dataCenter: dataCenters.get(x.data_center?.id) }));
+      }),
       optional('vnicProfiles', async () => {
         const [profiles, networks] = await Promise.all([engineGet(token, 'vnicprofiles'), namesOf(req, token, 'networks', 'network')]);
         return (profiles.vnic_profile ?? []).map((x) => ({ id: x.id, name: x.name, network: networks.get(x.network?.id) }));

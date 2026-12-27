@@ -16,12 +16,12 @@ export function profileName(group: string, groupId: string | undefined, nic: str
   return name.length <= 256 || !groupId ? name : `asg-${groupId}-${nic}`;
 }
 
-/** The cluster name the VMs of a launch template version start in. */
-function clusterOf(s: Session, templateId: string, ref: string): string | undefined {
+/** The cluster (name and id) the VMs of a launch template version start in. */
+function clusterOf(s: Session, templateId: string, ref: string): { name?: string; id?: string } {
   const v = resolveVersion(s, templateId, ref);
-  if (!v) return undefined;
-  if (v.cluster_id) return s.engine.clusters.get(v.cluster_id)?.name;
-  return s.templates.get(v.template_id)?.cluster;
+  if (!v) return {};
+  const name = v.cluster_id ? s.engine.clusters.get(v.cluster_id)?.name : s.templates.get(v.template_id)?.cluster;
+  return { name, id: v.cluster_id ?? s.engineId('clusters', name) };
 }
 
 /** A vNIC profile of the engine on the network with the name, with the group it belongs to. */
@@ -48,8 +48,9 @@ export function checkNetworks(s: Session, interfaces: NetworkInterface[] | undef
   for (const x of interfaces) {
     const net = s.engine.networks.get(x.network_id);
     if (!net) throw unprocessable(`${x.nic}: network ${x.network_id} does not exist`);
-    if (net.clusters && !(cluster && net.clusters.includes(cluster))) {
-      throw unprocessable(`${x.nic}: network ${net.name} is not attached to the cluster ${cluster} the VMs are launched in`);
+    // the service names the cluster by its id
+    if (net.clusters && !(cluster.name && net.clusters.includes(cluster.name))) {
+      throw unprocessable(`${x.nic}: network ${net.name} is not attached to the cluster ${cluster.id} the VMs are launched in`);
     }
     const name = profileName(groupName, groupId, x.nic);
     const taken = profileNamed(s, net.name, name);

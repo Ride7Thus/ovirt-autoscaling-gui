@@ -22,6 +22,7 @@ import {
   engineCpuProfiles,
   engineHosts,
   engineInstanceTypes,
+  engineDataCenters,
   engineNetworks,
   engineTemplates,
   engineVms,
@@ -162,6 +163,7 @@ export function buildMock(opts: MockOptions = {}): FastifyInstance {
   engine('hosts', 'listHosts', engineHosts);
   engine('instancetypes', 'listInstanceTypes', engineInstanceTypes);
   engine('networks', 'listNetworks', engineNetworks);
+  engine('datacenters', 'listDataCenters', engineDataCenters);
   engine('vnicprofiles', 'listVnicProfiles', engineVnicProfiles);
   engine('cpuprofiles', 'listCpuProfiles', engineCpuProfiles);
   engine('affinitylabels', 'listAffinityLabels', engineAffinityLabels);
