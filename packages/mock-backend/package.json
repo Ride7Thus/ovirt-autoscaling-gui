@@ -1,6 +1,6 @@
 {
   "name": "@asg-ui/mock-backend",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "In-memory ovirt-autoscaling API v2 + fake engine API (VMs, templates) + fake ovirt-provider-ovn (Keystone, Octavia), validated against contracts/autoscaling-v2.yaml",

@@ -63,12 +63,14 @@ Standalone (no `embedded=1`) the UI shows a login form and calls
   notice no longer counts towards the desired capacity, so it is counted as
   terminating. Under the notice the UI counts down to `termination_time`
   from the clock of the browser.
-- Terminate is graceful by default (the notice of the group, the terminating
-  hooks, the drain of a Kubernetes node), `force=true` deletes the VM right
-  away. Detach and scale-in protection are only offered for instances that
-  are not leaving.
-- Lifecycle actions are completed by instance
-  (`/v2/instances/{id}/complete-lifecycle-action`); the token endpoints
+- Terminate is graceful by default (the notice of the group, the drain of
+  its load balancer members, the terminating hooks), `force=true` deletes
+  the VM right away. The service does not call Kubernetes: a cluster that
+  uses a group drains its nodes in a terminating hook. Detach and scale-in
+  protection are only offered for instances that are not leaving.
+- Lifecycle actions are completed and extended by instance
+  (`/v2/instances/{id}/complete-lifecycle-action`,
+  `/v2/instances/{id}/record-lifecycle-action-heartbeat`); the token endpoints
   (`/v2/lifecycle-actions/{token}/...`) are for the VM or the receiver of a
   message, and the API never returns tokens.
 - The secrets of notification targets are write-only: the UI sends one only

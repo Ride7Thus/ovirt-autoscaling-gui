@@ -5,7 +5,7 @@ import type { Group } from '@asg-ui/shared';
 import { useApi } from '../../app/auth';
 import { keys, useApiMutation, useGroups } from '../../app/data';
 import { profileLabel, refLabel } from '../../app/format';
-import { Capacity, ModeLabel, Mono, Muted, NameLink, Tag, YesNo } from '../../components/Bits';
+import { Capacity, ModeLabel, Mono, Muted, NameLink, Tag } from '../../components/Bits';
 import { ConfirmRemove } from '../../components/Dialogs';
 import { PageHeader } from '../../components/PageHeader';
 import { ResourceList, type Column } from '../../components/ResourceList';
@@ -107,7 +107,6 @@ function GroupsList() {
         return p ? profileLabel(p, t) : <Muted>—</Muted>;
       },
     },
-    { key: 'k8s', title: t('group.kubernetes'), render: (g) => <YesNo value={g.kubernetes_node} /> },
   ];
 
   return (

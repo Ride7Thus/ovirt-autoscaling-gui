@@ -222,6 +222,15 @@ export function abandonActions(s: Session, vmId: string) {
   for (const a of open(s, vmId)) Object.assign(a, { result: 'ABANDON', completed_at: s.now(0), completed_by: 'terminated' });
 }
 
+/** The heartbeat timeout starts again, never past the global timeout */
+function heartbeat(s: Session, a: LifecycleAction & { token: string }) {
+  if (a.result) throw new HttpError(409, `The lifecycle action was completed (${a.result}, ${a.completed_by})`);
+  const h = a.lifecycle_hook_id ? s.hooks.get(a.lifecycle_hook_id) : undefined;
+  const next = isoPlus(s.now(), h?.heartbeat_timeout ?? 3600);
+  a.expires_at = next < a.global_timeout_at ? next : a.global_timeout_at;
+  return a;
+}
+
 function byToken(s: Session, token: string) {
   const a = s.actions.find((x) => x.token === token);
   if (!a) throw new HttpError(404, 'No such lifecycle action');
@@ -284,13 +293,14 @@ export const lifecycleHandlers: Record<string, Handler> = {
     complete(s, a, r.body.result, 'api');
     return ok(publicAction(a));
   },
-  record_lifecycle_action_heartbeat: (s, r) => {
-    const a = byToken(s, r.params.token);
-    if (a.result) throw new HttpError(409, `The lifecycle action was completed (${a.result}, ${a.completed_by})`);
-    const h = a.lifecycle_hook_id ? s.hooks.get(a.lifecycle_hook_id) : undefined;
-    const next = isoPlus(s.now(), h?.heartbeat_timeout ?? 3600);
-    a.expires_at = next < a.global_timeout_at ? next : a.global_timeout_at;
-    return ok(publicAction(a));
+  record_lifecycle_action_heartbeat: (s, r) => ok(publicAction(heartbeat(s, byToken(s, r.params.token)))),
+  record_instance_lifecycle_action_heartbeat: (s, r) => {
+    instance(s, r.params.vm_id);
+    const name = r.body.lifecycle_hook_name as string | undefined;
+    const waiting = open(s, r.params.vm_id).filter((a) => !name || a.lifecycle_hook_name === name);
+    if (!waiting.length) throw new HttpError(404, `The instance has no open lifecycle action${name ? ` of hook ${name}` : ''}`);
+    if (waiting.length > 1) throw new HttpError(409, 'The instance waits for several lifecycle hooks: name the hook');
+    return ok(publicAction(heartbeat(s, waiting[0])));
   },
 
   // ---- lifecycle hooks

@@ -66,7 +66,7 @@ export interface MockState {
     rebalance_recommended_at: string | null;
   }[];
   hooks: { id: string; autoscaling_group_id: string; name: string; transition: string; default_result: string; heartbeat_timeout: number; notification_target_id: string | null; notification_metadata: string | null }[];
-  actions: { id: string; instance_id: string; lifecycle_hook_name: string; result: string | null; completed_by: string | null }[];
+  actions: { id: string; instance_id: string; lifecycle_hook_name: string; result: string | null; completed_by: string | null; expires_at: string }[];
   targets: ({ id: string; name: string; type: string; url: string | null; secret: string | null } & Record<string, unknown>)[];
   groupNotifications: { autoscaling_group_id: string; notification_target_id: string; events: string[] }[];
   activities: { autoscaling_group_id: string; activity: string; status: string; cause: string }[];

@@ -2,8 +2,8 @@
 // the controller would choose. Like AWS TerminateInstanceInAutoScalingGroup:
 // with "decrement desired capacity" the group shrinks by this VM, without it
 // the group starts a replacement. Gracefully an instance in service gets the
-// termination notice of its group first, then the terminating lifecycle hooks
-// run and a Kubernetes node is drained; force deletes the VM at once.
+// termination notice of its group first, then its load balancer members drain
+// and the terminating lifecycle hooks run; force deletes the VM at once.
 import { Alert, Checkbox, FormGroup, Radio } from '@patternfly/react-core';
 import { useState } from 'react';
 import { lifecycleState, type Group, type Instance } from '@asg-ui/shared';

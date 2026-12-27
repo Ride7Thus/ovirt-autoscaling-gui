@@ -125,7 +125,6 @@ export function GroupDetails() {
                 <Muted key="rf">{t('group.refreshNone')}</Muted>
               ),
             ],
-            [t('group.kubernetes'), <YesNo key="k8s" value={g.kubernetes_node} />],
             [t('group.softScaleDown'), <YesNo key="soft" value={g.soft_scale_down_enabled} />],
             [t('group.tags'), <TagChips key="tags" tags={g.tags} />],
             [t('common.createdAt'), formatTime(g.created_at)],

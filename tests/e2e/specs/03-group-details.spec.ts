@@ -70,7 +70,7 @@ test.describe('Group details', () => {
 
     await page.getByTestId('action-edit').click();
     const e = dialog(page, 'group');
-    await expect(e.locator('#group-k8s')).toBeChecked();
+    await expect(e.locator('#group-k8s')).toHaveCount(0);
     await expect(e.locator('#group-lt')).toHaveValue(/.+/);
     await expect(e.locator('#group-version')).toHaveValue('$Latest');
     await expect(e.locator('#tag-key-0')).toHaveValue('kubernetes.io/cluster');

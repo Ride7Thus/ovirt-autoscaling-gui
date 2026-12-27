@@ -250,7 +250,7 @@ function TargetDialog({ target, onClose }: { target?: NotificationTarget; onClos
   );
 
   const secretLabel = t(f.type === 'webhook' ? 'target.secretWebhook' : f.type === 'amqp' ? 'target.secretAmqp' : 'target.secretAws');
-  const secretHelp = t(f.type === 'webhook' ? 'target.secretWebhookHelp' : f.type === 'amqp' ? 'target.secretAmqpHelp' : 'target.secretAwsHelp');
+  const secretHelp = `${t(f.type === 'webhook' ? 'target.secretWebhookHelp' : f.type === 'amqp' ? 'target.secretAmqpHelp' : 'target.secretAwsHelp')} ${t('target.secretEncrypted')}`;
   return (
     <FormModal id="target" title={t(isNew ? 'target.newTitle' : 'target.editTitle')} isOpen onClose={onClose} onSubmit={() => save.mutateAsync(undefined)} canSubmit={valid} variant="medium">
       {field('name', t('common.name'), 'name', { required: true })}

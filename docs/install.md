@@ -2,7 +2,7 @@
 
 Requirements: oVirt Engine 4.5 on EL9 (CentOS Stream 9, AlmaLinux, Rocky),
 podman 4.4 or newer **or** docker (20.10 or newer), and ovirt-autoscaling
-2.0 installed and set up on the same host (`ovirt-autoscaling` or its
+2.1 installed and set up on the same host (`ovirt-autoscaling` or its
 `-podman`/`-docker` packages, `ovirt-autoscaling-setup db` and `sso`).
 
 ## Packages

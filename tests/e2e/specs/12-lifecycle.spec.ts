@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { dialog, expect, selectByText, selectRow, shot, test } from '../helpers/fixtures';
-import { mockState } from '../helpers/mock';
+import { injectFault, mockState } from '../helpers/mock';
 
 const S = '12-lifecycle';
 
@@ -111,6 +111,25 @@ test.describe('Lifecycle', () => {
     await expect(page.getByTestId('action-complete')).toBeDisabled();
     const st = await mockState(token);
     expect(st.actions.find((a) => a.lifecycle_hook_name === 'register-cmdb')).toMatchObject({ result: 'CONTINUE', completed_by: 'api' });
+  });
+
+  test('extend the wait of a lifecycle action: a heartbeat by the instance', async ({ page, openApp }) => {
+    const token = await openApp('/instances');
+    await page.getByTestId('list-instances').getByRole('row').filter({ hasText: 'Pending:Wait' }).getByRole('link').first().click();
+    await page.getByTestId('tab-lifecycle-actions').click();
+    const before = (await mockState(token)).actions.find((a) => a.lifecycle_hook_name === 'register-cmdb')!;
+    const extend = page.getByTestId('action-extend');
+    await expect(extend).toBeEnabled();
+    await expect(extend).toHaveAttribute('title', /Record a heartbeat/);
+    await injectFault(token, 'asg:record_instance_lifecycle_action_heartbeat', 409, 'The lifecycle action was completed');
+    await extend.click();
+    await expect(page.getByTestId('toasts')).toContainText('The wait of register-cmdb was not extended: The lifecycle action was completed');
+    await extend.click();
+    await expect(page.getByTestId('toasts')).toContainText(/The wait of register-cmdb of batch-\S+ is extended until/);
+    await shot(page, S, '06b-extend-wait');
+    const after = (await mockState(token)).actions.find((a) => a.lifecycle_hook_name === 'register-cmdb')!;
+    expect(after.result).toBeNull();
+    expect(after.expires_at >= before.expires_at).toBe(true);
   });
 
   test('lifecycle hooks: create, edit, remove', async ({ page, openApp }) => {
@@ -281,6 +300,7 @@ test.describe('Notification targets', () => {
     await d.locator('#target-exchange').fill('autoscaling');
     await d.locator('#target-routing-key').fill('events');
     await d.locator('#target-secret').fill('s3cret');
+    await expect(d).toContainText('Stored encrypted, never shown again.');
     await d.locator('#target-verify-tls').uncheck();
     await expect(d.getByTestId('target-no-verify')).toBeVisible();
     await shot(page, S, '15-target-dialog-amqp');
@@ -321,5 +341,20 @@ test.describe('Notification targets', () => {
     await dialog(page, 'remove-target').getByTestId('dialog-ok').click();
     await expect(list).not.toContainText('legacy-rabbit');
     await expect(list.getByRole('row')).toHaveCount(6);
+  });
+
+  test('a service without its secret key: 503 in the dialog', async ({ page, openApp }) => {
+    const token = await openApp('/notification-targets');
+    await injectFault(token, 'asg:create_notification_target', 503, 'Secrets cannot be stored: [SECURITY] secret-key-file is not readable');
+    await page.getByTestId('action-new').click();
+    const d = dialog(page, 'target');
+    await d.locator('#target-name').fill('signed-hook');
+    await d.locator('#target-url').fill('https://hooks.example.com/asg');
+    await d.locator('#target-secret').fill('s3cret');
+    await d.getByTestId('dialog-ok').click();
+    await expect(d.getByTestId('dialog-error')).toContainText('secret-key-file is not readable');
+    await expect(d.getByTestId('dialog-error')).toContainText('503');
+    await shot(page, S, '17-target-secret-503');
+    expect((await mockState(token)).targets.find((x) => x.name === 'signed-hook')).toBeUndefined();
   });
 });

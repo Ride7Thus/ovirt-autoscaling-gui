@@ -6,7 +6,7 @@ import { Checkbox, FormGroup, FormSection, FormSelect, FormSelectOption, Radio, 
 import { useState } from 'react';
 import { instanceName, type Group, type GroupCreate, type GroupUpdate, type HealthCheckType, type LaunchTemplate, type ScalingMode } from '@asg-ui/shared';
 import { useApi } from '../../app/auth';
-import { keys, useApiMutation, useLaunchTemplates, useLaunchVersions, useProfiles, useRefreshes } from '../../app/data';
+import { keys, useApiMutation, useGroups, useLaunchTemplates, useLaunchVersions, useProfiles, useRefreshes } from '../../app/data';
 import { DAY, DEFAULT_VERSION, isRefreshActive, LATEST_VERSION, profileLabel } from '../../app/format';
 import { FormModal } from '../../components/Dialogs';
 import { rowsToTags, tagRows, TagsEditor, type TagRow } from '../../components/TagsEditor';
@@ -49,7 +49,6 @@ interface State {
   max: string;
   desired: string;
   mode: ScalingMode;
-  k8s: boolean;
   softScaleDown: boolean;
   notice: string;
   protectNew: boolean;
@@ -75,7 +74,6 @@ function fromGroup(g?: Group): State {
     max: String(g?.max_size ?? 3),
     desired: String(g?.desired_capacity ?? 1),
     mode: g?.scaling_mode ?? 'manual',
-    k8s: g?.kubernetes_node ?? false,
     softScaleDown: g?.soft_scale_down_enabled ?? true,
     notice: String(g?.termination_notice_seconds ?? 120),
     protectNew: g?.new_instances_protected_from_scale_in ?? false,
@@ -110,6 +108,7 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
   const api = useApi();
   const launchTemplates = useLaunchTemplates();
   const profiles = useProfiles();
+  const groups = useGroups();
   const [s, setS] = useState<State>(() => fromGroup(group));
   const set = <K extends keyof State>(k: K, v: State[K]) => setS((x) => ({ ...x, [k]: v }));
   const isNew = !group;
@@ -121,8 +120,14 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
   const max = Number(s.max);
   const desired = Number(s.desired);
   const { tags, error: tagError } = rowsToTags(s.tags);
+  // names are unique (the service answers 409); a group being deleted holds its name until it is gone
+  const namesake = groups.data?.find((x) => x.name === s.name.trim() && x.id !== group?.id);
   const errors = {
-    name: !s.name.trim() ? t('common.required') : undefined,
+    name: !s.name.trim()
+      ? t('common.required')
+      : namesake
+        ? t(namesake.marked_for_deletion ? 'group.nameTakenDeleting' : 'group.nameTaken')
+        : undefined,
     lt: !s.ltId ? t('group.chooseLaunchTemplate') : undefined,
     profile: !s.profileId ? t('group.chooseProfile') : undefined,
     naming: !s.naming.trim() ? t('common.required') : !NAME_RE.test(s.naming.trim()) ? t('group.namingChars') : undefined,
@@ -151,7 +156,6 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
         max_size: max,
         desired_capacity: desired,
         scaling_mode: s.mode,
-        kubernetes_node: s.k8s,
         soft_scale_down_enabled: s.softScaleDown,
         termination_notice_seconds: Number(s.notice),
         new_instances_protected_from_scale_in: s.protectNew,
@@ -176,7 +180,6 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
       diff('max_size', 'max');
       diff('desired_capacity', 'desired');
       diff('scaling_mode', 'mode');
-      diff('kubernetes_node', 'k8s');
       diff('soft_scale_down_enabled', 'softScaleDown');
       diff('termination_notice_seconds', 'notice');
       diff('new_instances_protected_from_scale_in', 'protectNew');
@@ -211,7 +214,8 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
       variant="large"
     >
       <FormGroup label={t('common.name')} fieldId="group-name" isRequired>
-        <TextInput id="group-name" value={s.name} onChange={(_e, v) => set('name', v)} isRequired autoFocus />
+        <TextInput id="group-name" value={s.name} onChange={(_e, v) => set('name', v)} isRequired autoFocus maxLength={255} validated={namesake ? 'error' : 'default'} />
+        {namesake && fieldError(errors.name, 'name')}
       </FormGroup>
       <FormGroup label={t('group.launchTemplate')} fieldId="group-lt" isRequired>
         <FormSelect
@@ -335,9 +339,6 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
       </FormSection>
 
       <FormSection title={t('group.sectionVm')}>
-        <FormGroup fieldId="group-k8s">
-          <Checkbox id="group-k8s" label={t('group.kubernetes')} description={t('group.kubernetesHelp')} isChecked={s.k8s} onChange={(_e, v) => set('k8s', v)} />
-        </FormGroup>
         <FormGroup fieldId="group-soft">
           <Checkbox id="group-soft" label={t('group.softScaleDown')} description={t('group.softScaleDownHelp')} isChecked={s.softScaleDown} onChange={(_e, v) => set('softScaleDown', v)} />
         </FormGroup>

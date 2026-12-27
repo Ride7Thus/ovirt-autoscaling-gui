@@ -39,9 +39,16 @@ function checkMinMax(min: number | null | undefined, max: number | null | undefi
   }
 }
 
-function checkPolicyWindow(s: Session, metric: string, period: number) {
-  const requestMetric = metric === 'cpu_requests' || metric === 'ram_requests';
-  if (!requestMetric && period < s.minEvaluationPeriod) {
+/** Group names are unique (also against a group being deleted), as the database constraint */
+function checkGroupName(s: Session, name: string, ownId?: string) {
+  const other = [...s.groups.values()].find((g) => g.name === name && g.id !== ownId);
+  if (other) {
+    throw new HttpError(409, `An autoscaling group named ${name} exists${other.marked_for_deletion ? ' (being deleted)' : ''}`);
+  }
+}
+
+function checkPolicyWindow(s: Session, _metric: string, period: number) {
+  if (period < s.minEvaluationPeriod) {
     throw new HttpError(422, `evaluation_period must be at least ${s.minEvaluationPeriod} minutes with the ${s.metricsSource} metrics source`);
   }
 }
@@ -100,7 +107,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
 
     get_info: (s) =>
       ok({
-        version: '2.0.0',
+        version: '2.1.0',
         metrics_source: s.metricsSource,
         min_evaluation_period: s.minEvaluationPeriod,
         auth_plugin: 'role',
@@ -118,6 +125,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       checkProfile(s, b.cluster_configuration_profile_id);
       const version = b.launch_template_version ?? DEFAULT_VERSION;
       checkLaunch(s, b.launch_template_id, version, b.naming_template);
+      checkGroupName(s, b.name);
       const at = s.now();
       const g: Group = {
         name: b.name,
@@ -131,7 +139,6 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
         scaling_mode: b.scaling_mode ?? 'metrics',
         tags: b.tags ?? {},
         soft_scale_down_enabled: b.soft_scale_down_enabled ?? true,
-        kubernetes_node: b.kubernetes_node ?? false,
         termination_notice_seconds: b.termination_notice_seconds ?? 120,
         new_instances_protected_from_scale_in: b.new_instances_protected_from_scale_in ?? false,
         health_check_type: b.health_check_type ?? 'ovirt',
@@ -175,6 +182,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
           (data.naming_template as string | undefined) ?? g.naming_template,
         );
       }
+      if (typeof data.name === 'string') checkGroupName(s, data.name, g.id);
       Object.assign(g, data, { updated_at: s.now() });
       return ok(g);
     },

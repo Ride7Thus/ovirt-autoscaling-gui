@@ -44,7 +44,7 @@ test.describe('Scaling policies', () => {
     await expect(d).toBeHidden();
     await expect(page.getByTestId('toasts')).toContainText('Policy "Memory usage > 80 % for 5 min" created');
     const list = page.getByTestId('list-policies');
-    await expect(list.getByRole('row')).toHaveCount(4);
+    await expect(list.getByRole('row')).toHaveCount(2);
 
     await selectRow(page, 'policies', 'Memory usage');
     await page.getByTestId('policy-edit').click();
@@ -61,8 +61,8 @@ test.describe('Scaling policies', () => {
     await expect(r).toContainText('Memory usage > 70 % for 5 min');
     await shot(page, S, '05-remove-dialog');
     await r.getByTestId('dialog-ok').click();
-    await expect(list.getByRole('row')).toHaveCount(3);
-    expect((await mockState(token)).policies).toHaveLength(5);
+    await expect(page.getByTestId('empty-state')).toContainText('No scaling policies');
+    expect((await mockState(token)).policies).toHaveLength(3);
   });
 
   test('DWH metrics: the period is at least 2 minutes', async ({ page, openApp }) => {
@@ -74,9 +74,9 @@ test.describe('Scaling policies', () => {
     await d.locator('#policy-period').fill('1');
     await expect(d.getByTestId('error-period')).toHaveText('At least 2 min');
     await expect(d.getByTestId('dialog-ok')).toBeDisabled();
-    await d.locator('#policy-metric').selectOption('cpu_requests');
-    await expect(d.getByTestId('dialog-ok')).toBeEnabled();
-    await d.locator('#policy-metric').selectOption('cpu');
+    await expect(d.locator('#policy-metric option')).toHaveText(['CPU usage', 'Memory usage']);
     await shot(page, S, '06-dwh-period');
+    await d.locator('#policy-period').fill('2');
+    await expect(d.getByTestId('dialog-ok')).toBeEnabled();
   });
 });

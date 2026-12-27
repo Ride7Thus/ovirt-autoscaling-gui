@@ -12,11 +12,10 @@ import { useT, type T } from '../../i18n';
 import type { MessageKey } from '../../i18n/en';
 import { digits, fieldError, fieldHelp, isInt, Narrow } from './fields';
 
-const METRICS: MetricName[] = ['cpu', 'ram', 'cpu_requests', 'ram_requests'];
+const METRICS: MetricName[] = ['cpu', 'ram'];
 const OPERATORS: ComparisonOperator[] = ['>', '>=', '<', '<='];
 
 export const isScaleOut = (op: ComparisonOperator) => op === '>' || op === '>=';
-const isRequestMetric = (m: MetricName) => m === 'cpu_requests' || m === 'ram_requests';
 
 export function metricName(m: MetricName, t: T): string {
   return t(`policy.metric.${m}` as MessageKey);
@@ -109,7 +108,7 @@ function PolicyDialog({ group, policy, onClose }: { group: Group; policy?: Polic
   const [period, setPeriod] = useState(policy ? String(policy.evaluation_period) : '5');
   const [adjust, setAdjust] = useState(policy ? String(policy.adjustment_value) : '1');
 
-  const minPeriod = isRequestMetric(metric) ? 1 : (info.data?.min_evaluation_period ?? 1);
+  const minPeriod = info.data?.min_evaluation_period ?? 1;
   const thr = Number(threshold);
   const errors = {
     threshold: !/^\d+(\.\d+)?$/.test(threshold) || thr <= 0 || thr > 100 ? t('policy.thresholdRange') : undefined,
@@ -138,7 +137,7 @@ function PolicyDialog({ group, policy, onClose }: { group: Group; policy?: Polic
             ))}
           </FormSelect>
         </Narrow>
-        {fieldHelp(t(isRequestMetric(metric) ? 'policy.requestsHelp' : 'policy.usageHelp'))}
+        {fieldHelp(t('policy.usageHelp'))}
       </FormGroup>
       <FormGroup label={t('policy.operator')} fieldId="policy-op" isRequired>
         <Narrow width={320}>
