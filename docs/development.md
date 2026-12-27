@@ -89,3 +89,17 @@ make image                       # ovirt-autoscaling-ui:<version> and :latest
 make image-tar PLATFORM=linux/amd64
 make rpm                         # dist/rpmbuild/RPMS
 ```
+
+CI (`.github/workflows`):
+
+| Workflow | What |
+|---|---|
+| `ci.yml` | checks, the image and the RPMs; for a tag `v<version>` also the GitHub release with the RPMs and `SHA256SUMS` |
+| `image.yml` | publishes the image to `ghcr.io/ride7thus/ovirt-autoscaling-ui` (amd64, arm64); pull requests only build it |
+
+The image workflow runs on a push of the tag `v<version>` (tags
+`<version>`, `<major>.<minor>`, `latest`; the tag must match the version
+in `package.json`) and on a push to `master` (tags `master`,
+`sha-<commit>`). To publish a release tag again: Actions -> image -> Run
+workflow, tag `v<version>` (`gh workflow run image.yml -f tag=v0.5.0`).
+Releases: [Maintainers.md](../Maintainers.md).
