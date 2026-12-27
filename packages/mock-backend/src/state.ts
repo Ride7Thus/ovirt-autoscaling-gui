@@ -58,6 +58,12 @@ export interface EngineObjectRec {
   cluster?: string;
   /** network name (vNIC profiles) */
   network?: string;
+  /** a network of an external provider (networks): security groups apply on it */
+  external?: boolean;
+  /** the clusters a network is attached to (networks; none: all) */
+  clusters?: string[];
+  /** data center name (networks) */
+  dataCenter?: string;
   cpus?: number;
   memoryMiB?: number;
 }
@@ -79,7 +85,21 @@ export interface ProviderRecs {
     members: { id: string }[];
   }[];
   subnets: { id: string; name: string; cidr: string; network_id: string; ip_version: 4 }[];
-  networks: { id: string; name: string }[];
+  networks: { id: string; name: string; port_security_enabled?: boolean }[];
+  security_groups: { id: string; name: string; description: string }[];
+}
+
+/** A vNIC profile the service keeps for a NIC of a group (network_crud), with the engine profile it made. */
+export interface GroupProfileRec {
+  id: string;
+  group: string;
+  nic: string;
+  network_id: string;
+  vnic_profile_id: string;
+  name: string;
+  security_group_ids: string[] | null;
+  ports_security_group_ids: string[] | null;
+  current: boolean;
 }
 
 /** An attachment as the service stores it: the member counts are added to the answers. */
@@ -151,7 +171,11 @@ export class Session {
   /** messages the service "sent": [target name, event] */
   sent: [string, string][] = [];
   /** load balancers of ovirt-provider-ovn (read by the BFF at /provider/...) */
-  provider: ProviderRecs = { loadbalancers: [], listeners: [], pools: [], subnets: [], networks: [] };
+  provider: ProviderRecs = { loadbalancers: [], listeners: [], pools: [], subnets: [], networks: [], security_groups: [] };
+  /** vNIC profiles of the groups, in the order they were made */
+  groupProfiles: GroupProfileRec[] = [];
+  /** data centers of the engine (the networks name theirs) */
+  dataCenters: { id: string; name: string }[] = [];
   /** [LOAD_BALANCING] of the service is configured: otherwise attaching a pool answers 502 */
   providerConfigured = true;
   lbAttachments = new Map<string, AttachmentRec>();
@@ -171,6 +195,8 @@ export class Session {
   private rnd3: () => number;
   /** ids of instance refreshes (stage 10), for the same reason */
   private rnd4: () => number;
+  /** ids of group networks (2.1), for the same reason */
+  private rnd5: () => number;
   private clock: number;
 
   constructor(token: string, scenario: string, seed = 20261225) {
@@ -180,7 +206,12 @@ export class Session {
     this.rnd2 = prng(seed + 7);
     this.rnd3 = prng(seed + 9);
     this.rnd4 = prng(seed + 11);
+    this.rnd5 = prng(seed + 13);
     this.clock = Date.parse('2026-12-20T09:00:00Z');
+  }
+
+  uuid5(): string {
+    return uuidFrom(this.rnd5);
   }
 
   uuid3(): string {

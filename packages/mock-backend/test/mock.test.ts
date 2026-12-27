@@ -540,3 +540,83 @@ describe('instance refresh', () => {
     expect(v.filter((x) => x.token === tok)).toEqual([]);
   });
 });
+
+describe('group networks', () => {
+  let tok = '';
+  const call = (method: 'GET' | 'POST' | 'PATCH', url: string, body?: unknown) =>
+    mock.inject({
+      method,
+      url: `/autoscaling${url}`,
+      headers: { 'x-auth-token': tok, ...(body ? { 'content-type': 'application/json' } : {}) },
+      payload: body ? JSON.stringify(body) : undefined,
+    });
+  const group = async (name: string) => ((await call('GET', '/v2/groups')).json() as { id: string; name: string }[]).find((g) => g.name === name)!;
+  const state = async () => (await mock.inject({ method: 'GET', url: `/__mock/sessions/${tok}/state` })).json();
+  const ids = async () => {
+    const st = await state();
+    const net = (name: string) => (st.engineNetworks as { id: string; name: string }[]).find((x) => x.name === name)!.id;
+    const sg = (name: string) => (st.provider.security_groups as { id: string; name: string }[]).find((x) => x.name === name)!.id;
+    return { net, sg };
+  };
+  const profiles = async (gid: string) => (await call('GET', `/v2/groups/${gid}/vnic-profiles`)).json() as { name: string; nic: string; current: boolean; instances: number; security_group_ids: string[] | null }[];
+
+  beforeAll(async () => {
+    tok = (await mock.inject({ method: 'POST', url: '/__mock/sessions', payload: { scenario: 'default' } })).json().token;
+  });
+
+  it('lists the profiles of a group: the current one, then those of a former network still used', async () => {
+    const web = await group('web-frontend');
+    const { sg } = await ids();
+    expect(await profiles(web.id)).toEqual([
+      // two VMs of version 2 and the one the instance refresh launched
+      expect.objectContaining({ name: 'asg-web-frontend-nic1', current: true, instances: 3, security_group_ids: [sg('web-http'), sg('ssh-admin')] }),
+      expect.objectContaining({ name: 'asg-web-frontend-nic1', current: false, instances: 1, security_group_ids: [sg('web-http')] }),
+    ]);
+    expect((await call('GET', '/v2/groups/00000000-0000-4000-8000-000000000000/vnic-profiles')).statusCode).toBe(404);
+  });
+
+  it('checks the networks and security groups as the service does', async () => {
+    const batch = await group('batch-workers');
+    const { net, sg } = await ids();
+    const patch = (nics: unknown) => call('PATCH', `/v2/groups/${batch.id}`, { network_interfaces: nics });
+    expect((await patch([{ nic: 'nic1', network_id: net('ovirtmgmt'), security_group_ids: [sg('web-http')] }])).json().detail).toBe(
+      'nic1: security groups need an external network of ovirt-provider-ovn, ovirtmgmt is not',
+    );
+    // the service names the cluster by its id
+    const clusters = (await mock.inject({ method: 'GET', url: '/engine/ovirt-engine/api/clusters', headers: { authorization: `Bearer ${tok}` } })).json().cluster as { id: string; name: string }[];
+    const production = clusters.find((c) => c.name === 'Production')!.id;
+    expect((await patch([{ nic: 'nic1', network_id: net('staging-net') }])).json().detail).toBe(
+      `nic1: network staging-net is not attached to the cluster ${production} the VMs are launched in`,
+    );
+    expect((await patch([{ nic: 'nic1', network_id: net('prod-backend'), security_group_ids: ['00000000-0000-4000-8000-000000000000'] }])).json().detail).toBe(
+      'Security group 00000000-0000-4000-8000-000000000000 does not exist at ovirt-provider-ovn',
+    );
+    const twice = await patch([
+      { nic: 'nic1', network_id: net('prod-backend') },
+      { nic: 'nic1', network_id: net('prod-frontend') },
+    ]);
+    expect(twice.json().detail[0].msg).toBe('Value error, network_interfaces: every NIC may be given once');
+    expect(await profiles(batch.id)).toEqual([]);
+  });
+
+  it('makes a profile per NIC; a new network makes a new one, an unused former one goes', async () => {
+    const batch = await group('batch-workers');
+    const { net, sg } = await ids();
+    const ok = await call('PATCH', `/v2/groups/${batch.id}`, { network_interfaces: [{ nic: 'nic2', network_id: net('prod-backend'), security_group_ids: [sg('db-clients')] }] });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().network_interfaces).toEqual([{ nic: 'nic2', network_id: net('prod-backend'), security_group_ids: [sg('db-clients')] }]);
+    expect(await profiles(batch.id)).toEqual([expect.objectContaining({ name: 'asg-batch-workers-nic2', current: true, instances: 0 })]);
+    expect((await state()).engineVnicProfiles.some((x: { name: string }) => x.name === 'asg-batch-workers-nic2')).toBe(true);
+    await call('PATCH', `/v2/groups/${batch.id}`, { network_interfaces: [{ nic: 'nic2', network_id: net('prod-frontend') }] });
+    expect(await profiles(batch.id)).toEqual([expect.objectContaining({ name: 'asg-batch-workers-nic2', current: true, security_group_ids: null })]);
+    expect((await state()).engineVnicProfiles.filter((x: { name: string }) => x.name === 'asg-batch-workers-nic2')).toHaveLength(1);
+    // [] puts the VMs back on the profiles of the launch template
+    expect((await call('PATCH', `/v2/groups/${batch.id}`, { network_interfaces: [] })).json().network_interfaces).toEqual([]);
+    expect(await profiles(batch.id)).toEqual([]);
+  });
+
+  it('answers inside the contract', async () => {
+    const v = (await violations()) as { kind: string; token?: string }[];
+    expect(v.filter((x) => x.token === tok)).toEqual([]);
+  });
+});

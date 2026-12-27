@@ -176,6 +176,10 @@ systemctl enable %{service}.service >/dev/null 2>&1 || :
   without its secret key is shown
 - Service info: the engine user of the service, with a warning while it is
   admin@internal (ovirt-autoscaling-setup engine-user)
+- Group networks: NICs of the VMs on networks of the group with security
+  groups of ovirt-provider-ovn (external networks only); the vNIC profiles
+  the service keeps for them, current and former; instances on a former
+  network are marked
 
 * Sat Dec 26 2026 Ride7Thus <dred924@gmail.com> - 0.5.0-1
 - Launch template versions: the lifecycle helper of the instance metadata (on by default)

@@ -5,6 +5,7 @@ import type { Instance } from '@asg-ui/shared';
 import { indexBy, nameOf, useGroups, useInstance, useInstances, useLaunchTemplates, useVms } from '../../app/data';
 import { formatTime } from '../../app/format';
 import { InstanceState, Mono, Muted, NameLink, Tag, TerminationCountdown, UnhealthyLabel, VmStatus } from '../../components/Bits';
+import { InstanceProfiles } from '../groups/GroupNetworks';
 import { InstanceMembersTab } from '../groups/LoadBalancing';
 import { DetailsPage, Fields } from '../../components/Details';
 import { PageHeader } from '../../components/PageHeader';
@@ -112,6 +113,9 @@ function InstanceDetails() {
         [t('instance.cluster'), vm?.cluster ?? <Muted>—</Muted>],
         [t('instance.host'), vm?.host ?? <Muted>—</Muted>],
         [t('instance.launchVersion'), <InstanceVersion key="lt" instance={i} ctx={ctx} t={t} />],
+        ...(i.vnic_profile_ids && Object.keys(i.vnic_profile_ids).length
+          ? [[t('instance.vnicProfiles'), <InstanceProfiles key="vp" groupId={i.autoscaling_group_id} profileIds={i.vnic_profile_ids} />] as [string, ReactNode]]
+          : []),
         [t('instance.created'), formatTime(i.created_at)],
         [t('instance.inServiceSince'), i.provisioned_at ? formatTime(i.provisioned_at) : <Muted>—</Muted>],
         [t('instance.statusRaw'), <Mono key="raw">{i.status}</Mono>],

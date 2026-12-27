@@ -2,16 +2,20 @@
 // $Default or $Latest (resolved when a VM is launched). Edit sends only the
 // fields that changed; a removed instance maintenance policy is sent as null.
 // While an instance refresh is active the launch template cannot change.
-import { Checkbox, FormGroup, FormSection, FormSelect, FormSelectOption, Radio, TextInput } from '@patternfly/react-core';
+// Network: NICs of the VMs on networks of the group, each with security groups
+// of ovirt-provider-ovn (only on an external network); none: as the launch template.
+import { Checkbox, FlexItem, FormGroup, FormSection, FormSelect, FormSelectOption, Radio, TextInput } from '@patternfly/react-core';
 import { useState } from 'react';
-import { instanceName, type Group, type GroupCreate, type GroupUpdate, type HealthCheckType, type LaunchTemplate, type ScalingMode } from '@asg-ui/shared';
+import { instanceName, type EngineItem, type Group, type GroupCreate, type GroupUpdate, type HealthCheckType, type LaunchTemplate, type NetworkInterface, type ScalingMode } from '@asg-ui/shared';
 import { useApi } from '../../app/auth';
-import { keys, useApiMutation, useGroups, useLaunchTemplates, useLaunchVersions, useProfiles, useRefreshes } from '../../app/data';
+import { keys, useApiMutation, useCatalog, useGroups, useLaunchTemplates, useLaunchVersions, useProfiles, useProviderCatalog, useRefreshes } from '../../app/data';
 import { DAY, DEFAULT_VERSION, isRefreshActive, LATEST_VERSION, profileLabel } from '../../app/format';
 import { FormModal } from '../../components/Dialogs';
+import { CheckList, EngineSelect } from '../../components/EngineFields';
+import { RowsEditor, rowId } from '../../components/RowsEditor';
 import { rowsToTags, tagRows, TagsEditor, type TagRow } from '../../components/TagsEditor';
 import { useT, type T } from '../../i18n';
-import { digits, fieldError, fieldHelp, fieldWarning, isInt, Narrow } from './fields';
+import { digits, fieldError, fieldHelp, fieldWarning, isInt, Narrow, UUID_RE } from './fields';
 
 /** The instance maintenance policy of a group in words. */
 export function maintenanceText(g: Pick<Group, 'instance_maintenance_policy'>, t: T): string {
@@ -60,7 +64,23 @@ interface State {
   lifetime: boolean;
   lifetimeDays: string;
   tags: TagRow[];
+  nics: NicRow[];
 }
+
+interface NicRow {
+  id: number;
+  nic: string;
+  networkId: string;
+  /** none: the default security group of the provider */
+  securityGroupIds: string[];
+}
+
+const nicRows = (g?: Group): NicRow[] =>
+  (g?.network_interfaces ?? []).map((x) => ({ id: rowId(), nic: x.nic, networkId: x.network_id, securityGroupIds: x.security_group_ids ?? [] }));
+
+/** The NICs as the API takes them: no security groups is null (the default of the provider). */
+const interfaces = (rows: NicRow[]): NetworkInterface[] =>
+  rows.map((r) => ({ nic: r.nic.trim(), network_id: r.networkId.trim(), security_group_ids: r.securityGroupIds.length ? r.securityGroupIds : null }));
 
 function fromGroup(g?: Group): State {
   const p = g?.instance_maintenance_policy;
@@ -86,7 +106,35 @@ function fromGroup(g?: Group): State {
     lifetime: !!g?.max_instance_lifetime,
     lifetimeDays: String(g?.max_instance_lifetime ? Math.max(1, Math.round(g.max_instance_lifetime / DAY)) : 30),
     tags: tagRows(g?.tags),
+    nics: nicRows(g),
   };
+}
+
+/** "md-test — Default (external)": the data center only when another network has the name. */
+function networkLabel(x: EngineItem, all: EngineItem[], t: T): string {
+  const named = all.filter((n) => n.name === x.name).length > 1 && x.dataCenter ? `${x.name} — ${x.dataCenter}` : x.name;
+  return x.external ? `${named} (${t('group.networkExternal')})` : named;
+}
+
+/** The first NIC name given twice. */
+function dupe(names: string[]): string | undefined {
+  const seen = new Set<string>();
+  for (const n of names.filter(Boolean)) {
+    if (seen.has(n)) return n;
+    seen.add(n);
+  }
+  return undefined;
+}
+
+/** The checks of NetworkInterface, and what the catalogs tell (security groups need an external network). */
+function nicsError(rows: NicRow[], networks: Map<string, EngineItem> | undefined, t: T): string | undefined {
+  if (rows.some((r) => !r.nic.trim() || !r.networkId.trim())) return t('group.nicIncomplete');
+  const twice = dupe(rows.map((r) => r.nic.trim()));
+  if (twice) return t('lt.nicTwice', { nic: twice });
+  if (rows.some((r) => !UUID_RE.test(r.networkId.trim()) || r.securityGroupIds.some((x) => !UUID_RE.test(x)))) return t('lt.badId');
+  const internal = rows.find((r) => r.securityGroupIds.length && networks?.get(r.networkId)?.external === false);
+  if (internal) return t('group.sgNeedExternal', { nic: internal.nic.trim(), network: networks!.get(internal.networkId)!.name });
+  return undefined;
 }
 
 /** The checks of InstanceMaintenancePolicy (ranges and its model_validator). */
@@ -115,6 +163,12 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
   const lt = launchTemplates.data?.find((x) => x.id === s.ltId);
   const refreshes = useRefreshes(group?.id);
   const refreshing = !isNew && !!refreshes.data?.some(isRefreshActive);
+  const catalog = useCatalog();
+  const provider = useProviderCatalog();
+  const networks = catalog.has('networks') ? new Map((catalog.data?.networks ?? []).map((x) => [x.id, x])) : undefined;
+  // without the provider catalog (or its security groups) the security groups are IDs
+  const sgAvailable = !provider.isError && (provider.isLoading || !provider.data?.unavailable.includes('securityGroups'));
+  const securityGroups: EngineItem[] = [...provider.securityGroups.values()].map((x) => ({ id: x.id, name: x.name || x.id }));
 
   const min = Number(s.min);
   const max = Number(s.max);
@@ -139,6 +193,7 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
     grace: !isInt(s.grace) || Number(s.grace) > 7200 ? t('group.graceRange') : undefined,
     maintenance: maintenanceError(s, t),
     lifetime: s.lifetime && (!isInt(s.lifetimeDays) || Number(s.lifetimeDays) < 1 || Number(s.lifetimeDays) > 365) ? t('group.lifetimeRange') : undefined,
+    nics: nicsError(s.nics, networks, t),
   };
   const valid = !Object.values(errors).some(Boolean);
   const policy = s.maintenance ? { min_healthy_percentage: Number(s.minHealthy), max_healthy_percentage: Number(s.maxHealthy) } : null;
@@ -164,11 +219,12 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
         instance_maintenance_policy: policy,
         max_instance_lifetime: lifetime,
         tags,
+        network_interfaces: interfaces(s.nics),
       };
       if (isNew) return (await api.asg.POST('/v2/groups', { body: full })).data!;
       const before = fromGroup(group);
       const changed: GroupUpdate = {};
-      const diff = <K extends keyof GroupUpdate>(k: K, f: Exclude<keyof State, 'tags' | 'maintenance' | 'minHealthy' | 'maxHealthy' | 'lifetime' | 'lifetimeDays'>) => {
+      const diff = <K extends keyof GroupUpdate>(k: K, f: Exclude<keyof State, 'tags' | 'nics' | 'maintenance' | 'minHealthy' | 'maxHealthy' | 'lifetime' | 'lifetimeDays'>) => {
         if (s[f] !== before[f]) changed[k] = full[k as keyof GroupCreate] as GroupUpdate[K];
       };
       diff('name', 'name');
@@ -189,6 +245,8 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
       // a lifetime of no whole days (set via the API) stays unless it was edited
       if (s.lifetime !== before.lifetime || (s.lifetime && s.lifetimeDays !== before.lifetimeDays)) changed.max_instance_lifetime = lifetime;
       if (JSON.stringify(tags) !== JSON.stringify(group.tags ?? {})) changed.tags = tags;
+      // [] puts the VMs back on the profiles of the launch template
+      if (JSON.stringify(full.network_interfaces) !== JSON.stringify(interfaces(before.nics))) changed.network_interfaces = full.network_interfaces;
       if (!Object.keys(changed).length) return group;
       return (await api.asg.PATCH('/v2/groups/{group_id}', { params: { path: { group_id: group.id } }, body: changed })).data!;
     },
@@ -253,6 +311,57 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
         </Narrow>
         {errors.naming && s.naming ? fieldError(errors.naming, 'naming') : fieldHelp(t('group.namingHelp', { example: instanceName(s.naming.trim() || 'web', '000000-3f9a2c') }))}
       </FormGroup>
+
+      <FormSection title={t('group.sectionNetwork')}>
+        <FormGroup label={t('group.nics')} fieldId="group-nics" role="group">
+          <RowsEditor<NicRow>
+            id="group-nic"
+            rows={s.nics}
+            onChange={(rows) => set('nics', rows)}
+            make={() => ({ nic: `nic${s.nics.length + 1}`, networkId: '', securityGroupIds: [] })}
+            addLabel={t('lt.nicAdd')}
+            removeLabel={t('lt.nicRemove')}
+            render={(r, i, update) => {
+              const net = networks?.get(r.networkId);
+              return (
+                <>
+                  <FlexItem style={{ width: 100 }}>
+                    <TextInput id={`group-nic-name-${i}`} aria-label={t('lt.nicName')} placeholder="nic1" value={r.nic} onChange={(_e, v) => update({ nic: v })} />
+                  </FlexItem>
+                  <FlexItem style={{ width: 240 }}>
+                    <EngineSelect
+                      id={`group-nic-network-${i}`}
+                      value={r.networkId}
+                      // an internal network takes no security groups
+                      onChange={(v) => update({ networkId: v, securityGroupIds: networks?.get(v)?.external === false ? [] : r.securityGroupIds })}
+                      items={catalog.data?.networks ?? []}
+                      available={catalog.isLoading || !!networks}
+                      loading={catalog.isLoading}
+                      empty={t('group.chooseNetwork')}
+                      label={(x) => networkLabel(x, catalog.data?.networks ?? [], t)}
+                    />
+                  </FlexItem>
+                  <FlexItem flex={{ default: 'flex_1' }} data-testid={`group-nic-sg-cell-${i}`}>
+                    {net?.external === false ? (
+                      <span className="asg-muted">{t('group.sgInternal')}</span>
+                    ) : (
+                      <CheckList
+                        id={`group-nic-sg-${i}`}
+                        items={securityGroups}
+                        selected={r.securityGroupIds}
+                        onChange={(v) => update({ securityGroupIds: v })}
+                        available={sgAvailable}
+                        empty={t('group.sgNone')}
+                      />
+                    )}
+                  </FlexItem>
+                </>
+              );
+            }}
+          />
+          {errors.nics ? fieldError(errors.nics, 'nics') : fieldHelp(t(s.nics.length ? 'group.nicsHelp' : 'group.nicsNoneHelp'))}
+        </FormGroup>
+      </FormSection>
 
       <FormSection title={t('group.sectionSize')}>
         <FormGroup label={t('group.min')} fieldId="group-min" isRequired>

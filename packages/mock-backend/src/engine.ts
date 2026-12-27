@@ -10,6 +10,8 @@ const ref = (kind: string, id: string | undefined) => (id ? { id, href: `${API}/
 
 /** The Blank template every engine has: no cluster, never offered for a group. */
 export const BLANK_TEMPLATE_ID = '00000000-0000-0000-0000-000000000000';
+/** ovirt-provider-ovn as the engine names it */
+const PROVIDER_ID = 'b6ff2d6a-0f1c-4d1e-9c55-0a7d3f0e6b21';
 
 // the engine sends numbers as strings
 const topology = (cpus: number) => ({ topology: { sockets: String(cpus), cores: '1', threads: '1' } });
@@ -61,7 +63,19 @@ export function engineInstanceTypes(s: Session) {
 }
 
 export function engineNetworks(s: Session) {
-  return { network: list(s, 'networks').map((x) => ({ ...ref('networks', x.id), name: x.name })) };
+  // an external network refers to its provider (ovirt-provider-ovn)
+  return {
+    network: list(s, 'networks').map((x) => ({
+      ...ref('networks', x.id),
+      name: x.name,
+      ...(x.external ? { external_provider: ref('openstacknetworkproviders', PROVIDER_ID) } : {}),
+      ...(x.dataCenter ? { data_center: ref('datacenters', s.dataCenters.find((d) => d.name === x.dataCenter)?.id) } : {}),
+    })),
+  };
+}
+
+export function engineDataCenters(s: Session) {
+  return { data_center: s.dataCenters.map((d) => ({ ...ref('datacenters', d.id), name: d.name })) };
 }
 
 export function engineVnicProfiles(s: Session) {
