@@ -26,7 +26,14 @@ rpmbuild $flag --define "_topdir $top" --define "ui_version $version" --define "
     packaging/$name.spec
 if [ "$target" = rpm ] && [ -f dist/ovirt-autoscaling-ui-image.tar ]; then
     cp dist/ovirt-autoscaling-ui-image.tar LICENSE "$top/SOURCES/"
-    rpmbuild -bb --define "_topdir $top" --define "ui_version $version" packaging/ovirt-autoscaling-ui-image.spec
+    # of the architecture of the image, which make image-tar PLATFORM=... may have set
+    arch=$(/usr/bin/python3 -I -c "
+import json, tarfile
+with tarfile.open(\"dist/ovirt-autoscaling-ui-image.tar\") as t:
+    config = json.load(t.extractfile(\"manifest.json\"))[0][\"Config\"]
+    print({\"amd64\": \"x86_64\", \"arm64\": \"aarch64\"}[json.load(t.extractfile(config))[\"architecture\"]])")
+    rpmbuild -bb --target "$arch" --define "_topdir $top" --define "ui_version $version" \
+        packaging/ovirt-autoscaling-ui-image.spec
 fi
 find "$top/RPMS" "$top/SRPMS" -name "*.rpm" 2>/dev/null | sed "s,^/work/,,"
 ' sh "$target" "$version" "$image"

@@ -63,6 +63,11 @@ fi
 %{_datadir}/%{service}/image.tar
 
 %changelog
+* Mon Dec 28 2026 Ride7Thus <dred924@gmail.com> - 0.6.1-1
+- Image of ovirt-autoscaling-ui 0.6.1; the package has the architecture of the
+  image (an image cross-built with make image-tar PLATFORM=... got the one of
+  the build host)
+
 * Sun Dec 27 2026 Ride7Thus <dred924@gmail.com> - 0.6.0-1
 - Image of ovirt-autoscaling-ui 0.6.0: for ovirt-autoscaling 2.1 (no Kubernetes, unique group names, group networks)
 
