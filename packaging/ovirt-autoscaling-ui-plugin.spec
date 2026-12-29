@@ -166,6 +166,11 @@ systemctl enable %{service}.service >/dev/null 2>&1 || :
 %{_unitdir}/%{service}.service
 
 %changelog
+* Mon Dec 28 2026 Ride7Thus <dred924@gmail.com> - 0.6.1-1
+- 0.6.1, released with ovirt-autoscaling 2.1.1: prepare names a configuration
+  file it cannot parse and the kind of error, not the error message, which
+  quotes the line (a password of conf.d could reach the journal)
+
 * Sun Dec 27 2026 Ride7Thus <dred924@gmail.com> - 0.6.0-1
 - For ovirt-autoscaling 2.1: the service no longer calls Kubernetes, so the
   Kubernetes node option of groups and the cpu_requests / ram_requests

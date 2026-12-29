@@ -30,10 +30,14 @@ def backend_config():
     """the configuration of ovirt-autoscaling, read in the order the service reads it"""
     parser = configparser.ConfigParser(interpolation=None)
     files = [BACKEND_CONF] + sorted(glob.glob(os.path.join(BACKEND_CONF_D, '*.conf')))
-    try:
-        parser.read([f for f in files if os.path.exists(f)], encoding='utf-8')
-    except configparser.Error as e:
-        print(f'warning: {e}', file=sys.stderr)
+    for path in files:
+        if not os.path.exists(path):
+            continue
+        try:
+            parser.read(path, encoding='utf-8')
+        except configparser.Error as e:
+            # not the message: it quotes the line, which may hold a password of conf.d
+            print(f'warning: {path}: {type(e).__name__}, the file is read in part', file=sys.stderr)
     return parser
 
 
