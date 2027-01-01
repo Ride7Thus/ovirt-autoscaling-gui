@@ -296,6 +296,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/groups/{group_id}/suspend-processes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suspend Processes
+         * @description Like AWS SuspendProcesses, for the processes
+         *
+         *     - `ReplaceUnhealthy`: unhealthy instances stay in service. One a health check marked is
+         *       healthy again once its checks are good; the mark of set-health stays. A replacement that
+         *       has started goes on, except one that waits for a host: it is cancelled.
+         *     - `HealthCheck`: the instances are not checked; only set-health changes their health.
+         *
+         *     Everything else goes on: the removal of an instance via the API and the launch of another
+         *     one for it, scaling, instance refresh (of the unhealthy instances too), the removal of the
+         *     group. Only the maximum instance lifetime waits while an unhealthy instance is kept. A
+         *     process suspended already stays so; a reason given replaces the former one.
+         */
+        post: operations["suspend_processes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/groups/{group_id}/resume-processes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume Processes
+         * @description Like AWS ResumeProcesses. After ReplaceUnhealthy the instances are checked first, and only
+         *     those still unhealthy are replaced, by the instance maintenance policy of the group.
+         */
+        post: operations["resume_processes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/groups/{group_id}/instances": {
         parameters: {
             query?: never;
@@ -1255,6 +1306,11 @@ export interface components {
             /** @description The affinity group of the VMs; a change applies to the running VMs at once. null: none (those of the launch template stay) */
             affinity?: components["schemas"]["GroupAffinity"] | null;
             /**
+             * Suspended Processes
+             * @description The processes that are suspended (suspend-processes)
+             */
+            suspended_processes?: components["schemas"]["SuspendedProcess"][];
+            /**
              * Id
              * Format: uuid
              */
@@ -1417,6 +1473,11 @@ export interface components {
             network_interfaces?: components["schemas"]["NetworkInterface"][];
             /** @description The affinity group of the VMs; a change applies to the running VMs at once. null: none (those of the launch template stay) */
             affinity?: components["schemas"]["GroupAffinity"] | null;
+            /**
+             * Suspended Processes
+             * @description Processes suspended from the start, like suspend-processes right after the creation but without a moment in between
+             */
+            suspended_processes?: components["schemas"]["SuspendProcess"][];
         };
         /** GroupNotification */
         GroupNotification: {
@@ -1670,6 +1731,11 @@ export interface components {
              */
             health_status_reason?: string | null;
             /**
+             * Health Status Source
+             * @description Who marked it unhealthy. While ReplaceUnhealthy is suspended, the mark of a health check goes away once the instance is healthy again, the one of set-health stays
+             */
+            health_status_source?: ("health_check" | "api") | null;
+            /**
              * Replacement Of
              * @description The VM this instance replaces, until it is in service
              */
@@ -1693,7 +1759,7 @@ export interface components {
             affinity_group_ids?: string[] | null;
             /**
              * Placement Reason
-             * @description Why no host is suitable for the VM under its hard affinity rule: the instance stays Pending and starts once a host is
+             * @description Why no host is suitable for the VM, like a hard affinity rule, or hosts that are full or not up: the instance stays Pending and starts once one is
              */
             placement_reason?: string | null;
             /**
@@ -2882,6 +2948,58 @@ export interface components {
              */
             scale_in_protected_instances: "Refresh" | "Ignore" | "Wait";
         };
+        /** ResumeProcesses */
+        ResumeProcesses: {
+            /**
+             * Processes
+             * @description None given: all of them
+             */
+            processes?: ("HealthCheck" | "ReplaceUnhealthy")[];
+        };
+        /**
+         * SuspendProcess
+         * @description A process of a group that is suspended from its creation on
+         */
+        SuspendProcess: {
+            /**
+             * Process
+             * @enum {string}
+             */
+            process: "HealthCheck" | "ReplaceUnhealthy";
+            /** Reason */
+            reason?: string | null;
+        };
+        /** SuspendProcesses */
+        SuspendProcesses: {
+            /**
+             * Processes
+             * @description None given: all of them
+             */
+            processes?: ("HealthCheck" | "ReplaceUnhealthy")[];
+            /**
+             * Reason
+             * @description Shown with the group and in the oVirt events
+             */
+            reason?: string | null;
+        };
+        /**
+         * SuspendedProcess
+         * @description A process of a group the controller does not run (AWS SuspendedProcess)
+         */
+        SuspendedProcess: {
+            /**
+             * Process
+             * @enum {string}
+             */
+            process: "HealthCheck" | "ReplaceUnhealthy";
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Suspended At
+             * Format: date-time
+             */
+            suspended_at: string;
+        };
         /** Token */
         Token: {
             /**
@@ -4054,6 +4172,184 @@ export interface operations {
                 };
             };
             /** @description Group being deleted, or in its cooldown with honor_cooldown */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    suspend_processes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuspendProcesses"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The group is being deleted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    resume_processes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResumeProcesses"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The group is being deleted */
             409: {
                 headers: {
                     [name: string]: unknown;

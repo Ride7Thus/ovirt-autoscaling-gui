@@ -4,7 +4,7 @@
 // handlers add the checks the backend makes in code (422 with a message,
 // 404, 409). There is no controller: desired_capacity changes, instances do
 // not follow.
-import type { ClusterProfile, Group, GroupAffinity, Instance, Policy } from '@asg-ui/shared';
+import type { ClusterProfile, Group, GroupAffinity, Instance, Policy, ProcessName } from '@asg-ui/shared';
 import { affinityHandlers, affinitySetting, checkAffinity, reconcileAffinity } from './affinity';
 import { balancingHandlers } from './balancing';
 import { checkLaunch, DEFAULT_VERSION, launchHandlers } from './launch';
@@ -76,6 +76,10 @@ function checkMaintenance(p: { min_healthy_percentage: number; max_healthy_perce
   if (msg) throw Object.assign(new HttpError(422, ''), { detail: [{ loc: ['body', 'instance_maintenance_policy'], msg: `Value error, ${msg}`, type: 'value_error' }] });
 }
 
+const PROCESSES: ProcessName[] = ['HealthCheck', 'ReplaceUnhealthy'];
+/** The processes of suspend-processes and resume-processes: none given means all. */
+const processes = (given: ProcessName[] | undefined) => (given?.length ? given : PROCESSES);
+
 const MIN_INSTANCE_LIFETIME = 86400;
 const MAX_INSTANCE_LIFETIME = 31536000;
 
@@ -126,6 +130,10 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       checkMaintenance(b.instance_maintenance_policy);
       checkLifetime(b.max_instance_lifetime);
       const affinity = affinitySetting(b.affinity);
+      const suspended = (b.suspended_processes ?? []) as { process: ProcessName; reason?: string | null }[];
+      if (new Set(suspended.map((p) => p.process)).size < suspended.length) {
+        throw Object.assign(new HttpError(422, ''), { detail: [{ loc: ['body', 'suspended_processes'], msg: 'Value error, each process only once', type: 'value_error' }] });
+      }
       checkProfile(s, b.cluster_configuration_profile_id);
       const version = b.launch_template_version ?? DEFAULT_VERSION;
       checkLaunch(s, b.launch_template_id, version, b.naming_template);
@@ -153,6 +161,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
         max_instance_lifetime: b.max_instance_lifetime || null,
         network_interfaces: b.network_interfaces ?? [],
         affinity,
+        suspended_processes: suspended.map((p) => ({ process: p.process, reason: p.reason || null, suspended_at: at })),
         id: s.uuid(),
         marked_for_deletion: false,
         created_at: at,
@@ -241,6 +250,29 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
         throw new HttpError(409, 'The group is in its scaling cooldown until 2026-12-25T10:05:00+00:00');
       }
       g.desired_capacity = desired;
+      g.updated_at = s.now();
+      return ok(g);
+    },
+    suspend_processes: (s, r) => {
+      const g = group(s, r.params.group_id);
+      if (g.marked_for_deletion) throw new HttpError(409, 'The group is being deleted');
+      const wanted = processes(r.body.processes);
+      const reason = (r.body.reason as string | null | undefined) || null;
+      const at = s.now();
+      const was = g.suspended_processes ?? [];
+      g.suspended_processes = PROCESSES.flatMap((process) => {
+        const p = was.find((x) => x.process === process);
+        if (!wanted.includes(process)) return p ? [p] : [];
+        return [{ process, reason: reason ?? p?.reason ?? null, suspended_at: p?.suspended_at ?? at }];
+      });
+      g.updated_at = at;
+      return ok(g);
+    },
+    resume_processes: (s, r) => {
+      const g = group(s, r.params.group_id);
+      if (g.marked_for_deletion) throw new HttpError(409, 'The group is being deleted');
+      const wanted = processes(r.body.processes);
+      g.suspended_processes = (g.suspended_processes ?? []).filter((p) => !wanted.includes(p.process));
       g.updated_at = s.now();
       return ok(g);
     },

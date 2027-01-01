@@ -106,12 +106,24 @@ export async function shot(page: Page, section: string, name: string, opts: { fu
   await settle(page);
   const take = () => expect(page).toHaveScreenshot([section, `${name}.png`], { fullPage: opts.fullPage ?? true });
   if (opts.hover) {
-    // a late answer may move the row from under the mouse, and the tooltip goes: hover again
+    // the toasts go after 6 s, perhaps in the middle of the screenshot
+    await expect(page.getByTestId('toasts').getByRole('button')).toHaveCount(0, { timeout: 15_000 });
+    // a late answer may move the row from under the mouse, and the tooltip goes: hover again. Checked after the
+    // screenshot too: with --update-snapshots one without the tooltip would be saved
+    // PatternFly fades the tooltip in, and an element of opacity 0 is "visible" for Playwright
+    const shown = () =>
+      page.evaluate(() => {
+        let e: Element | null = document.querySelector('[role="tooltip"]');
+        if (!e) return false;
+        for (; e; e = e.parentElement) if (getComputedStyle(e).opacity !== '1') return false;
+        return true;
+      });
     await expect(async () => {
       await page.mouse.move(0, 0);
       await opts.hover!.hover();
-      await expect(page.getByRole('tooltip')).toBeVisible();
+      await expect.poll(shown, { timeout: 3_000 }).toBe(true);
       await take();
+      expect(await shown()).toBe(true);
     }).toPass({ timeout: 20_000 });
   } else {
     await take();

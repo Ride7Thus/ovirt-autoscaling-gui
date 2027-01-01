@@ -969,6 +969,167 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /v2/groups/{group_id}/suspend-processes:
+    post:
+      tags:
+      - groups
+      summary: Suspend Processes
+      description: |-
+        Like AWS SuspendProcesses, for the processes
+
+        - `ReplaceUnhealthy`: unhealthy instances stay in service. One a health check marked is
+          healthy again once its checks are good; the mark of set-health stays. A replacement that
+          has started goes on, except one that waits for a host: it is cancelled.
+        - `HealthCheck`: the instances are not checked; only set-health changes their health.
+
+        Everything else goes on: the removal of an instance via the API and the launch of another
+        one for it, scaling, instance refresh (of the unhealthy instances too), the removal of the
+        group. Only the maximum instance lifetime waits while an unhealthy instance is kept. A
+        process suspended already stays so; a reason given replaces the former one.
+      operationId: suspend_processes
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Group Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SuspendProcesses'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The group is being deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/groups/{group_id}/resume-processes:
+    post:
+      tags:
+      - groups
+      summary: Resume Processes
+      description: |-
+        Like AWS ResumeProcesses. After ReplaceUnhealthy the instances are checked first, and only
+        those still unhealthy are replaced, by the instance maintenance policy of the group.
+      operationId: resume_processes
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Group Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResumeProcesses'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The group is being deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /v2/groups/{group_id}/instances:
     get:
       tags:
@@ -4963,6 +5124,12 @@ components:
           - type: 'null'
           description: 'The affinity group of the VMs; a change applies to the running VMs at once. null:
             none (those of the launch template stay)'
+        suspended_processes:
+          items:
+            $ref: '#/components/schemas/SuspendedProcess'
+          type: array
+          title: Suspended Processes
+          description: The processes that are suspended (suspend-processes)
         id:
           type: string
           format: uuid
@@ -5179,6 +5346,13 @@ components:
           - type: 'null'
           description: 'The affinity group of the VMs; a change applies to the running VMs at once. null:
             none (those of the launch template stay)'
+        suspended_processes:
+          items:
+            $ref: '#/components/schemas/SuspendProcess'
+          type: array
+          title: Suspended Processes
+          description: Processes suspended from the start, like suspend-processes right after the creation
+            but without a moment in between
       type: object
       required:
       - name
@@ -5622,6 +5796,16 @@ components:
           - type: 'null'
           title: Health Status Reason
           description: Why the instance is unhealthy
+        health_status_source:
+          anyOf:
+          - type: string
+            enum:
+            - health_check
+            - api
+          - type: 'null'
+          title: Health Status Source
+          description: Who marked it unhealthy. While ReplaceUnhealthy is suspended, the mark of a health
+            check goes away once the instance is healthy again, the one of set-health stays
         replacement_of:
           anyOf:
           - type: string
@@ -5662,8 +5846,8 @@ components:
           - type: string
           - type: 'null'
           title: Placement Reason
-          description: 'Why no host is suitable for the VM under its hard affinity rule: the instance
-            stays Pending and starts once a host is'
+          description: 'Why no host is suitable for the VM, like a hard affinity rule, or hosts that are
+            full or not up: the instance stays Pending and starts once one is'
         created_at:
           type: string
           format: date-time
@@ -7514,6 +7698,82 @@ components:
       - scale_in_protected_instances
       title: RefreshPreferencesResponse
       description: The preferences of a refresh with the defaults resolved
+    ResumeProcesses:
+      properties:
+        processes:
+          items:
+            type: string
+            enum:
+            - HealthCheck
+            - ReplaceUnhealthy
+          type: array
+          title: Processes
+          description: 'None given: all of them'
+      type: object
+      title: ResumeProcesses
+    SuspendProcess:
+      properties:
+        process:
+          type: string
+          enum:
+          - HealthCheck
+          - ReplaceUnhealthy
+          title: Process
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 255
+          - type: 'null'
+          title: Reason
+      type: object
+      required:
+      - process
+      title: SuspendProcess
+      description: A process of a group that is suspended from its creation on
+    SuspendProcesses:
+      properties:
+        processes:
+          items:
+            type: string
+            enum:
+            - HealthCheck
+            - ReplaceUnhealthy
+          type: array
+          title: Processes
+          description: 'None given: all of them'
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 255
+          - type: 'null'
+          title: Reason
+          description: Shown with the group and in the oVirt events
+      type: object
+      title: SuspendProcesses
+    SuspendedProcess:
+      properties:
+        process:
+          type: string
+          enum:
+          - HealthCheck
+          - ReplaceUnhealthy
+          title: Process
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 255
+          - type: 'null'
+          title: Reason
+        suspended_at:
+          type: string
+          format: date-time
+          title: Suspended At
+      type: object
+      required:
+      - process
+      - suspended_at
+      title: SuspendedProcess
+      description: A process of a group the controller does not run (AWS SuspendedProcess)
     Token:
       properties:
         token:

@@ -24,6 +24,7 @@ import { ResourceList, type Column } from '../../components/ResourceList';
 import { useT, type T } from '../../i18n';
 import type { MessageKey } from '../../i18n/en';
 import { Narrow } from '../groups/fields';
+import { suspension } from '../groups/Processes';
 import type { InstanceCtx } from './instanceColumns';
 import { TerminateDialog } from './TerminateDialog';
 
@@ -90,6 +91,7 @@ function HealthDialog({ instance, name, group, onClose }: { instance: Instance; 
   const unhealthy = instance.health_status === 'Unhealthy';
   const [status, setStatus] = useState<HealthStatus>(unhealthy ? 'Healthy' : 'Unhealthy');
   const [grace, setGrace] = useState(true);
+  const kept = !!suspension(group, 'ReplaceUnhealthy');
   const save = useApiMutation(
     async () =>
       (
@@ -98,7 +100,7 @@ function HealthDialog({ instance, name, group, onClose }: { instance: Instance; 
           body: { health_status: status, should_respect_grace_period: grace },
         })
       ).data!,
-    { invalidate: [keys.instances, keys.activities], success: () => t(status === 'Unhealthy' ? 'health.setUnhealthy' : 'health.setHealthy', { name }) },
+    { invalidate: [keys.instances, keys.activities], success: () => t(status !== 'Unhealthy' ? 'health.setHealthy' : kept ? 'health.setUnhealthyKept' : 'health.setUnhealthy', { name }) },
   );
   return (
     <FormModal
@@ -126,6 +128,7 @@ function HealthDialog({ instance, name, group, onClose }: { instance: Instance; 
           />
         </FormGroup>
       )}
+      {status === 'Unhealthy' && kept && <Alert variant="info" isInline isPlain title={t('health.suspendedNow')} data-testid="health-suspended" />}
       {status === 'Unhealthy' && instance.protected_from_scale_in && <Alert variant="info" isInline isPlain title={t('health.protectedToo')} />}
     </FormModal>
   );

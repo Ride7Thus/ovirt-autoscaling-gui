@@ -9,6 +9,7 @@ import type { Column } from '../../components/ResourceList';
 import { useT, type T } from '../../i18n';
 import type { MessageKey } from '../../i18n/en';
 import { NetworkMark } from '../groups/GroupNetworks';
+import { suspension } from '../groups/Processes';
 
 export interface InstanceCtx {
   vms: Map<string, EngineVm>;
@@ -97,7 +98,7 @@ export function instanceColumns(ctx: InstanceCtx, t: T, which: ('state' | 'name'
       title: t('instance.state'),
       render: (i) => (
         <span className="asg-state">
-          <InstanceState instance={i} />
+          <InstanceState instance={i} kept={!!suspension(ctx.groups.get(i.autoscaling_group_id ?? ''), 'ReplaceUnhealthy')} />
           <ReplacementOf instance={i} ctx={ctx} />
           <RebalanceMark instance={i} />
           <NetworkMark profileIds={i.vnic_profile_ids} former={ctx.formerProfiles} />
