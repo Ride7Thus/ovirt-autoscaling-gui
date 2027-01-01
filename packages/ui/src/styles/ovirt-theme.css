@@ -387,8 +387,35 @@ body {
 .asg-status-warn {
   color: var(--ovirt-orange);
 }
+.asg-status-busy {
+  color: var(--ovirt-blue);
+}
 .asg-status-unknown {
   color: var(--ovirt-muted);
+}
+[data-status] {
+  font-size: max(1em, 14px);
+  line-height: 1;
+}
+[data-status] > * {
+  vertical-align: -0.2em;
+}
+/* the sign is out of the flow, so the circle stands on the line like an icon of PatternFly */
+.asg-status-circle {
+  display: inline-block;
+  position: relative;
+  width: 1em;
+  height: 1em;
+  border-radius: 50%;
+  background: currentColor;
+}
+.asg-status-circle > svg {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 0.66em;
+  height: 0.66em;
+  color: #fff;
 }
 
 .asg-mono {

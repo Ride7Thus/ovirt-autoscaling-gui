@@ -71,4 +71,30 @@ test.describe('Instances', () => {
     await expect(dialog(page, 'terminate')).toBeVisible();
     await shot(page, S, '07-details-terminate');
   });
+
+  test('every VM status has its own icon', async ({ page, openApp }) => {
+    const known = [
+      'up', 'down', 'wait_for_launch', 'powering_up', 'powering_down', 'reboot_in_progress', 'migrating', 'image_locked',
+      'saving_state', 'restoring_state', 'suspended', 'paused', 'not_responding', 'image_illegal',
+    ];
+    const statuses = [...known, 'unknown', 'unassigned'];
+    await page.route('**/api/engine/vms', async (route) => {
+      const response = await route.fetch();
+      const { vms } = (await response.json()) as { vms: { status: string }[] };
+      await route.fulfill({ response, json: { vms: vms.map((v, i) => ({ ...v, status: statuses[i % statuses.length] })) } });
+    });
+    await openApp('/instances');
+    const list = page.getByTestId('list-instances');
+    const icon = async (status: string) => {
+      const svg = list.locator(`[data-status="${status}"] svg`).first();
+      await expect(svg).toBeVisible();
+      return svg.evaluate((e) => e.innerHTML);
+    };
+    const question = await icon('unknown');
+    expect(await icon('unassigned')).toBe(question);
+    const icons = new Set([question]);
+    for (const s of known) icons.add(await icon(s));
+    expect(icons.size).toBe(known.length + 1);
+    await shot(page, S, '08-vm-statuses');
+  });
 });

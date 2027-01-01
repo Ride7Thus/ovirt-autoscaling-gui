@@ -5,7 +5,7 @@ import { Alert, Card, CardBody, CardTitle, Grid, GridItem, PageSection } from '@
 import { useCapabilities } from '../app/capabilities';
 import { useInfo, useProviderCatalog, useTemplates } from '../app/data';
 import { formatTime } from '../app/format';
-import { Mono, Muted, UpDown, YesNo } from '../components/Bits';
+import { Mono, Muted, NotConfigured, UpDown, YesNo } from '../components/Bits';
 import { Fields } from '../components/Details';
 import { PageHeader } from '../components/PageHeader';
 import { ErrorAlert, Loading } from '../components/States';
@@ -28,7 +28,7 @@ export function ServiceInfo() {
     <Muted>—</Muted>
   ) : !caps.data.engine ? (
     <span>
-      <UpDown up={null} /> {t('service.engineOff')}
+      <NotConfigured /> {t('service.engineOff')}
     </span>
   ) : templates.isError ? (
     <span>
@@ -46,7 +46,7 @@ export function ServiceInfo() {
     <Muted>—</Muted>
   ) : !caps.data.provider ? (
     <span>
-      <UpDown up={null} /> {t('service.providerOff')}
+      <NotConfigured /> {t('service.providerOff')}
     </span>
   ) : provider.isError ? (
     <span>

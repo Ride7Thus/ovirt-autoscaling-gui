@@ -63,6 +63,9 @@ fi
 %{_datadir}/%{service}/image.tar
 
 %changelog
+* Fri Jan 01 2027 Ride7Thus <dred924@gmail.com> - 0.8.1-1
+- Image of ovirt-autoscaling-ui 0.8.1: icons of the VM statuses
+
 * Fri Jan 01 2027 Ride7Thus <dred924@gmail.com> - 0.8.0-1
 - Image of ovirt-autoscaling-ui 0.8.0: affinity groups of autoscaling groups
 

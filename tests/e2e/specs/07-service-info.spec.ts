@@ -46,4 +46,15 @@ test.describe('Service info', () => {
     await expect(page.getByTestId('engine-state')).toContainText('not reachable');
     await shot(page, S, '04-engine-error');
   });
+
+  test('engine API and provider not configured', async ({ page, openApp }) => {
+    await page.route('**/api/capabilities', async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), engine: false, provider: false } });
+    });
+    await openApp('/service');
+    await expect(page.getByTestId('engine-state')).toContainText('not configured');
+    await expect(page.getByTestId('service-ui').locator('[data-status="off"]')).toHaveCount(2);
+    await shot(page, S, '06-not-configured');
+  });
 });

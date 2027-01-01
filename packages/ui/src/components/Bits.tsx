@@ -1,16 +1,27 @@
 import { Label, Tooltip } from '@patternfly/react-core';
 import {
+  AngleDoubleDownIcon,
+  AngleDoubleUpIcon,
   ArrowCircleDownIcon,
   ArrowCircleUpIcon,
+  BanIcon,
+  ClockIcon,
+  ExchangeAltIcon,
   ExclamationCircleIcon,
   ExclamationTriangleIcon,
+  HourglassHalfIcon,
   InProgressIcon,
   LockIcon,
+  MoonIcon,
   OutlinedClockIcon,
   PauseCircleIcon,
   QuestionCircleIcon,
+  RedoIcon,
+  SaveIcon,
+  UndoIcon,
+  UnlinkIcon,
 } from '@patternfly/react-icons';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { lifecycleState, TERMINATION_NOTICE, type EngineVm, type Instance, type LifecycleState, type ScalingMode } from '@asg-ui/shared';
 import { formatTime } from '../app/format';
@@ -18,24 +29,45 @@ import { useT } from '../i18n';
 import type { MessageKey } from '../i18n/en';
 import { NamedText } from './External';
 
-/** oVirt-style up/down status arrow. */
-export function UpDown({ up, label }: { up: boolean | null | undefined; label?: string }) {
-  const { t } = useT();
-  const text = label ?? (up ? t('common.up') : up === false ? t('common.down') : t('common.unknown'));
-  const icon = up ? (
-    <ArrowCircleUpIcon className="asg-status-up" />
-  ) : up === false ? (
-    <ArrowCircleDownIcon className="asg-status-down" />
-  ) : (
-    <QuestionCircleIcon className="asg-status-unknown" />
-  );
+type StatusTone = 'up' | 'down' | 'warn' | 'busy' | 'unknown';
+
+interface StatusLook {
+  icon: ComponentType<{ className?: string }>;
+  tone: StatusTone;
+  /** the icon is a bare sign: draw it white in a filled circle, like the icons that have one */
+  sign?: boolean;
+}
+
+function StatusIcon({ status, icon: Icon, tone, sign, label }: StatusLook & { status: string; label: string }) {
   return (
-    <Tooltip content={text}>
-      <span aria-label={text} data-status={up ? 'up' : up === false ? 'down' : 'unknown'}>
-        {icon}
+    <Tooltip content={label}>
+      <span aria-label={label} data-status={status}>
+        {sign ? (
+          <span className={`asg-status-${tone} asg-status-circle`}>
+            <Icon />
+          </span>
+        ) : (
+          <Icon className={`asg-status-${tone}`} />
+        )}
       </span>
     </Tooltip>
   );
+}
+
+/** oVirt-style up/down status arrow. */
+export function UpDown({ up }: { up: boolean }) {
+  const { t } = useT();
+  return up ? (
+    <StatusIcon status="up" icon={ArrowCircleUpIcon} tone="up" label={t('common.up')} />
+  ) : (
+    <StatusIcon status="down" icon={ArrowCircleDownIcon} tone="down" label={t('common.down')} />
+  );
+}
+
+/** An optional connection that is not set up: neither up nor down. */
+export function NotConfigured() {
+  const { t } = useT();
+  return <StatusIcon status="off" icon={BanIcon} tone="unknown" label={t('common.notConfigured')} />;
 }
 
 export function NameLink({ to, children, testId }: { to: string; children: ReactNode; testId?: string }) {
@@ -200,13 +232,34 @@ export function ModeLabel({ mode }: { mode: ScalingMode | undefined }) {
   return mode === 'manual' ? <Tag>{t('group.modeManual')}</Tag> : <Tag color="blue">{t('group.modeMetrics')}</Tag>;
 }
 
-/** VM status from the engine with the up/down arrow. */
+/**
+ * Icons of the VM statuses of the engine REST API (VmStatus): a white sign in a
+ * colored circle. The question mark is only for a status that is not known.
+ */
+const VM_STATUS: Record<string, StatusLook> = {
+  up: { icon: ArrowCircleUpIcon, tone: 'up' },
+  down: { icon: ArrowCircleDownIcon, tone: 'down' },
+  wait_for_launch: { icon: ClockIcon, tone: 'busy' },
+  powering_up: { icon: AngleDoubleUpIcon, tone: 'up', sign: true },
+  powering_down: { icon: AngleDoubleDownIcon, tone: 'warn', sign: true },
+  reboot_in_progress: { icon: RedoIcon, tone: 'busy', sign: true },
+  migrating: { icon: ExchangeAltIcon, tone: 'busy', sign: true },
+  image_locked: { icon: HourglassHalfIcon, tone: 'busy', sign: true },
+  saving_state: { icon: SaveIcon, tone: 'busy', sign: true },
+  restoring_state: { icon: UndoIcon, tone: 'busy', sign: true },
+  suspended: { icon: MoonIcon, tone: 'unknown', sign: true },
+  paused: { icon: PauseCircleIcon, tone: 'warn' },
+  not_responding: { icon: UnlinkIcon, tone: 'down', sign: true },
+  image_illegal: { icon: ExclamationCircleIcon, tone: 'down' },
+};
+const VM_STATUS_UNKNOWN: StatusLook = { icon: QuestionCircleIcon, tone: 'unknown' };
+
+/** VM status from the engine with its icon. */
 export function VmStatus({ vm }: { vm?: EngineVm }) {
   if (!vm) return <Muted>—</Muted>;
-  const up = vm.status === 'up' ? true : vm.status === 'down' ? false : null;
   return (
     <span style={{ whiteSpace: 'nowrap' }}>
-      <UpDown up={up} label={vm.status} /> {vm.status}
+      <StatusIcon status={vm.status} label={vm.status} {...(VM_STATUS[vm.status] ?? VM_STATUS_UNKNOWN)} /> {vm.status}
     </span>
   );
 }

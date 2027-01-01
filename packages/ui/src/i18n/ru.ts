@@ -39,7 +39,7 @@ export const ru: Partial<Record<MessageKey, string>> = {
   'common.no': 'Нет',
   'common.up': 'Работает',
   'common.down': 'Не работает',
-  'common.unknown': 'Неизвестно',
+  'common.notConfigured': 'Не настроено',
   'common.items': 'Записей: {n}',
   'common.resizeColumn': 'Ширина столбца {name} (двойной щелчок: автоматическая ширина)',
   'common.noMatch': 'Ничего не найдено',

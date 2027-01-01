@@ -166,6 +166,9 @@ systemctl enable %{service}.service >/dev/null 2>&1 || :
 %{_unitdir}/%{service}.service
 
 %changelog
+* Fri Jan 01 2027 Ride7Thus <dred924@gmail.com> - 0.8.1-1
+- Every VM status has its own icon; the question mark is only for an unknown one
+
 * Fri Jan 01 2027 Ride7Thus <dred924@gmail.com> - 0.8.0-1
 - Affinity groups of a group (needs ovirt-autoscaling 2.3): one the service
   makes, VMs on different hosts or on one, with a soft or a hard rule, or
