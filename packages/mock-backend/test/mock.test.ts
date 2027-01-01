@@ -54,6 +54,19 @@ describe('mock backend', () => {
     const legacy = await groupId('legacy-api');
     expect((await send('POST', `/v2/groups/${legacy}/set-desired-capacity`, { desired_capacity: 1 })).statusCode).toBe(409);
   });
+  it('suspends and resumes processes like the service', async () => {
+    const batch = await groupId('batch-workers');
+    const suspend = (body: unknown) => send('POST', `/v2/groups/${batch}/suspend-processes`, body);
+    const names = (r: { json: () => unknown }) => (r.json() as { suspended_processes: { process: string; reason: string | null }[] }).suspended_processes.map((p) => [p.process, p.reason]);
+    expect((await suspend({ processes: ['Launch'] })).statusCode).toBe(422);
+    expect(names(await suspend({ processes: ['ReplaceUnhealthy'], reason: 'etcd' }))).toEqual([['ReplaceUnhealthy', 'etcd']]);
+    // none given: all; one suspended already keeps its reason
+    expect(names(await suspend({}))).toEqual([['HealthCheck', null], ['ReplaceUnhealthy', 'etcd']]);
+    expect(names(await send('POST', `/v2/groups/${batch}/resume-processes`, { processes: ['HealthCheck'] }))).toEqual([['ReplaceUnhealthy', 'etcd']]);
+    expect(names(await send('POST', `/v2/groups/${batch}/resume-processes`, {}))).toEqual([]);
+    const legacy = await groupId('legacy-api');
+    expect((await send('POST', `/v2/groups/${legacy}/suspend-processes`, {})).statusCode).toBe(409);
+  });
   it('terminates an instance, lowering desired capacity down to min_size', async () => {
     const k8s = await groupId('k8s-workers');
     const instances = (await get(`/v2/groups/${k8s}/instances`)).json() as { instance_id: string; status: string }[];
@@ -114,11 +127,11 @@ describe('mock backend', () => {
     expect((await mock.inject({ method: 'GET', url: '/engine/ovirt-engine/api/vms?follow=nics', headers: { authorization: 'Bearer tok' } })).statusCode).toBe(400);
   });
   it('kept every answer inside the contract', async () => {
-    // the requests outside the contract above (a profile, a policy on cpu_requests)
-    // are recorded; every answer fits it
+    // the requests outside the contract above (a profile, a policy on cpu_requests, a
+    // process that does not exist) are recorded; every answer fits it
     const v = (await violations()) as { kind: string }[];
     expect(v.filter((x) => x.kind === 'response')).toEqual([]);
-    expect(v.filter((x) => x.kind === 'request')).toHaveLength(2);
+    expect(v.filter((x) => x.kind === 'request')).toHaveLength(3);
   });
 });
 

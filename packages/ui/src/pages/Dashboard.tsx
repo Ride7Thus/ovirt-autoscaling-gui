@@ -17,6 +17,7 @@ import { useT } from '../i18n';
 import { ActivityStatus } from './groups/Activity';
 import { countByState } from './groups/groupCtx';
 import { GroupState } from './groups/Groups';
+import { suspension } from './groups/Processes';
 
 function Tile({ title, to, value, testId, children }: { title: string; to?: string; value: ReactNode; testId: string; children?: ReactNode }) {
   return (
@@ -116,7 +117,7 @@ export function Dashboard() {
   for (const i of all.filter((x) => x.health_status === 'Unhealthy' && lifecycleState(x) !== 'Failed'))
     attention.push(
       <>
-        <NameLink to={`/instances/${i.instance_id}`}>{nameOf(i, vms.byId, byGroup)}</NameLink>: <NamedText text={t('dash.unhealthy', { reason: i.health_status_reason ?? '—' })} />
+        <NameLink to={`/instances/${i.instance_id}`}>{nameOf(i, vms.byId, byGroup)}</NameLink>: <NamedText text={t(suspension(byGroup.get(i.autoscaling_group_id ?? ''), 'ReplaceUnhealthy') ? 'dash.unhealthyKept' : 'dash.unhealthy', { reason: i.health_status_reason ?? '—' })} />
       </>,
     );
   for (const g of gs.filter((x) => x.marked_for_deletion))

@@ -8,6 +8,7 @@ import { InstanceState, Mono, Muted, NameLink, Tag, TerminationCountdown, Unheal
 import { InstanceAffinity } from '../groups/GroupAffinity';
 import { InstanceProfiles } from '../groups/GroupNetworks';
 import { InstanceMembersTab } from '../groups/LoadBalancing';
+import { suspension } from '../groups/Processes';
 import { DetailsPage, Fields } from '../../components/Details';
 import { ExternalLink, NamedText, target } from '../../components/External';
 import { PageHeader } from '../../components/PageHeader';
@@ -75,6 +76,7 @@ function InstanceDetails() {
   const i = instance.data;
   const vm = vmId ? ctx.vms.get(vmId) : undefined;
   const group = i?.autoscaling_group_id ? ctx.groups.get(i.autoscaling_group_id) : undefined;
+  const kept = !!suspension(group, 'ReplaceUnhealthy');
   const name = i ? nameOf(i, ctx.vms, ctx.groups) : (vmId ?? '');
   const replacedBy = all.data?.find((x) => x.replacement_of === vmId && x.status !== 'failed');
   const instanceLink = (id: string, x?: Instance) => (
@@ -97,7 +99,7 @@ function InstanceDetails() {
           ),
         ],
         [t('instance.vmId'), <Mono key="vm">{i.instance_id}</Mono>],
-        [t('instance.state'), <InstanceState key="st" instance={i} />],
+        [t('instance.state'), <InstanceState key="st" instance={i} kept={kept} />],
         ...(i.placement_reason
           ? [[t('instance.placementReason'), <span key="pr" style={{ overflowWrap: 'anywhere' }} data-testid="instance-placement-reason">{i.placement_reason}</span>] as [string, ReactNode]]
           : []),
@@ -110,7 +112,7 @@ function InstanceDetails() {
           <span key="health" data-testid="instance-health">
             {i.health_status === 'Unhealthy' ? (
               <span style={{ overflowWrap: 'anywhere' }}>
-                <UnhealthyLabel reason={i.health_status_reason} /> <NamedText text={i.health_status_reason ?? ''} />
+                <UnhealthyLabel reason={i.health_status_reason} kept={kept} /> <NamedText text={i.health_status_reason ?? ''} />
               </span>
             ) : (
               t('health.Healthy')

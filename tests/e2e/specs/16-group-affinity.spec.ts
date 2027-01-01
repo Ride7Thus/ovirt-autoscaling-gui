@@ -8,7 +8,7 @@ const S = '16-group-affinity';
 test.describe('Affinity of a group', () => {
   test('a VM that waits for a host', async ({ page, openApp }) => {
     await openApp('/dashboard', { scenario: 'affinity' });
-    await expect(page.getByTestId('dash-attention')).toContainText('waits for a host: none satisfies its affinity rule');
+    await expect(page.getByTestId('dash-attention')).toContainText('waits for a host: none is suitable now');
 
     await page.getByTestId('asg-nav').getByRole('link', { name: 'Autoscaling groups' }).click();
     await page.getByTestId('link-k8s-masters').click();

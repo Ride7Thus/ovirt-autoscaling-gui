@@ -23,6 +23,7 @@ import { countByState, useGroupContext } from './groupCtx';
 import { GroupState, RemoveGroupDialog } from './Groups';
 import { LoadBalancingTab } from './LoadBalancing';
 import { PoliciesTab } from './Policies';
+import { ProcessesDialog, SuspendedProcesses } from './Processes';
 import { RefreshStatusLabel, RefreshTab } from './Refresh';
 
 export function GroupDetails() {
@@ -34,7 +35,7 @@ export function GroupDetails() {
   const policies = usePolicies(id);
   const gctx = useGroupContext();
   const ictx = useInstanceCtx();
-  const [dialog, setDialog] = useState<'edit' | 'capacity' | 'remove' | null>(null);
+  const [dialog, setDialog] = useState<'edit' | 'capacity' | 'processes' | 'remove' | null>(null);
   const hooks = useHooks(id);
   const notifications = useGroupNotifications(id);
   const loadBalancers = useLoadBalancers(id);
@@ -116,6 +117,7 @@ export function GroupDetails() {
                 {t(g.health_check_type === 'lb' ? 'group.healthCheckLb' : 'group.healthCheckOvirt')}, {t('group.graceValue', { grace: duration(g.health_check_grace_period ?? 300, t) })}
               </span>,
             ],
+            [t('processes.label'), <SuspendedProcesses key="sp" group={g} />],
             [t('group.maintenance'), <span key="mp" data-testid="group-maintenance">{maintenanceText(g, t)}</span>],
             [
               t('group.lifetime'),
@@ -182,6 +184,9 @@ export function GroupDetails() {
             <Button variant="secondary" isDisabled={off} onClick={() => setDialog('capacity')} data-testid="action-capacity">
               {t('group.setCapacity')}
             </Button>{' '}
+            <Button variant="secondary" isDisabled={off} onClick={() => setDialog('processes')} data-testid="action-processes">
+              {t('processes.action')}
+            </Button>{' '}
             <Button variant="secondary" isDisabled={!g} onClick={() => setDialog('remove')} data-testid="action-remove">
               {t('common.remove')}
             </Button>
@@ -204,6 +209,7 @@ export function GroupDetails() {
       />
       {g && dialog === 'edit' && <GroupDialog group={g} onClose={() => setDialog(null)} />}
       {g && dialog === 'capacity' && <CapacityDialog group={g} inService={counts.InService} onClose={() => setDialog(null)} />}
+      {g && dialog === 'processes' && <ProcessesDialog group={g} onClose={() => setDialog(null)} />}
       {g && dialog === 'remove' && <RemoveGroupDialog group={g} instances={total} onClose={() => setDialog(null)} onDone={() => navigate('/groups')} />}
     </>
   );

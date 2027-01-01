@@ -37,6 +37,7 @@ export interface MockState {
     min_size: number;
     max_size: number;
     marked_for_deletion: boolean;
+    suspended_processes: { process: string; reason: string | null; suspended_at: string }[];
     scaling_mode: string;
     tags: Record<string, string>;
     launch_template_id: string;
