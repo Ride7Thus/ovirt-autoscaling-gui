@@ -104,11 +104,18 @@ export async function shot(page: Page, section: string, name: string, opts: { fu
   if (resized) await page.setViewportSize({ width: size!.width, height });
   const hide = hasDialog ? await page.addStyleTag({ content: '[data-testid="toasts"] { display: none !important; }' }) : null;
   await settle(page);
+  const take = () => expect(page).toHaveScreenshot([section, `${name}.png`], { fullPage: opts.fullPage ?? true });
   if (opts.hover) {
-    await opts.hover.hover();
-    await expect(page.getByRole('tooltip')).toBeVisible();
+    // a late answer may move the row from under the mouse, and the tooltip goes: hover again
+    await expect(async () => {
+      await page.mouse.move(0, 0);
+      await opts.hover!.hover();
+      await expect(page.getByRole('tooltip')).toBeVisible();
+      await take();
+    }).toPass({ timeout: 20_000 });
+  } else {
+    await take();
   }
-  await expect(page).toHaveScreenshot([section, `${name}.png`], { fullPage: opts.fullPage ?? true });
   await hide?.evaluate((el) => (el as Element).remove());
   if (resized) await page.setViewportSize(size!);
 }
