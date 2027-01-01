@@ -30,6 +30,7 @@ import { formatTime, isRefreshActive, LATEST_VERSION, refLabel } from '../../app
 import { Mono, Muted, Tag, YesNo } from '../../components/Bits';
 import { Fields } from '../../components/Details';
 import { FormModal } from '../../components/Dialogs';
+import { NamedText } from '../../components/External';
 import { ResourceList, type Column } from '../../components/ResourceList';
 import { useT, type T } from '../../i18n';
 import { LaunchVersionSelect } from './GroupDialog';
@@ -102,7 +103,7 @@ function RefreshDetails({ refresh, ltById }: { refresh: InstanceRefresh; ltById:
     <div data-testid="refresh-details">
       <Fields
         items={[
-          [t('common.status'), <span key="st"><RefreshStatusLabel status={refresh.status} /> {refresh.status_reason && <span data-testid="refresh-reason">{refresh.status_reason}</span>}</span>],
+          [t('common.status'), <span key="st"><RefreshStatusLabel status={refresh.status} /> {refresh.status_reason && <span data-testid="refresh-reason"><NamedText text={refresh.status_reason} /></span>}</span>],
           [
             t('refresh.progress'),
             <span key="pr">
@@ -154,7 +155,7 @@ export function RefreshTab({ group }: { group: Group }) {
     { key: 'status', title: t('common.status'), render: (r) => <RefreshStatusLabel status={r.status} />, sort: (r) => r.status, nowrap: true },
     { key: 'progress', title: t('refresh.progress'), render: (r) => <RefreshProgress refresh={r} />, sort: (r) => r.percentage_complete },
     { key: 'desired', title: t('refresh.desired'), render: (r) => configText(r.desired_configuration, launchTemplateById, t) },
-    { key: 'reason', title: t('refresh.reason'), render: (r) => r.status_reason ?? <Muted>—</Muted> },
+    { key: 'reason', title: t('refresh.reason'), render: (r) => (r.status_reason ? <NamedText text={r.status_reason} /> : <Muted>—</Muted>) },
     { key: 'created', title: t('common.createdAt'), render: (r) => formatTime(r.created_at), sort: (r) => r.created_at, nowrap: true },
     { key: 'ended', title: t('refresh.ended'), render: (r) => (r.end_time ? formatTime(r.end_time) : <Muted>—</Muted>), sort: (r) => r.end_time ?? '9999', nowrap: true },
   ];

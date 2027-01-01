@@ -7,8 +7,9 @@ info:
 
     Every /v2 path but POST /v2/tokens needs an SSO token of the engine, as
     'Authorization: Bearer <token>' or 'X-Auth-Token: <token>', of a user the [AUTH] auth-plugin
-    allows. /healthz and /metrics are open (probes, Prometheus).
-  version: 2.1.0
+    allows. /healthz and /metrics are open (probes, Prometheus); /metrics asks for the token of
+    [API] metrics-token when it is set.
+  version: 2.2.0
 paths:
   /healthz:
     get:
@@ -27,6 +28,7 @@ paths:
       tags:
       - service
       summary: Metrics
+      description: Metrics of the service for Prometheus (docs/monitoring.md)
       operationId: metrics
       responses:
         '200':
@@ -35,6 +37,12 @@ paths:
             text/plain:
               schema:
                 type: string
+        '401':
+          description: '[API] metrics-token is set and the request does not have it'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /v2/tokens:
     post:
       tags:
@@ -4466,6 +4474,68 @@ paths:
                 $ref: '#/components/schemas/Error'
         '404':
           description: No such object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v2/activities:
+    get:
+      tags:
+      - groups
+      summary: List All Activities
+      description: Activities of all groups, the newest first; those of a deleted group are gone with
+        it
+      operationId: list_all_activities
+      security:
+      - HTTPBearer: []
+      - APIKeyHeader: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000
+          minimum: 1
+          default: 100
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Activity'
+                title: Response List All Activities
+        '401':
+          description: No token, or the engine does not accept it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The user is not allowed to manage autoscaling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'The request is outside the schema (detail: the list of problems), or a value is
+            not allowed (detail: the message)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The engine is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The engine did not answer in time
           content:
             application/json:
               schema:

@@ -106,6 +106,10 @@ function nextVersion(s: Session, t: LaunchTemplate, changes: Partial<LaunchTempl
 }
 
 const WEB_INIT = '#cloud-config\npackages:\n  - nginx\n';
+const WEB_KEYS = [
+  'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleExample admin@example.com',
+  'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAnotherAnotherAnotherAnotherAnotherAnoth ci@example.com',
+].join('\n');
 const WEB_INIT_V3 = `${WEB_INIT}runcmd:\n  - echo "{{ vm_name }} in {{ group }}" > /usr/share/nginx/html/whoami\n  - systemctl enable --now nginx\n`;
 const K8S_INIT = JSON.stringify(
   { ignition: { version: '3.4.0' }, storage: { files: [{ path: '/etc/node-role', contents: { source: 'data:,{{ tags.kubernetes.io/role }}' } }] } },
@@ -490,13 +494,13 @@ export function seed(s: Session, scenario: string) {
       template_id: web,
       description: 'First version',
       vnic_profiles: [{ nic: 'nic1', vnic_profile_id: eng('vnicProfiles', 'frontend') }],
-      initialization: { custom_script: WEB_INIT, timezone: 'Europe/Berlin' },
+      initialization: { custom_script: WEB_INIT, timezone: 'Europe/Berlin', authorized_ssh_keys: WEB_KEYS },
       tags: { tier: 'web' },
     },
     day(10),
   );
   nextVersion(s, webLt, { description: 'More memory, spread over hosts', cpu: 4, memory_gb: 8, disk_size_gb: 30, placement: { affinity: 'migratable', affinity_group_ids: [eng('affinityGroups', 'web-spread')] } }, day(14));
-  nextVersion(s, webLt, { description: 'whoami page', initialization: { custom_script: WEB_INIT_V3, timezone: 'Europe/Berlin' }, cpu_profile_id: eng('cpuProfiles', 'prod-limited') }, day(18, 16));
+  nextVersion(s, webLt, { description: 'whoami page', initialization: { custom_script: WEB_INIT_V3, timezone: 'Europe/Berlin', authorized_ssh_keys: WEB_KEYS }, cpu_profile_id: eng('cpuProfiles', 'prod-limited') }, day(18, 16));
   webLt.default_version = 2;
   const batchLt = addLaunchTemplate(s, 'batch-workers', 'Created from the 1.x group batch-workers', { template_id: worker, cpu: 8, memory_gb: 16 }, day(11));
   nextVersion(s, batchLt, { description: 'Instance type XLarge', cpu: null, memory_gb: null, instance_type_id: eng('instanceTypes', 'XLarge') }, day(17));

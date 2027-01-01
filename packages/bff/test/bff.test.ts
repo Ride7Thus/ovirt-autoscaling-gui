@@ -67,7 +67,7 @@ describe('bff', () => {
     const staging = c.clusters[1].id;
     expect(c.hosts.find((x: { name: string }) => x.name === 'host-04')).toMatchObject({ cluster: 'Staging', clusterId: staging });
     expect(c.instanceTypes.find((x: { name: string }) => x.name === 'XLarge')).toMatchObject({ cpus: 4, memoryMiB: 16384 });
-    expect(c.vnicProfiles.find((x: { name: string }) => x.name === 'frontend')).toMatchObject({ network: 'prod-frontend' });
+    expect(c.vnicProfiles.find((x: { name: string }) => x.name === 'frontend')).toMatchObject({ network: 'prod-frontend', dataCenter: 'Default' });
     // networks of ovirt-provider-ovn are external (security groups apply on them)
     expect(c.networks.find((x: { name: string }) => x.name === 'prod-frontend')).toMatchObject({ external: true, dataCenter: 'Default' });
     expect(c.networks.filter((x: { name: string }) => x.name === 'ovirtmgmt')).toEqual([

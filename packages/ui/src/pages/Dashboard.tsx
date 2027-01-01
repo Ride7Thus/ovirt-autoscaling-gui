@@ -4,15 +4,17 @@ import { Card, CardBody, CardTitle, Gallery, Grid, GridItem, List, ListItem, Pag
 import { CheckCircleIcon, ExclamationTriangleIcon } from '@patternfly/react-icons';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { lifecycleState } from '@asg-ui/shared';
+import { errorMessage, lifecycleState, type Group, type Instance } from '@asg-ui/shared';
 import { useCapabilities } from '../app/capabilities';
-import { indexBy, nameOf, useGroups, useInfo, useInstances, useVms } from '../app/data';
+import { indexBy, nameOf, useAllActivities, useGroups, useInfo, useInstances, useVms } from '../app/data';
 import { formatTime } from '../app/format';
-import { Capacity, ModeLabel, NameLink, UpDown } from '../components/Bits';
+import { Capacity, ModeLabel, Muted, NameLink, UpDown } from '../components/Bits';
+import { NamedText } from '../components/External';
 import { PageHeader } from '../components/PageHeader';
 import { ResourceList } from '../components/ResourceList';
 import { ErrorAlert } from '../components/States';
 import { useT } from '../i18n';
+import { ActivityStatus } from './groups/Activity';
 import { countByState } from './groups/groupCtx';
 import { GroupState } from './groups/Groups';
 
@@ -23,6 +25,49 @@ function Tile({ title, to, value, testId, children }: { title: string; to?: stri
       <CardBody>
         <div className="asg-tile-value">{value}</div>
         {children && <div className="asg-tile-parts">{children}</div>}
+      </CardBody>
+    </Card>
+  );
+}
+
+/** The last activities of all groups, the newest first. */
+function LiveEvents({ groups, instances }: { groups: Map<string, Group>; instances: Instance[] }) {
+  const { t } = useT();
+  const events = useAllActivities(30);
+  const there = new Set(instances.map((i) => i.instance_id));
+  return (
+    <Card isCompact style={{ marginTop: 16 }} data-testid="dash-events">
+      <CardTitle>{t('dash.events')}</CardTitle>
+      <CardBody>
+        {events.data?.length ? (
+          <List isPlain className="asg-live-events">
+            {events.data.map((a) => {
+              const g = groups.get(a.autoscaling_group_id);
+              return (
+                <ListItem key={a.id}>
+                  <div className="asg-live-event-head">
+                    <span>
+                      <ActivityStatus status={a.status} /> {g && <NameLink to={`/groups/${g.id}/activity`}>{g.name}</NameLink>}
+                    </span>
+                    <Muted>{formatTime(a.started_at)}</Muted>
+                  </div>
+                  {a.instance_id && there.has(a.instance_id) ? <NameLink to={`/instances/${a.instance_id}`}>{a.description}</NameLink> : a.description}
+                  {a.status_message && (
+                    <div>
+                      <Muted>
+                        <NamedText text={a.status_message} />
+                      </Muted>
+                    </div>
+                  )}
+                </ListItem>
+              );
+            })}
+          </List>
+        ) : events.error ? (
+          <Muted>{(events.error as { status?: number }).status === 404 ? t('dash.eventsOld') : errorMessage(events.error)}</Muted>
+        ) : (
+          events.data && <Muted>{t('dash.eventsNone')}</Muted>
+        )}
       </CardBody>
     </Card>
   );
@@ -65,7 +110,7 @@ export function Dashboard() {
   for (const i of all.filter((x) => x.health_status === 'Unhealthy' && lifecycleState(x) !== 'Failed'))
     attention.push(
       <>
-        <NameLink to={`/instances/${i.instance_id}`}>{nameOf(i, vms.byId, byGroup)}</NameLink>: {t('dash.unhealthy', { reason: i.health_status_reason ?? '—' })}
+        <NameLink to={`/instances/${i.instance_id}`}>{nameOf(i, vms.byId, byGroup)}</NameLink>: <NamedText text={t('dash.unhealthy', { reason: i.health_status_reason ?? '—' })} />
       </>,
     );
   for (const g of gs.filter((x) => x.marked_for_deletion))
@@ -196,13 +241,14 @@ export function Dashboard() {
                       <CheckCircleIcon className="asg-status-up" /> {t('dash.allGood')}
                     </span>
                   )}
-                  {caps.data && (
-                    <div className="asg-app-version asg-muted" data-testid="app-version">
-                      {t('service.uiVersion', { version: caps.data.version, commit: caps.data.build.commit, date: formatTime(caps.data.build.date) })}
-                    </div>
-                  )}
                 </CardBody>
               </Card>
+              <LiveEvents groups={byGroup} instances={all} />
+              {caps.data && (
+                <div className="asg-app-version asg-muted" data-testid="app-version">
+                  {t('service.uiVersion', { version: caps.data.version, commit: caps.data.build.commit, date: formatTime(caps.data.build.date) })}
+                </div>
+              )}
             </GridItem>
           </Grid>
         )}

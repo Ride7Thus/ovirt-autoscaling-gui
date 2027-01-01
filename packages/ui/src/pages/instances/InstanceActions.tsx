@@ -17,6 +17,7 @@ import { keys, nameOf, useApiMutation, useInstanceActions } from '../../app/data
 import { formatTime } from '../../app/format';
 import { Muted, Tag } from '../../components/Bits';
 import { FormModal } from '../../components/Dialogs';
+import { NamedText } from '../../components/External';
 import { useNotify } from '../../components/Notifications';
 import { ResourceList, type Column } from '../../components/ResourceList';
 import { useT, type T } from '../../i18n';
@@ -108,7 +109,7 @@ function HealthDialog({ instance, name, group, onClose }: { instance: Instance; 
       canSubmit={status !== (instance.health_status ?? 'Healthy')}
       submitLabel={t('health.set')}
     >
-      {unhealthy && <Alert variant="warning" isInline isPlain title={t('health.nowUnhealthy', { reason: instance.health_status_reason ?? '—' })} data-testid="health-now" />}
+      {unhealthy && <Alert variant="warning" isInline isPlain title={<NamedText text={t('health.nowUnhealthy', { reason: instance.health_status_reason ?? '—' })} />} data-testid="health-now" />}
       <FormGroup label={t('health.status')} fieldId="health-status" role="radiogroup">
         <Radio id="health-unhealthy" name="health-status" label={t('health.markUnhealthy')} description={replacementText(group, t)} isChecked={status === 'Unhealthy'} onChange={() => setStatus('Unhealthy')} />
         <Radio id="health-healthy" name="health-status" label={t('health.markHealthy')} description={t('health.markHealthyHelp')} isChecked={status === 'Healthy'} onChange={() => setStatus('Healthy')} />

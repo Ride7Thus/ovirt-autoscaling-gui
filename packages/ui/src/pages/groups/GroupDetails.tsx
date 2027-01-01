@@ -3,14 +3,14 @@ import { useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { instanceName } from '@asg-ui/shared';
 import { useGroup, useGroupInstances, useGroupNotifications, useGroupVnicProfiles, useHooks, useLaunchVersion, useLoadBalancers, usePolicies, useRefreshes } from '../../app/data';
-import { DEFAULT_VERSION, formatTime, isRefreshActive, lifetimeText, profileLabel, refLabel, sizeSummary, templateName } from '../../app/format';
+import { DEFAULT_VERSION, formatTime, isRefreshActive, lifetimeText, profileLabel, refLabel, sizeSummary } from '../../app/format';
 import { Capacity, ModeLabel, Mono, Muted, NameLink, TagChips, YesNo } from '../../components/Bits';
 import { DetailsPage, Fields } from '../../components/Details';
 import { ResourceList } from '../../components/ResourceList';
 import { useT } from '../../i18n';
 import { instanceColumns, instanceSearchText } from '../instances/instanceColumns';
 import { useInstanceCtx } from '../instances/Instances';
-import { useVersionCtx } from '../launch/versionView';
+import { TemplateLink, useVersionCtx } from '../launch/versionView';
 import { InstanceToolbar } from '../instances/InstanceActions';
 import { ActivityTab } from './Activity';
 import { CapacityDialog } from './CapacityDialog';
@@ -93,7 +93,7 @@ export function GroupDetails() {
                 <Muted key="size">—</Muted>
               ),
             ],
-            [t('lt.template'), v ? (vctx.templates.get(v.template_id) ? templateName(vctx.templates.get(v.template_id)!) : <Mono key="tpl">{v.template_id}</Mono>) : <Muted key="tpl">—</Muted>],
+            [t('lt.template'), v ? <TemplateLink key="tpl" templates={vctx.templates} id={v.template_id} /> : <Muted key="tpl">—</Muted>],
             [t('group.networks'), <GroupNics key="nets" group={g} />],
             ...(g.network_interfaces?.length || vnicProfiles.data?.length ? [[t('group.vnicProfiles'), <GroupProfiles key="vp" profiles={vnicProfiles.data} />] as [string, ReactNode]] : []),
             [t('group.profile'), profile ? profileLabel(profile, t) : <Mono key="p">{g.cluster_configuration_profile_id}</Mono>],

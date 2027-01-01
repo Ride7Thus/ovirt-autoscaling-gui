@@ -229,8 +229,19 @@ export function buildApp(cfg: Config): FastifyInstance {
         return (networks.network ?? []).map((x) => ({ id: x.id, name: x.name, external: !!x.external_provider, dataCenter: dataCenters.get(x.data_center?.id) }));
       }),
       optional('vnicProfiles', async () => {
-        const [profiles, networks] = await Promise.all([engineGet(token, 'vnicprofiles'), namesOf(req, token, 'networks', 'network')]);
-        return (profiles.vnic_profile ?? []).map((x) => ({ id: x.id, name: x.name, network: networks.get(x.network?.id) }));
+        const [profiles, networks, dataCenters] = await Promise.all([
+          engineGet(token, 'vnicprofiles'),
+          engineGet(token, 'networks').catch((e): EngineList => {
+            req.log.warn({ err: e }, 'engine networks not available');
+            return {};
+          }),
+          namesOf(req, token, 'datacenters', 'data_center'),
+        ]);
+        const byId = new Map((networks.network ?? []).map((n) => [n.id as string, n]));
+        return (profiles.vnic_profile ?? []).map((x) => {
+          const n = byId.get(x.network?.id);
+          return { id: x.id, name: x.name, network: n?.name, dataCenter: dataCenters.get(n?.data_center?.id) };
+        });
       }),
       optional('cpuProfiles', async () => ((await engineGet(token, 'cpuprofiles')).cpu_profile ?? []).map(inCluster)),
       optional('affinityGroups', async () => {

@@ -7,12 +7,13 @@
 // tab shows ids and the attach dialog takes them.
 import { Alert, AlertActionCloseButton, Button, FormGroup, FormSelect, FormSelectOption, Stack, StackItem, TextInput, Title } from '@patternfly/react-core';
 import { useState } from 'react';
-import { errorMessage, type Group, type Instance, type LoadBalancerAttachment, type LoadBalancerMember, type ProviderPool } from '@asg-ui/shared';
+import { errorMessage, type Group, type Instance, type LoadBalancerAttachment, type LoadBalancerMember, type ProviderCatalog, type ProviderPool } from '@asg-ui/shared';
 import { useApi } from '../../app/auth';
 import { keys, useApiMutation, useInstanceMembers, useLbMembers, useLoadBalancers, useProviderCatalog } from '../../app/data';
 import { formatTime } from '../../app/format';
 import { Mono, Muted, NameLink, Tag } from '../../components/Bits';
 import { ConfirmRemove, FormModal } from '../../components/Dialogs';
+import { ExternalLink, NamedText, target } from '../../components/External';
 import { ResourceList, type Column } from '../../components/ResourceList';
 import { useT, type T } from '../../i18n';
 import type { MessageKey } from '../../i18n/en';
@@ -58,10 +59,42 @@ export function poolLabel(c: Catalog, poolId: string, loadBalancerId?: string | 
   return `${named(pool, poolId)} (${named(lb, loadBalancerId ?? pool?.loadBalancerId)})`;
 }
 
-function subnetLabel(c: Catalog, id: string | null | undefined): string {
-  if (!id) return '—';
+/** A pool as a link to its members in the UI of the provider; unknown to the provider: the id. */
+function PoolLink({ c, id }: { c: Catalog; id: string }) {
+  const pool = c.pools.get(id);
+  if (!pool) return <Mono>{id}</Mono>;
+  if (!pool.loadBalancerId) return <span title={id}>{named(pool, id)}</span>;
+  return (
+    <ExternalLink to={target.pool(pool.loadBalancerId)} id={id}>
+      {named(pool, id)}
+    </ExternalLink>
+  );
+}
+
+function LoadBalancerLink({ c, id }: { c: Catalog; id: string | null | undefined }) {
+  const lb = c.loadBalancers.get(id ?? '');
+  if (!lb) return <Mono>{id ?? '—'}</Mono>;
+  return (
+    <ExternalLink to={target.loadBalancer(lb.id)} id={lb.id}>
+      {named(lb, lb.id)}
+    </ExternalLink>
+  );
+}
+
+const subnetLabel = (s: ProviderCatalog['subnets'][number]) => `${named(s, s.id)}${s.cidr ? ` ${s.cidr}` : ''}`;
+
+function SubnetLink({ c, id }: { c: Catalog; id: string | null | undefined }) {
+  if (!id) return <>—</>;
   const s = c.subnets.get(id);
-  return s ? `${s.name || id.slice(0, 8)}${s.cidr ? ` ${s.cidr}` : ''}` : id.slice(0, 8);
+  if (!s) return <Mono title={id}>{id.slice(0, 8)}</Mono>;
+  return (
+    <>
+      <ExternalLink to={target.subnet(id)} id={id}>
+        {named(s, id)}
+      </ExternalLink>{' '}
+      {s.cidr}
+    </>
+  );
 }
 
 /** The listeners that send to a pool: "web-http TCP:80". */
@@ -122,12 +155,15 @@ export function LoadBalancingTab({ group }: { group: Group }) {
       title: t('lb.loadBalancer'),
       render: (a) => {
         const lb = catalog.loadBalancers.get(a.loadbalancer_id ?? '');
-        return lb ? (
+        return (
           <span className="asg-state">
-            {lb.name || <Mono>{lb.id.slice(0, 8)}</Mono>} <Muted>{lb.vipAddress}</Muted> <OperatingStatus status={lb.operatingStatus} />
+            <LoadBalancerLink c={catalog} id={a.loadbalancer_id} />
+            {lb && (
+              <>
+                <Muted>{lb.vipAddress}</Muted> <OperatingStatus status={lb.operatingStatus} />
+              </>
+            )}
           </span>
-        ) : (
-          <Mono>{a.loadbalancer_id ?? '—'}</Mono>
         );
       },
       sort: (a) => catalog.loadBalancers.get(a.loadbalancer_id ?? '')?.name ?? a.loadbalancer_id,
@@ -139,7 +175,7 @@ export function LoadBalancingTab({ group }: { group: Group }) {
         const pool = catalog.pools.get(a.pool_id);
         return (
           <span className="asg-state">
-            {pool ? pool.name || <Mono>{pool.id.slice(0, 8)}</Mono> : <Mono>{a.pool_id}</Mono>}
+            <PoolLink c={catalog} id={a.pool_id} />
             {pool && (pool.healthMonitorId ? <Tag color="cyan">{t('lb.monitor')}</Tag> : <Tag>{t('lb.noMonitor')}</Tag>)}
           </span>
         );
@@ -148,7 +184,7 @@ export function LoadBalancingTab({ group }: { group: Group }) {
     },
     { key: 'listeners', title: t('lb.listeners'), render: (a) => listenersOf(catalog, catalog.pools.get(a.pool_id)) || <Muted>—</Muted> },
     { key: 'port', title: t('lb.memberPort'), render: (a) => a.protocol_port, sort: (a) => a.protocol_port, nowrap: true },
-    { key: 'subnet', title: t('lb.subnet'), render: (a) => subnetLabel(catalog, a.subnet_id), nowrap: true },
+    { key: 'subnet', title: t('lb.subnet'), render: (a) => <SubnetLink c={catalog} id={a.subnet_id} />, nowrap: true },
     { key: 'delay', title: t('lb.delay'), render: (a) => duration(a.deregistration_delay, t), sort: (a) => a.deregistration_delay, nowrap: true },
     { key: 'members', title: t('lb.members'), render: (a) => <MemberCounts a={a} t={t} /> },
     {
@@ -185,7 +221,9 @@ export function LoadBalancingTab({ group }: { group: Group }) {
           >
             <ul>
               {warnings.items.map((w) => (
-                <li key={w}>{w}</li>
+                <li key={w}>
+                  <NamedText text={w} />
+                </li>
               ))}
             </ul>
           </Alert>
@@ -258,10 +296,19 @@ function MembersOf({ attachment, label }: { attachment: LoadBalancerAttachment; 
   };
   const columns: Column<LoadBalancerMember>[] = [
     { key: 'instance', title: t('lb.instance'), render: (m) => <NameLink to={`/instances/${m.instance_id}`}>{name(m)}</NameLink>, sort: name, nowrap: true },
-    { key: 'address', title: t('lb.address'), render: (m) => <Mono>{`${m.address}:${m.protocol_port}`}</Mono>, sort: (m) => m.address, nowrap: true },
+    {
+      key: 'address',
+      title: t('lb.address'),
+      render: (m) => (
+        <>
+          <Mono title={m.member_id ?? undefined}>{`${m.address}:${m.protocol_port}`}</Mono> {!m.member_id && <Muted>{t('lb.notRegistered')}</Muted>}
+        </>
+      ),
+      sort: (m) => m.address,
+      nowrap: true,
+    },
     { key: 'state', title: t('lb.memberState'), render: (m) => <MemberState member={m} />, sort: (m) => m.state },
     { key: 'operating', title: t('lb.operatingStatus'), render: (m) => <OperatingStatus status={m.operating_status} />, sort: (m) => m.operating_status, nowrap: true },
-    { key: 'member', title: t('lb.memberId'), render: (m) => (m.member_id ? <Mono>{m.member_id}</Mono> : <Muted>{t('lb.notRegistered')}</Muted>) },
   ];
   return (
     <>
@@ -296,7 +343,11 @@ export function InstanceMembersTab({ instance }: { instance: Instance }) {
     {
       key: 'pool',
       title: t('lb.pool'),
-      render: (m) => poolLabel(catalog, m.pool_id, byId.get(m.attachment_id)?.loadbalancer_id),
+      render: (m) => (
+        <>
+          <PoolLink c={catalog} id={m.pool_id} /> (<LoadBalancerLink c={catalog} id={byId.get(m.attachment_id)?.loadbalancer_id ?? catalog.pools.get(m.pool_id)?.loadBalancerId} />)
+        </>
+      ),
       sort: (m) => poolLabel(catalog, m.pool_id),
     },
     { key: 'address', title: t('lb.address'), render: (m) => <Mono>{`${m.address}:${m.protocol_port}`}</Mono>, nowrap: true },
@@ -436,9 +487,9 @@ function AttachDialog({ group, catalog, onClose, onWarnings }: { group: Group; c
           <TextInput id="lb-subnet" value={subnetId} onChange={(_e, v) => setSubnetId(v)} placeholder={t('lb.subnetVip')} validated={errors.subnet ? 'error' : 'default'} />
         ) : (
           <FormSelect id="lb-subnet" value={subnetId} onChange={(_e, v) => setSubnetId(v)}>
-            <FormSelectOption value="" label={vip ? t('lb.subnetVipNamed', { subnet: subnetLabel(catalog, vip.id) }) : t('lb.subnetVip')} />
+            <FormSelectOption value="" label={vip ? t('lb.subnetVipNamed', { subnet: subnetLabel(vip) }) : t('lb.subnetVip')} />
             {(d?.subnets ?? []).map((s) => (
-              <FormSelectOption key={s.id} value={s.id} label={`${subnetLabel(catalog, s.id)}${s.network ? ` — ${s.network}` : ''}`} />
+              <FormSelectOption key={s.id} value={s.id} label={`${subnetLabel(s)}${s.network ? ` — ${s.network}` : ''}`} />
             ))}
           </FormSelect>
         )}

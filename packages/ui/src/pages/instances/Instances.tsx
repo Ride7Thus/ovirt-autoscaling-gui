@@ -8,11 +8,12 @@ import { InstanceState, Mono, Muted, NameLink, Tag, TerminationCountdown, Unheal
 import { InstanceProfiles } from '../groups/GroupNetworks';
 import { InstanceMembersTab } from '../groups/LoadBalancing';
 import { DetailsPage, Fields } from '../../components/Details';
+import { ExternalLink, NamedText, target } from '../../components/External';
 import { PageHeader } from '../../components/PageHeader';
 import { ResourceList } from '../../components/ResourceList';
 import { useT } from '../../i18n';
 import { InstanceActionsTab, InstanceToolbar } from './InstanceActions';
-import { instanceColumns, instanceSearchText, InstanceVersion, type InstanceCtx } from './instanceColumns';
+import { HostLink, instanceColumns, instanceSearchText, InstanceVersion, type InstanceCtx } from './instanceColumns';
 
 export function InstancesSection() {
   return (
@@ -84,7 +85,16 @@ function InstanceDetails() {
   const general = i && (
     <Fields
       items={[
-        [t('common.name'), name],
+        [
+          t('common.name'),
+          vm ? (
+            <ExternalLink key="name" to={target.vm(vm.name)} id={i.instance_id} testId="instance-vm">
+              {vm.name}
+            </ExternalLink>
+          ) : (
+            name
+          ),
+        ],
         [t('instance.vmId'), <Mono key="vm">{i.instance_id}</Mono>],
         [t('instance.state'), <InstanceState key="st" instance={i} />],
         [t('instance.group'), group ? <NameLink to={`/groups/${group.id}`}>{group.name}</NameLink> : <Muted>{t('instance.noGroup')}</Muted>],
@@ -95,9 +105,8 @@ function InstanceDetails() {
           t('health.status'),
           <span key="health" data-testid="instance-health">
             {i.health_status === 'Unhealthy' ? (
-              // the reason names a pool id: it wraps
               <span style={{ overflowWrap: 'anywhere' }}>
-                <UnhealthyLabel reason={i.health_status_reason} /> {i.health_status_reason}
+                <UnhealthyLabel reason={i.health_status_reason} /> <NamedText text={i.health_status_reason ?? ''} />
               </span>
             ) : (
               t('health.Healthy')
@@ -110,8 +119,8 @@ function InstanceDetails() {
           ? [[t('instance.rebalanceSince'), <span key="rb" data-testid="instance-rebalance-since">{formatTime(i.rebalance_recommended_at)}</span>] as [string, ReactNode]]
           : []),
         [t('instance.vmStatus'), <VmStatus key="vs" vm={vm} />],
-        [t('instance.cluster'), vm?.cluster ?? <Muted>—</Muted>],
-        [t('instance.host'), vm?.host ?? <Muted>—</Muted>],
+        [t('instance.cluster'), vm?.cluster ? <ExternalLink key="cl" to={target.cluster(vm.cluster)}>{vm.cluster}</ExternalLink> : <Muted>—</Muted>],
+        [t('instance.host'), <HostLink key="host" name={vm?.host} />],
         [t('instance.launchVersion'), <InstanceVersion key="lt" instance={i} ctx={ctx} t={t} />],
         ...(i.vnic_profile_ids && Object.keys(i.vnic_profile_ids).length
           ? [[t('instance.vnicProfiles'), <InstanceProfiles key="vp" groupId={i.autoscaling_group_id} profileIds={i.vnic_profile_ids} />] as [string, ReactNode]]

@@ -33,7 +33,19 @@ test.describe('Launch templates', () => {
     await expect(general).toContainText('Allow manual and automatic migration');
     await expect(general).toContainText('web-spread');
     await expect(general).toContainText('cloud-init');
+    await expect(general.getByRole('link', { name: 'web-template' })).toHaveAttribute('href', '/ovirt-engine/webadmin/#templates-general;name=web-template');
+    await expect(general.getByRole('link', { name: 'frontend', exact: true })).toHaveAttribute(
+      'href',
+      '/ovirt-engine/webadmin/#vnicProfiles-virtual_machines;name=frontend;dataCenter=Default;network=prod-frontend',
+    );
     await shot(page, S, '03-general');
+
+    // the keys are shown when asked for
+    await expect(general).not.toContainText('ssh-ed25519');
+    await general.getByTestId('ssh-keys-toggle').click();
+    await expect(general.getByTestId('ssh-keys')).toContainText('admin@example.com');
+    await general.getByTestId('ssh-keys-toggle').click();
+    await expect(general).not.toContainText('ssh-ed25519');
 
     await page.getByTestId('tab-groups').click();
     const groups = page.getByTestId('list-lt-groups');

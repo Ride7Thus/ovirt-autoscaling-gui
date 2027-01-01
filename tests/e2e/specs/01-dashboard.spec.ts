@@ -19,8 +19,15 @@ test.describe('Dashboard', () => {
     await expect(attention).toContainText('failed (failed)');
     await expect(attention).toContainText('legacy-api: being deleted, 1 instance(s) left');
     await expect(attention).toContainText('unhealthy, being replaced (The health monitor of load balancer pool');
-    await expect(page.getByTestId('app-version')).toHaveText('UI 0.1.0-test · 1a2b3c4 · 2026-12-20 10:00');
+    // the pool of the reason by its name, a link to its members in the OVN UI
+    await expect(attention.getByRole('link', { name: 'api-pool' })).toHaveAttribute('href', /^\/ovirt-provider-ovn-ui\/#\/load-balancers\/[0-9a-f-]{36}\/members$/);
+    await expect(page.getByTestId('app-version')).toHaveText(/^UI 0\.1\.0-test · 1a2b3c4 · Dec 20, 2026, 10:00\sAM$/);
     await expect(page.getByTestId('list-dash-groups').getByRole('row')).toHaveCount(6);
+    // the last activities of all groups, the newest first
+    const events = page.getByTestId('dash-events').getByRole('listitem');
+    await expect(events.first()).toBeVisible();
+    const groups = await events.locator('a[href$="/activity"]').allInnerTexts();
+    expect(new Set(groups).size).toBeGreaterThan(1);
     await shot(page, S, '01-dashboard');
   });
 

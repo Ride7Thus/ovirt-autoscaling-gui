@@ -35,6 +35,29 @@ test.describe('WebAdmin integration: Compute -> Autoscaling', () => {
     await shot(page, S, '03-groups-embedded');
   });
 
+  test('opens the objects of WebAdmin and of the OVN UI in their places', { tag: '@browsers' }, async ({ page, openWebAdmin }) => {
+    await openWebAdmin({ place: 'autoscaling' });
+    const frame = page.frameLocator('[data-testid="place-autoscaling"]');
+    const nav = (name: string) => frame.getByTestId('asg-nav').getByRole('link', { name }).click();
+    await nav('Instances');
+    const vm = frame.getByTestId('list-instances').locator('a[href*="#vms;search="]').first();
+    const name = (await vm.getAttribute('data-testid'))!.replace('open-vm-', '');
+    await vm.click();
+    await expect(page).toHaveURL(new RegExp(`#vms;search=${name}$`));
+    await expect(page.getByTestId('place-autoscaling')).toHaveCount(0);
+
+    await page.evaluate(() => void (location.hash = '#autoscaling'));
+    await nav('Autoscaling groups');
+    await frame.getByTestId('list-groups').getByRole('link', { name: 'orders-api' }).first().click();
+    await frame.getByTestId('tab-load-balancing').click();
+    const lb = frame.getByTestId('list-load-balancers').getByRole('link', { name: 'api-lb' });
+    const hash = (await lb.getAttribute('href'))!.replace('/ovirt-provider-ovn-ui/', '');
+    expect(hash).toMatch(/^#\/load-balancers\/[0-9a-f-]{36}$/);
+    await lb.click();
+    await expect(page).toHaveURL(/#ovn$/);
+    await expect(page.frameLocator('[data-testid="place-ovn"]').locator('body')).toHaveAttribute('data-hash', hash);
+  });
+
   test('uses the WebAdmin locale', async ({ page, openWebAdmin }) => {
     await openWebAdmin({ place: 'autoscaling', locale: 'ru_RU' });
     const frame = page.frameLocator('[data-testid="place-autoscaling"]');

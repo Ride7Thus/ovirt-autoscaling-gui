@@ -2,6 +2,7 @@
 //   /ovirt-engine/webadmin/                                fake WebAdmin (webadmin.html)
 //   /ovirt-engine/webadmin/plugin/AutoscalingPlugin/*      plugin/autoscaling-resources/* (the real plugin)
 //   /ovirt-engine/webadmin/harness/autoscaling.json        plugin/autoscaling.json (descriptor + config)
+//   /ovirt-provider-ovn-ui/                                a stand-in for the UI of ovirt-provider-ovn
 //   /ovirt-autoscaling-ui/*                                -> BFF (ProxyPass, prefix stripped)
 import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import { createServer, request as httpRequest } from 'node:http';
@@ -46,6 +47,16 @@ createServer((req, res) => {
   if (p.startsWith(pluginPrefix)) {
     const rel = normalize(p.slice(pluginPrefix.length)).replace(/^(\.\.[/\\])+/, '');
     return sendFile(res, join(root, 'plugin/autoscaling-resources', rel));
+  }
+  if (p === '/ovirt-provider-ovn-ui/healthz') {
+    res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}');
+    return;
+  }
+  // a page that tells its address
+  if (p === '/ovirt-provider-ovn-ui/') {
+    res.writeHead(200, { 'content-type': TYPES['.html'] });
+    res.end('<h1>ovirt-provider-ovn-ui</h1><script>const show = () => (document.body.dataset.hash = location.hash); onhashchange = show; show();</script>');
+    return;
   }
   const uiPrefix = '/ovirt-autoscaling-ui';
   if (p === uiPrefix) {
