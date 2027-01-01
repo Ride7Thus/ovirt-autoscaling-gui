@@ -1,15 +1,16 @@
 // A launch template version as rows of label / value: the same rows make the
 // read-only view and the diff of two versions. Engine ids are shown by name
 // when the engine API knows them.
-import { Switch, Tooltip } from '@patternfly/react-core';
+import { Button, Switch, Tooltip } from '@patternfly/react-core';
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { EngineItem, EngineTemplate, LaunchTemplateVersion } from '@asg-ui/shared';
 import { useCatalog, useTemplates } from '../../app/data';
 import { formatTime, templateDetails, templateName } from '../../app/format';
 import { Mono, Muted, Tag, TagChips } from '../../components/Bits';
 import { Fields } from '../../components/Details';
-import type { T } from '../../i18n';
+import { ExternalLink, target, type Target } from '../../components/External';
+import { useT, type T } from '../../i18n';
 
 export interface VersionCtx {
   templates: Map<string, EngineTemplate>;
@@ -30,12 +31,53 @@ export interface VersionRow {
   text: string;
 }
 
-/** An engine object by name, or its id when the engine API does not know it. */
-function named(ctx: VersionCtx, id: string, extra?: (x: EngineItem) => string | undefined): ReactNode {
+/** An engine object by name, a link where WebAdmin has a page of it; its id when the engine API does not know it. */
+function named(ctx: VersionCtx, id: string, { link, extra }: { link?: (x: EngineItem) => Target; extra?: (x: EngineItem) => string | undefined } = {}): ReactNode {
   const x = ctx.catalog.get(id);
   if (!x) return <Mono key={id}>{id}</Mono>;
   const more = extra?.(x);
-  return more ? `${x.name} (${more})` : x.name;
+  return (
+    <span key={id}>
+      {link ? (
+        <ExternalLink to={link(x)} id={id}>
+          {x.name}
+        </ExternalLink>
+      ) : (
+        <span title={id}>{x.name}</span>
+      )}
+      {more && ` (${more})`}
+    </span>
+  );
+}
+
+/** The VM template of a version, a link to it. */
+export function TemplateLink({ templates, id }: { templates: Map<string, EngineTemplate>; id: string }) {
+  const tpl = templates.get(id);
+  if (!tpl) return <Mono>{id}</Mono>;
+  return (
+    <ExternalLink to={target.template(tpl.name)} id={id}>
+      {templateName(tpl)}
+    </ExternalLink>
+  );
+}
+
+/** The keys are long and seldom looked at: shown when asked for. */
+function SshKeys({ keys }: { keys: string }) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  const n = keys.split('\n').filter((x) => x.trim()).length;
+  return (
+    <>
+      <Button variant="link" isInline onClick={() => setOpen(!open)} aria-expanded={open} data-testid="ssh-keys-toggle">
+        {open ? t('lt.hideKeys') : n === 1 ? t('lt.showKey') : t('lt.showKeys', { n })}
+      </Button>
+      {open && (
+        <pre className="asg-script" data-testid="ssh-keys">
+          {keys}
+        </pre>
+      )}
+    </>
+  );
 }
 
 function list(items: ReactNode[], empty: ReactNode): ReactNode {
@@ -63,14 +105,14 @@ export function versionRows(v: LaunchTemplateVersion, ctx: VersionCtx, t: T): Ve
   const initText = (k: keyof NonNullable<typeof init>) => text(init?.[k]);
   const rows: VersionRow[] = [
     { key: 'description', label: t('common.description'), view: v.description || dash, text: text(v.description) },
-    { key: 'template', label: t('lt.template'), view: tpl ? `${templateName(tpl)} — ${templateDetails(tpl, t)}` : <Mono>{v.template_id}</Mono>, text: v.template_id },
-    { key: 'cluster', label: t('lt.cluster'), view: v.cluster_id ? named(ctx, v.cluster_id) : asTemplate(tpl?.cluster), text: text(v.cluster_id) },
+    { key: 'template', label: t('lt.template'), view: <><TemplateLink templates={ctx.templates} id={v.template_id} />{tpl && ` — ${templateDetails(tpl, t)}`}</>, text: v.template_id },
+    { key: 'cluster', label: t('lt.cluster'), view: v.cluster_id ? named(ctx, v.cluster_id, { link: (x) => target.cluster(x.name) }) : asTemplate(tpl?.cluster), text: text(v.cluster_id) },
     { key: 'cpu', label: t('lt.cpu'), view: v.cpu ? t('common.vcpus', { n: v.cpu }) : it || v.instance_type_id ? byType : asTemplate(tpl?.cpus ? t('common.vcpus', { n: tpl.cpus }) : undefined), text: text(v.cpu) },
     { key: 'memory', label: t('lt.memory'), view: v.memory_gb ? t('common.gib', { n: v.memory_gb }) : it || v.instance_type_id ? byType : asTemplate(gibOf(tpl?.memoryMiB)), text: text(v.memory_gb) },
     {
       key: 'instanceType',
       label: t('lt.instanceType'),
-      view: v.instance_type_id ? named(ctx, v.instance_type_id, (x) => [x.cpus ? t('common.vcpus', { n: x.cpus }) : '', gibOf(x.memoryMiB) ?? ''].filter(Boolean).join(' · ')) : dash,
+      view: v.instance_type_id ? named(ctx, v.instance_type_id, { extra: (x) => [x.cpus ? t('common.vcpus', { n: x.cpus }) : '', gibOf(x.memoryMiB) ?? ''].filter(Boolean).join(' · ') }) : dash,
       text: text(v.instance_type_id),
     },
     { key: 'cpuProfile', label: t('lt.cpuProfile'), view: v.cpu_profile_id ? named(ctx, v.cpu_profile_id) : <Muted>{t('lt.clusterDefault')}</Muted>, text: text(v.cpu_profile_id) },
@@ -81,7 +123,7 @@ export function versionRows(v: LaunchTemplateVersion, ctx: VersionCtx, t: T): Ve
       view: list(
         (v.vnic_profiles ?? []).map((a) => (
           <>
-            <Mono>{a.nic}</Mono> → {named(ctx, a.vnic_profile_id, (x) => x.network)}
+            <Mono>{a.nic}</Mono> → {named(ctx, a.vnic_profile_id, { link: target.vnicProfile, extra: (x) => x.network })}
           </>
         )),
         asTemplate(),
@@ -89,7 +131,7 @@ export function versionRows(v: LaunchTemplateVersion, ctx: VersionCtx, t: T): Ve
       text: text(v.vnic_profiles),
     },
     { key: 'affinity', label: t('lt.migration'), view: p?.affinity ? t(`lt.affinity.${p.affinity}`) : asTemplate(), text: text(p?.affinity) },
-    { key: 'hosts', label: t('lt.hosts'), view: list((p?.host_ids ?? []).map((id) => named(ctx, id)), dash), text: text(p?.host_ids ?? []) },
+    { key: 'hosts', label: t('lt.hosts'), view: list((p?.host_ids ?? []).map((id) => named(ctx, id, { link: (x) => target.host(x.name) })), dash), text: text(p?.host_ids ?? []) },
     { key: 'affinityGroups', label: t('lt.affinityGroups'), view: list((p?.affinity_group_ids ?? []).map((id) => named(ctx, id)), dash), text: text(p?.affinity_group_ids ?? []) },
     { key: 'affinityLabels', label: t('lt.affinityLabels'), view: list((p?.affinity_label_ids ?? []).map((id) => named(ctx, id)), dash), text: text(p?.affinity_label_ids ?? []) },
     {
@@ -109,7 +151,7 @@ export function versionRows(v: LaunchTemplateVersion, ctx: VersionCtx, t: T): Ve
       text: initText('custom_script'),
     },
     { key: 'userName', label: t('lt.userName'), view: init?.user_name || dash, text: initText('user_name') },
-    { key: 'sshKeys', label: t('lt.sshKeys'), view: init?.authorized_ssh_keys ? <pre className="asg-script">{init.authorized_ssh_keys}</pre> : dash, text: initText('authorized_ssh_keys') },
+    { key: 'sshKeys', label: t('lt.sshKeys'), view: init?.authorized_ssh_keys ? <SshKeys keys={init.authorized_ssh_keys} /> : dash, text: initText('authorized_ssh_keys') },
     { key: 'dnsServers', label: t('lt.dnsServers'), view: init?.dns_servers || dash, text: initText('dns_servers') },
     { key: 'dnsSearch', label: t('lt.dnsSearch'), view: init?.dns_search || dash, text: initText('dns_search') },
     { key: 'timezone', label: t('lt.timezone'), view: init?.timezone || dash, text: initText('timezone') },

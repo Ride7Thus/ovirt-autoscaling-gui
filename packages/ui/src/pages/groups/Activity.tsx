@@ -5,6 +5,7 @@ import type { Activity, Group } from '@asg-ui/shared';
 import { useActivities } from '../../app/data';
 import { formatTime } from '../../app/format';
 import { Muted, NameLink, Tag } from '../../components/Bits';
+import { NamedText } from '../../components/External';
 import { ResourceList, type Column } from '../../components/ResourceList';
 import { useT, type T } from '../../i18n';
 
@@ -19,6 +20,15 @@ function statusLabel(s: Activity['status'], t: T) {
   return t(`activity.status.${s}`);
 }
 
+export function ActivityStatus({ status }: { status: Activity['status'] }) {
+  const { t } = useT();
+  return (
+    <span data-activity-status={status}>
+      <Tag color={STATUS_COLOR[status]}>{statusLabel(status, t)}</Tag>
+    </span>
+  );
+}
+
 export function ActivityTab({ group }: { group: Group }) {
   const { t } = useT();
   const activities = useActivities(group.id);
@@ -26,11 +36,7 @@ export function ActivityTab({ group }: { group: Group }) {
     {
       key: 'status',
       title: t('common.status'),
-      render: (a) => (
-        <span data-activity-status={a.status}>
-          <Tag color={STATUS_COLOR[a.status]}>{statusLabel(a.status, t)}</Tag>
-        </span>
-      ),
+      render: (a) => <ActivityStatus status={a.status} />,
       sort: (a) => a.status,
       nowrap: true,
     },
@@ -46,11 +52,13 @@ export function ActivityTab({ group }: { group: Group }) {
       title: t('activity.cause'),
       render: (a) => (
         <span>
-          {a.cause ?? <Muted>—</Muted>}
+          {a.cause ? <NamedText text={a.cause} /> : <Muted>—</Muted>}
           {a.status_message && (
             <>
               <br />
-              <Muted>{a.status_message}</Muted>
+              <Muted>
+                <NamedText text={a.status_message} />
+              </Muted>
             </>
           )}
         </span>

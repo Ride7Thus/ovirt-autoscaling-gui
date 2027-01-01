@@ -34,6 +34,20 @@ WebAdmin ──iframe──> /ovirt-autoscaling-ui/ (Apache ProxyPass) ──> B
 4. The UI sends the token as `X-Auth-Token`; on a 401 it asks again with
    `autoscaling-ui:token-request`.
 
+## Links out of the UI
+
+A name of a VM, cluster, host, template, network or vNIC profile opens it in
+WebAdmin, one of a load balancer, pool, subnet or security group in the UI of
+ovirt-provider-ovn (plain text when `/ovirt-provider-ovn-ui/healthz` does not
+answer). Embedded, the UI posts `autoscaling-ui:open` with the history token of
+the place and, for another UI, its path and the address in it; the plugin opens
+the place, waits for the page and sets the address. With Ctrl, Cmd or Shift and
+standalone it is an ordinary link (`packages/ui/src/components/External.tsx`).
+
+The address `#/groups/ID` is used by other UIs (ovirt-k8s-service-ui): keep it.
+
+## Standalone
+
 Standalone (no `embedded=1`) the UI shows a login form and calls
 `POST /v2/tokens`; the token stays in `sessionStorage` (`asg-ui.token`).
 

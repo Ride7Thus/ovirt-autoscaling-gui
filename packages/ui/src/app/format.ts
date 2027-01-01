@@ -59,16 +59,23 @@ export function sizeSummary(v: LaunchTemplateVersion, tpl: EngineTemplate | unde
   return v.cpu == null && v.memory_gb == null ? `${parts.join(' · ')} (${t('lt.fromTemplate')})` : parts.join(' · ');
 }
 
+// undefined: the locale of the browser, whatever the language of WebAdmin is
+const time = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
 /**
- * "2026-12-20 09:31" in the browser's time zone. created_at / updated_at of
- * the API come without a time zone (the database clock): they are read as UTC.
+ * "Dec 20, 2026, 9:31 AM" as the browser writes it, in its time zone. created_at /
+ * updated_at of ovirt-autoscaling before 2.1.3 have no time zone: they are read as UTC.
  */
 export function formatTime(iso: string | null | undefined): string {
   if (!iso) return '';
   const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`);
   if (Number.isNaN(d.getTime())) return iso;
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return time.format(d);
+}
+
+/** A text cut at the ids in it, which are parts of their own. */
+export function splitIds(text: string): string[] {
+  return text.split(/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/).filter(Boolean);
 }
 
 /** "64 vCPU · 256 GiB" */

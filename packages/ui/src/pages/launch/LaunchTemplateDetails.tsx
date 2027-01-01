@@ -16,7 +16,7 @@ import { Loading } from '../../components/States';
 import { useT, type T } from '../../i18n';
 import { EditLaunchTemplateDialog, GroupLinks, RemoveLaunchTemplateDialog, useUsedBy } from './LaunchTemplates';
 import { VersionDialog } from './VersionDialog';
-import { useVersionCtx, VersionDiff, VersionFields } from './versionView';
+import { TemplateLink, useVersionCtx, VersionDiff, VersionFields } from './versionView';
 
 export function VersionBadges({ template, n }: { template: LaunchTemplate; n: number }) {
   const { t } = useT();
@@ -121,7 +121,7 @@ export function LaunchTemplateDetails() {
         {
           key: 'template',
           title: t('lt.template'),
-          render: (v) => ctx.templates.get(v.template_id)?.name ?? <Mono>{v.template_id.slice(0, 8)}…</Mono>,
+          render: (v) => <TemplateLink templates={ctx.templates} id={v.template_id} />,
           sort: (v) => ctx.templates.get(v.template_id)?.name ?? v.template_id,
         },
         {

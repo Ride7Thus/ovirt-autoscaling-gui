@@ -213,6 +213,18 @@ export function useActivities(groupId: string | undefined, limit = 100) {
   );
 }
 
+/** The last activities of all groups, the newest first; read twice as often as the lists. */
+export function useAllActivities(limit: number) {
+  const api = useApi();
+  const { interval } = useAutoRefresh();
+  return useQuery<Activity[]>({
+    queryKey: [...keys.activities, 'all', limit],
+    queryFn: async () => (await api.asg.GET('/v2/activities', { params: { query: { limit } } })).data!,
+    refetchInterval: interval && interval / 2,
+    retry: false,
+  });
+}
+
 /** Instance refreshes of a group, the newest first (the active one, if any, is the first). */
 export function useRefreshes(groupId: string | undefined) {
   const api = useApi();
@@ -345,6 +357,24 @@ export function useProviderCatalog() {
     subnets: new Map((d?.subnets ?? []).map((x) => [x.id, x])),
     securityGroups: new Map((d?.securityGroups ?? []).map((x) => [x.id, x])),
   };
+}
+
+export interface KnownName {
+  kind: 'pool' | 'loadBalancer' | 'vm';
+  name: string;
+  /** of a pool */
+  loadBalancerId?: string;
+}
+
+/** Names of the objects that texts of the service name by id. */
+export function useKnownNames(): Map<string, KnownName> {
+  const vms = useVms();
+  const provider = useProviderCatalog();
+  const names = new Map<string, KnownName>();
+  for (const x of vms.data ?? []) names.set(x.id, { kind: 'vm', name: x.name });
+  for (const x of provider.data?.loadBalancers ?? []) if (x.name) names.set(x.id, { kind: 'loadBalancer', name: x.name });
+  for (const x of provider.data?.pools ?? []) if (x.name) names.set(x.id, { kind: 'pool', name: x.name, loadBalancerId: x.loadBalancerId });
+  return names;
 }
 
 /**

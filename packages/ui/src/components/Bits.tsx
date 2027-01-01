@@ -16,6 +16,7 @@ import { lifecycleState, TERMINATION_NOTICE, type EngineVm, type Instance, type 
 import { formatTime } from '../app/format';
 import { useT } from '../i18n';
 import type { MessageKey } from '../i18n/en';
+import { NamedText } from './External';
 
 /** oVirt-style up/down status arrow. */
 export function UpDown({ up, label }: { up: boolean | null | undefined; label?: string }) {
@@ -45,8 +46,12 @@ export function NameLink({ to, children, testId }: { to: string; children: React
   );
 }
 
-export function Mono({ children }: { children: ReactNode }) {
-  return <span className="asg-mono">{children}</span>;
+export function Mono({ children, title }: { children: ReactNode; title?: string }) {
+  return (
+    <span className="asg-mono" title={title}>
+      {children}
+    </span>
+  );
 }
 
 export function Muted({ children }: { children: ReactNode }) {
@@ -140,7 +145,7 @@ export function TerminationCountdown({ time, testId }: { time: string | null | u
 export function UnhealthyLabel({ reason }: { reason: string | null | undefined }) {
   const { t } = useT();
   return (
-    <Tooltip content={reason ? t('health.unhealthyHelp', { reason }) : t('health.unhealthyNoReason')}>
+    <Tooltip content={reason ? <NamedText text={t('health.unhealthyHelp', { reason })} plain /> : t('health.unhealthyNoReason')}>
       <span data-testid="instance-unhealthy">
         <Tag color="red" icon={<ExclamationTriangleIcon />}>
           {t('health.Unhealthy')}

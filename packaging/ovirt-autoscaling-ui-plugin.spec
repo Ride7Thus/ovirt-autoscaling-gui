@@ -166,6 +166,13 @@ systemctl enable %{service}.service >/dev/null 2>&1 || :
 %{_unitdir}/%{service}.service
 
 %changelog
+* Fri Jan 01 2027 Ride7Thus <dred924@gmail.com> - 0.7.0-1
+- Names instead of IDs, as links: VMs, clusters, hosts, templates, networks
+  and vNIC profiles to WebAdmin, load balancers, pools, subnets and security
+  groups to the UI of ovirt-provider-ovn
+- Dashboard: the last events of all groups (needs ovirt-autoscaling 2.2)
+- Dates in the locale of the browser; SSH keys are behind a button
+
 * Mon Dec 28 2026 Ride7Thus <dred924@gmail.com> - 0.6.1-1
 - 0.6.1, released with ovirt-autoscaling 2.1.1: prepare names a configuration
   file it cannot parse and the kind of error, not the error message, which

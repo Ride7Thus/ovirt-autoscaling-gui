@@ -63,6 +63,9 @@ fi
 %{_datadir}/%{service}/image.tar
 
 %changelog
+* Fri Jan 01 2027 Ride7Thus <dred924@gmail.com> - 0.7.0-1
+- Image of ovirt-autoscaling-ui 0.7.0: links to the objects, live events
+
 * Mon Dec 28 2026 Ride7Thus <dred924@gmail.com> - 0.6.1-1
 - Image of ovirt-autoscaling-ui 0.6.1; the package has the architecture of the
   image (an image cross-built with make image-tar PLATFORM=... got the one of

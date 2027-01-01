@@ -491,6 +491,29 @@ body {
   gap: 4px;
 }
 
+/* dashboard: the last activities of all groups */
+.asg-live-events {
+  max-height: 420px;
+  overflow-y: auto;
+  font-size: 12px;
+}
+.asg-live-events > li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--ovirt-border);
+  overflow-wrap: anywhere;
+}
+.asg-live-event-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.asg-live-event-head > :last-child {
+  white-space: nowrap;
+}
+.asg-open-vm {
+  font-size: 11px;
+}
+
 /* launch template versions: one item per line, scripts, the diff */
 .asg-lines {
   display: inline-flex;

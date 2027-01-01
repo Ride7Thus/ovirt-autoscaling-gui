@@ -4,6 +4,7 @@ import { lifecycleState, type EngineVm, type Group, type Instance, type LaunchTe
 import { nameOf } from '../../app/data';
 import { formatTime, resolveRef } from '../../app/format';
 import { InstanceState, Muted, NameLink, Tag, VmStatus } from '../../components/Bits';
+import { ExternalLink, OpenVm, target } from '../../components/External';
 import type { Column } from '../../components/ResourceList';
 import { useT, type T } from '../../i18n';
 import type { MessageKey } from '../../i18n/en';
@@ -30,6 +31,10 @@ const STATE_ORDER: Record<LifecycleState, number> = {
   'Terminating:Proceed': 9,
   Failed: 10,
 };
+
+export function HostLink({ name }: { name: string | undefined }) {
+  return name ? <ExternalLink to={target.host(name)}>{name}</ExternalLink> : <Muted>—</Muted>;
+}
 
 /** "replaces web-1a2b3c": the instance is launched to replace an unhealthy one (until it is in service). */
 export function ReplacementOf({ instance, ctx }: { instance: Instance; ctx: InstanceCtx }) {
@@ -105,9 +110,12 @@ export function instanceColumns(ctx: InstanceCtx, t: T, which: ('state' | 'name'
       key: 'name',
       title: t('common.name'),
       render: (i) => (
-        <NameLink to={`/instances/${i.instance_id}`} testId={`link-${nameOf(i, ctx.vms, ctx.groups)}`}>
-          {nameOf(i, ctx.vms, ctx.groups)}
-        </NameLink>
+        <>
+          <NameLink to={`/instances/${i.instance_id}`} testId={`link-${nameOf(i, ctx.vms, ctx.groups)}`}>
+            {nameOf(i, ctx.vms, ctx.groups)}
+          </NameLink>{' '}
+          {ctx.vms.has(i.instance_id) && <OpenVm name={ctx.vms.get(i.instance_id)!.name} />}
+        </>
       ),
       sort: (i) => nameOf(i, ctx.vms, ctx.groups),
       nowrap: true,
@@ -128,7 +136,7 @@ export function instanceColumns(ctx: InstanceCtx, t: T, which: ('state' | 'name'
       sort: (i) => `${ctx.launchTemplates.get(i.launch_template_id ?? '')?.name ?? ''} ${String(i.launch_template_version ?? 0).padStart(9, '0')}`,
     },
     vm: { key: 'vm', title: t('instance.vmStatus'), render: (i) => <VmStatus vm={ctx.vms.get(i.instance_id)} />, sort: (i) => ctx.vms.get(i.instance_id)?.status },
-    host: { key: 'host', title: t('instance.host'), render: (i) => ctx.vms.get(i.instance_id)?.host ?? <Muted>—</Muted>, sort: (i) => ctx.vms.get(i.instance_id)?.host },
+    host: { key: 'host', title: t('instance.host'), render: (i) => <HostLink name={ctx.vms.get(i.instance_id)?.host} />, sort: (i) => ctx.vms.get(i.instance_id)?.host },
     removal: {
       key: 'removal',
       title: t('instance.removal'),

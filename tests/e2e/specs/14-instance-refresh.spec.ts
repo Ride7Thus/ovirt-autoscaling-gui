@@ -37,7 +37,7 @@ test.describe('Instance refresh', () => {
 
     // a refresh of the history
     await selectRow(page, 'refreshes', 'Successful');
-    await expect(page.getByTestId('refresh-title')).toContainText('Instance refresh of 2026-12-14');
+    await expect(page.getByTestId('refresh-title')).toContainText('Instance refresh of Dec 14, 2026');
     await expect(page.getByTestId('refresh-desired')).toHaveText('web-frontend · Default (now 2)');
     await expect(page.getByTestId('refresh-rollback-config')).toHaveText('web-frontend · Version 1');
     await expect(page.getByTestId('refresh-checkpoints')).toHaveText('50 %, 100 %; wait 10 min');
@@ -52,7 +52,7 @@ test.describe('Instance refresh', () => {
     await expect(marked).toContainText('not current');
     await shot(page, S, '03-instance-to-replace', { hover: marked.getByTestId('instance-rebalance') });
     await marked.getByRole('link').first().click();
-    await expect(page.getByTestId('instance-rebalance-since')).toHaveText('2026-12-20 13:41');
+    await expect(page.getByTestId('instance-rebalance-since')).toHaveText(/^Dec 20, 2026, 1:41\sPM$/);
   });
 
   test('start a refresh: validation, a new version, auto rollback; the group is locked', async ({ page, openApp }) => {

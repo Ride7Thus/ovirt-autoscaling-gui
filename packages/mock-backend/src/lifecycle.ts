@@ -411,9 +411,14 @@ export const lifecycleHandlers: Record<string, Handler> = {
   // ---- activities
   list_activities: (s, r) => {
     group(s, r.params.group_id);
-    const limit = Number(r.query.limit ?? 100);
-    if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new HttpError(422, 'limit must be within 1..1000');
-    const mine = s.activities.filter((a) => a.autoscaling_group_id === r.params.group_id);
-    return ok(mine.sort((a, b) => (a.started_at < b.started_at ? 1 : a.started_at > b.started_at ? -1 : 0)).slice(0, limit));
+    return ok(newest(s.activities.filter((a) => a.autoscaling_group_id === r.params.group_id), r.query.limit));
   },
+  // the activities of a deleted group are deleted with it
+  list_all_activities: (s, r) => ok(newest(s.activities.filter((a) => s.groups.has(a.autoscaling_group_id)), r.query.limit)),
 };
+
+function newest(activities: Activity[], limit: unknown): Activity[] {
+  const n = Number(limit ?? 100);
+  if (!Number.isInteger(n) || n < 1 || n > 1000) throw new HttpError(422, 'limit must be within 1..1000');
+  return activities.sort((a, b) => (a.started_at < b.started_at ? 1 : a.started_at > b.started_at ? -1 : 0)).slice(0, n);
+}

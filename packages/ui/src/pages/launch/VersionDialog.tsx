@@ -5,6 +5,7 @@
 // Hosts, CPU profiles and affinity groups are offered for the cluster the VMs
 // start in (the version's, else the template's).
 import {
+  Button,
   Checkbox,
   FormGroup,
   FormSection,
@@ -234,6 +235,8 @@ export function VersionDialog({
   const existing = useLaunchTemplates();
   const [f, setF] = useState<Form>(() => fromVersion(source));
   const [tab, setTab] = useState<TabKey>('general');
+  // the keys of the source version are shown when asked for
+  const [showKeys, setShowKeys] = useState(!f.sshKeys);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }));
   const isNew = !template;
 
@@ -531,7 +534,13 @@ export function VersionDialog({
               </Narrow>
             </FormGroup>
             <FormGroup label={t('lt.sshKeys')} fieldId="version-ssh">
-              <TextArea id="version-ssh" value={f.sshKeys} onChange={(_e, v) => set('sshKeys', v)} rows={2} resizeOrientation="vertical" />
+              {showKeys ? (
+                <TextArea id="version-ssh" value={f.sshKeys} onChange={(_e, v) => set('sshKeys', v)} rows={2} resizeOrientation="vertical" />
+              ) : (
+                <Button variant="link" isInline onClick={() => setShowKeys(true)} data-testid="version-ssh-show">
+                  {t('lt.editKeys')}
+                </Button>
+              )}
             </FormGroup>
             <FormGroup fieldId="version-regenerate">
               <Checkbox id="version-regenerate" label={t('lt.regenerateSshKeys')} isChecked={f.regenerate ?? true} onChange={(_e, v) => set('regenerate', v)} />

@@ -173,6 +173,13 @@
       plugin.handlers.MessageReceived(ev.data, ev.source);
     });
 
+    // the place of the plugin of ovirt-provider-ovn, and WebAdmin's own ones by their history token
+    places.ovn = { url: '/ovirt-provider-ovn-ui/', label: 'OVN', primary: 'network' };
+    window.addEventListener('hashchange', function () {
+      var token = decodeURIComponent(location.hash.slice(1));
+      if (!showPlace(token)) showBuiltin(token, token);
+    });
+
     // --- load the plugin like WebAdmin does: descriptor config + hidden host page
     fetch('harness/autoscaling.json').then(function (r) { return r.json(); }).then(function (desc) {
       plugin.config = desc.config || {};
