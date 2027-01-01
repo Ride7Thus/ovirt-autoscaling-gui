@@ -107,6 +107,12 @@ export function Dashboard() {
         <NameLink to={`/instances/${i.instance_id}`}>{nameOf(i, vms.byId, byGroup)}</NameLink>: {t('dash.failed', { status: i.status })}
       </>,
     );
+  for (const i of all.filter((x) => x.placement_reason))
+    attention.push(
+      <>
+        <NameLink to={`/instances/${i.instance_id}`}>{nameOf(i, vms.byId, byGroup)}</NameLink>: {t('dash.waitsForHost')}
+      </>,
+    );
   for (const i of all.filter((x) => x.health_status === 'Unhealthy' && lifecycleState(x) !== 'Failed'))
     attention.push(
       <>

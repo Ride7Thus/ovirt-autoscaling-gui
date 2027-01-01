@@ -1,4 +1,4 @@
-import { dialog, expect, selectByText, selectRow, shot, test } from '../helpers/fixtures';
+import { dialog, expect, expectHelp, selectByText, selectRow, shot, test } from '../helpers/fixtures';
 import { injectFault, mockState, newSession } from '../helpers/mock';
 
 const S = '11-launch-templates';
@@ -136,7 +136,7 @@ test.describe('Launch templates', () => {
     const d = dialog(page, 'version');
     await expect(d).toContainText('New version of web-frontend from version 2');
     await expect(d.locator('#version-template option:checked')).toHaveText('web-template — Production · 2 vCPU · 4 GiB');
-    await expect(d).toContainText('OS type rhel_9x64: the engine initializes the VMs with cloud-init.');
+    await expectHelp(page, 'version-template', 'OS type rhel_9x64: the engine initializes the VMs with cloud-init.');
     await d.locator('#version-description').fill('Two NICs, pinned to host-01');
     await shot(page, S, '10-new-version-general');
 
@@ -168,7 +168,7 @@ test.describe('Launch templates', () => {
 
     await d.getByTestId('vtab-init').click();
     await expect(d.locator('#version-helper')).toBeChecked();
-    await expect(d).toContainText('cloud-init installs the lifecycle helper');
+    await expectHelp(page, 'version-helper', 'cloud-init installs the lifecycle helper');
     await d.locator('#version-helper').uncheck();
     await expect(d.locator('#version-init')).toBeChecked();
     await expect(d.locator('#version-script')).toHaveValue(/nginx/);

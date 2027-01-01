@@ -97,6 +97,14 @@ export function engineAffinityGroups(s: Session, clusterId: string) {
   return {
     affinity_group: list(s, 'affinityGroups')
       .filter((x) => x.cluster === cluster.name)
-      .map((x) => ({ id: x.id, href: `${API}/clusters/${clusterId}/affinitygroups/${x.id}`, name: x.name, cluster: ref('clusters', clusterId) })),
+      .map((x) => ({
+        id: x.id,
+        href: `${API}/clusters/${clusterId}/affinitygroups/${x.id}`,
+        name: x.name,
+        description: s.groupAffinityGroups.filter((r) => r.affinity_group_id === x.id).map((r) => `managed by ovirt-autoscaling, group ${r.group}`)[0],
+        cluster: ref('clusters', clusterId),
+        // the JSON of the engine has booleans as strings
+        vms_rule: { enabled: String(!!x.rule), positive: String(x.rule === 'together'), enforcing: String(!!x.enforcing) },
+      })),
   };
 }

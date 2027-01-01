@@ -42,7 +42,7 @@ the changed images before committing.
 
 ## Mock backend
 
-`packages/mock-backend` answers like ovirt-autoscaling 2.1: the same 404, 409
+`packages/mock-backend` answers like ovirt-autoscaling 2.3: the same 404, 409
 and 422 messages, the cooldown of `set-desired-capacity`, profiles in use,
 groups being deleted, unique group names, the launch template rules (immutable versions,
 `$Default`/`$Latest`, versions in use cannot be removed, engine IDs checked
@@ -55,8 +55,10 @@ the defaults of the group resolved, one active refresh per group, cancel,
 rollback, the launch template of the group locked, the maximum instance
 lifetime) and the metadata of an instance (the tree of
 `GET /v2/instances/{vm_id}/metadata`, without instance token and cloud-init
-part). Without a controller a refresh stays where the API leaves it
-(Pending, Cancelling, RollbackInProgress); the seed has one in progress on
+part) and the affinity of groups (the affinity groups of the service in the
+fake engine, existing ones, the warning about too few hosts). Without a
+controller a refresh stays where the API leaves it (Pending, Cancelling,
+RollbackInProgress); the seed has one in progress on
 `web-frontend` (its VM of version 1 to be replaced) and history on
 `batch-workers`. The fake ovirt-provider-ovn of
 the mock (`/provider/keystone/v2.0/tokens`, `/provider/octavia/...`,
@@ -70,7 +72,8 @@ e2e run on a fixed clock (`NOW` of `tests/e2e/helpers/fixtures.ts`): the
 termination notice of the seed then counts down from 1:35; the mock itself
 uses real time for what it creates. Each test gets its own session
 (`POST /__mock/sessions` with a scenario: `default`, `empty`, `dwh`,
-`standby`); faults are injected per operation (`asg:<operationId>`,
+`standby`, `admin-user`, or `affinity` with a VM that waits for a host);
+faults are injected per operation (`asg:<operationId>`,
 `engine:listVms`, `engine:listTemplates`, `engine:listClusters`,
 `engine:listHosts`, `engine:listInstanceTypes`, `engine:listNetworks`,
 `engine:listVnicProfiles`, `engine:listCpuProfiles`,

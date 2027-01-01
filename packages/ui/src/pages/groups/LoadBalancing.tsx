@@ -5,7 +5,7 @@
 // delay first. The names of load balancers, listeners, pools and subnets come
 // from the provider through the BFF (/api/provider/catalog); without it the
 // tab shows ids and the attach dialog takes them.
-import { Alert, AlertActionCloseButton, Button, FormGroup, FormSelect, FormSelectOption, Stack, StackItem, TextInput, Title } from '@patternfly/react-core';
+import { Alert, AlertActionCloseButton, Button, FormSelect, FormSelectOption, Stack, StackItem, TextInput, Title } from '@patternfly/react-core';
 import { useState } from 'react';
 import { errorMessage, type Group, type Instance, type LoadBalancerAttachment, type LoadBalancerMember, type ProviderCatalog, type ProviderPool } from '@asg-ui/shared';
 import { useApi } from '../../app/auth';
@@ -14,12 +14,13 @@ import { formatTime } from '../../app/format';
 import { Mono, Muted, NameLink, Tag } from '../../components/Bits';
 import { ConfirmRemove, FormModal } from '../../components/Dialogs';
 import { ExternalLink, NamedText, target } from '../../components/External';
+import { FormGroup } from '../../components/Help';
 import { ResourceList, type Column } from '../../components/ResourceList';
 import { useT, type T } from '../../i18n';
 import type { MessageKey } from '../../i18n/en';
 import { useInstanceCtx } from '../instances/Instances';
 import { duration } from './Hooks';
-import { digits, fieldError, fieldHelp, fieldWarning, isInt, Narrow, UUID_RE } from './fields';
+import { digits, fieldError, fieldWarning, isInt, Narrow, UUID_RE } from './fields';
 
 type Catalog = ReturnType<typeof useProviderCatalog>;
 
@@ -456,14 +457,13 @@ function AttachDialog({ group, catalog, onClose, onWarnings }: { group: Group; c
               ))}
             </FormSelect>
           </FormGroup>
-          <FormGroup label={t('lb.listener')} fieldId="lb-listener">
+          <FormGroup label={t('lb.listener')} help={t('lb.listenerHelp')} fieldId="lb-listener">
             <FormSelect id="lb-listener" value={listenerId} onChange={(_e, v) => chooseListener(v)} isDisabled={!lbId}>
               <FormSelectOption value="" label={t('lb.anyListener')} />
               {listeners.map((l) => (
                 <FormSelectOption key={l.id} value={l.id} label={listenerText(l)} />
               ))}
             </FormSelect>
-            {fieldHelp(t('lb.listenerHelp'))}
           </FormGroup>
           <FormGroup label={t('lb.pool')} fieldId="lb-pool" isRequired>
             <FormSelect id="lb-pool" value={poolId} onChange={(_e, v) => setPoolId(v)} isDisabled={!lbId}>
@@ -476,13 +476,13 @@ function AttachDialog({ group, catalog, onClose, onWarnings }: { group: Group; c
           </FormGroup>
         </>
       )}
-      <FormGroup label={t('lb.memberPort')} fieldId="lb-port" isRequired>
+      <FormGroup label={t('lb.memberPort')} help={t('lb.memberPortHelp')} fieldId="lb-port" isRequired>
         <Narrow>
           <TextInput id="lb-port" value={port} onChange={(_e, v) => setPort(digits(v))} validated={port && errors.port ? 'error' : 'default'} />
         </Narrow>
-        {port && errors.port ? fieldError(errors.port, 'port') : fieldHelp(t('lb.memberPortHelp'))}
+        {port && errors.port ? fieldError(errors.port, 'port') : null}
       </FormGroup>
-      <FormGroup label={t('lb.subnet')} fieldId="lb-subnet">
+      <FormGroup label={t('lb.subnet')} help={t('lb.subnetHelp')} fieldId="lb-subnet">
         {subnetById ? (
           <TextInput id="lb-subnet" value={subnetId} onChange={(_e, v) => setSubnetId(v)} placeholder={t('lb.subnetVip')} validated={errors.subnet ? 'error' : 'default'} />
         ) : (
@@ -493,13 +493,13 @@ function AttachDialog({ group, catalog, onClose, onWarnings }: { group: Group; c
             ))}
           </FormSelect>
         )}
-        {errors.subnet ? fieldError(errors.subnet, 'subnet') : fieldHelp(t('lb.subnetHelp'))}
+        {errors.subnet && fieldError(errors.subnet, 'subnet')}
       </FormGroup>
-      <FormGroup label={t('lb.delayLabel')} fieldId="lb-delay" isRequired>
+      <FormGroup label={t('lb.delayLabel')} help={t('lb.delayHelp')} fieldId="lb-delay" isRequired>
         <Narrow>
           <TextInput id="lb-delay" value={delay} onChange={(_e, v) => setDelay(digits(v))} validated={errors.delay ? 'error' : 'default'} />
         </Narrow>
-        {errors.delay ? fieldError(errors.delay, 'delay') : fieldHelp(t('lb.delayHelp'))}
+        {errors.delay && fieldError(errors.delay, 'delay')}
       </FormGroup>
     </FormModal>
   );
@@ -522,11 +522,11 @@ function DelayDialog({ attachment, label, onClose }: { attachment: LoadBalancerA
   );
   return (
     <FormModal id="lb-edit" title={t('lb.editTitle', { pool: label })} isOpen onClose={onClose} onSubmit={() => save.mutateAsync(undefined)} canSubmit={!bad && Number(delay) !== attachment.deregistration_delay} variant="small">
-      <FormGroup label={t('lb.delayLabel')} fieldId="lb-delay" isRequired>
+      <FormGroup label={t('lb.delayLabel')} help={t('lb.delayEditHelp')} fieldId="lb-delay" isRequired>
         <Narrow>
           <TextInput id="lb-delay" value={delay} onChange={(_e, v) => setDelay(digits(v))} validated={bad ? 'error' : 'default'} autoFocus />
         </Narrow>
-        {bad ? fieldError(t('lb.delayRange'), 'delay') : fieldHelp(t('lb.delayEditHelp'))}
+        {bad && fieldError(t('lb.delayRange'), 'delay')}
       </FormGroup>
     </FormModal>
   );

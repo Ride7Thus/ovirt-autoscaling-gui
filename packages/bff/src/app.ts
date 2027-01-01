@@ -56,9 +56,24 @@ interface CatalogItem {
   network?: string;
   cpus?: number;
   memoryMiB?: number;
+  rule?: 'spread' | 'together';
+  enforcing?: boolean;
+  managed?: boolean;
 }
 
 type EngineList = Record<string, any[] | undefined>;
+
+/**
+ * The rule between the VMs of an affinity group (none when it only has one for hosts), and
+ * whether ovirt-autoscaling keeps it for a group (it says so in the description). The JSON of
+ * the engine has booleans as strings.
+ */
+function affinityRule(x: { description?: string; vms_rule?: Record<'enabled' | 'positive' | 'enforcing', string | boolean | undefined> }): Partial<CatalogItem> {
+  const is = (v: string | boolean | undefined) => String(v) === 'true';
+  const managed = !!x.description?.startsWith('managed by ovirt-autoscaling, group ');
+  if (!is(x.vms_rule?.enabled)) return { managed };
+  return { managed, rule: is(x.vms_rule?.positive) ? 'together' : 'spread', enforcing: is(x.vms_rule?.enforcing) };
+}
 
 /** vCPUs and MiB of a template or an instance type (the engine sends numbers as strings). */
 function size(x: { cpu?: { topology?: { sockets?: string; cores?: string; threads?: string } }; memory?: string }) {
@@ -246,7 +261,9 @@ export function buildApp(cfg: Config): FastifyInstance {
       optional('cpuProfiles', async () => ((await engineGet(token, 'cpuprofiles')).cpu_profile ?? []).map(inCluster)),
       optional('affinityGroups', async () => {
         const perCluster = await Promise.all(
-          clusterList.map(async (c) => ((await engineGet(token, `clusters/${c.id}/affinitygroups`)).affinity_group ?? []).map((x) => inCluster({ ...x, cluster: { id: c.id } }))),
+          clusterList.map(async (c) =>
+            ((await engineGet(token, `clusters/${c.id}/affinitygroups`)).affinity_group ?? []).map((x) => ({ ...inCluster({ ...x, cluster: { id: c.id } }), ...affinityRule(x) })),
+          ),
         );
         return perCluster.flat();
       }),

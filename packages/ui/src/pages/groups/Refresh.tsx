@@ -7,8 +7,6 @@
 import {
   Alert,
   Button,
-  Checkbox,
-  FormGroup,
   FormSection,
   FormSelect,
   FormSelectOption,
@@ -16,7 +14,6 @@ import {
   ProgressMeasureLocation,
   ProgressSize,
   ProgressVariant,
-  Radio,
   Stack,
   StackItem,
   TextInput,
@@ -31,12 +28,13 @@ import { Mono, Muted, Tag, YesNo } from '../../components/Bits';
 import { Fields } from '../../components/Details';
 import { FormModal } from '../../components/Dialogs';
 import { NamedText } from '../../components/External';
+import { Checkbox, FormGroup, Radio } from '../../components/Help';
 import { ResourceList, type Column } from '../../components/ResourceList';
 import { useT, type T } from '../../i18n';
 import { LaunchVersionSelect } from './GroupDialog';
 import { useGroupContext } from './groupCtx';
 import { duration } from './Hooks';
-import { digits, fieldError, fieldHelp, isInt, Narrow } from './fields';
+import { digits, fieldError, isInt, Narrow } from './fields';
 
 const STATUS_COLOR: Record<RefreshStatus, 'blue' | 'green' | 'red' | 'grey' | 'orange' | 'gold'> = {
   Pending: 'grey',
@@ -353,36 +351,39 @@ function StartRefreshDialog({ group, onClose }: { group: Group; onClose: () => v
             <TextInput id="refresh-min-healthy" value={minHealthy} onChange={(_e, v) => setMinHealthy(digits(v))} validated={errors.healthy ? 'error' : 'default'} />
           </Narrow>
         </FormGroup>
-        <FormGroup label={t('group.maxHealthy')} fieldId="refresh-max-healthy" isRequired>
+        <FormGroup
+          label={t('group.maxHealthy')}
+          help={
+            errors.healthy
+              ? undefined
+              : `${max > 100 ? t('refresh.launchFirstPreview', { max }) : t('refresh.terminateFirstPreview', { min })} ${t(policy ? 'refresh.healthyFromPolicy' : 'refresh.healthyDefault')}`
+          }
+          fieldId="refresh-max-healthy"
+          isRequired
+        >
           <Narrow>
             <TextInput id="refresh-max-healthy" value={maxHealthy} onChange={(_e, v) => setMaxHealthy(digits(v))} validated={errors.healthy ? 'error' : 'default'} />
           </Narrow>
-          {errors.healthy
-            ? fieldError(errors.healthy, 'healthy')
-            : fieldHelp(
-                <span data-testid="refresh-healthy-preview">
-                  {max > 100 ? t('refresh.launchFirstPreview', { max }) : t('refresh.terminateFirstPreview', { min })} {t(policy ? 'refresh.healthyFromPolicy' : 'refresh.healthyDefault')}
-                </span>,
-              )}
+          {errors.healthy && fieldError(errors.healthy, 'healthy')}
         </FormGroup>
-        <FormGroup label={t('refresh.warmupLabel')} fieldId="refresh-warmup" isRequired>
+        <FormGroup label={t('refresh.warmupLabel')} help={t('refresh.warmupHelp')} fieldId="refresh-warmup" isRequired>
           <Narrow>
             <TextInput id="refresh-warmup" value={warmup} onChange={(_e, v) => setWarmup(digits(v))} validated={errors.warmup ? 'error' : 'default'} />
           </Narrow>
-          {errors.warmup ? fieldError(errors.warmup, 'warmup') : fieldHelp(t('refresh.warmupHelp'))}
+          {errors.warmup && fieldError(errors.warmup, 'warmup')}
         </FormGroup>
-        <FormGroup label={t('refresh.checkpointsLabel')} fieldId="refresh-checkpoints">
+        <FormGroup label={t('refresh.checkpointsLabel')} help={t('refresh.checkpointsHelp')} fieldId="refresh-checkpoints">
           <Narrow width={260}>
             <TextInput id="refresh-checkpoints" value={checkpoints} onChange={(_e, v) => setCheckpoints(v)} placeholder="20, 50, 100" validated={errors.checkpoints ? 'error' : 'default'} />
           </Narrow>
-          {errors.checkpoints ? fieldError(errors.checkpoints, 'checkpoints') : fieldHelp(t('refresh.checkpointsHelp'))}
+          {errors.checkpoints && fieldError(errors.checkpoints, 'checkpoints')}
         </FormGroup>
         {Array.isArray(cps) && (
-          <FormGroup label={t('refresh.checkpointDelayLabel')} fieldId="refresh-delay" isRequired>
+          <FormGroup label={t('refresh.checkpointDelayLabel')} help={t('refresh.checkpointDelayHelp', { delay: duration(Number(delay) || 0, t) })} fieldId="refresh-delay" isRequired>
             <Narrow>
               <TextInput id="refresh-delay" value={delay} onChange={(_e, v) => setDelay(digits(v))} validated={errors.delay ? 'error' : 'default'} />
             </Narrow>
-            {errors.delay ? fieldError(errors.delay, 'delay') : fieldHelp(t('refresh.checkpointDelayHelp', { delay: duration(Number(delay) || 0, t) }))}
+            {errors.delay && fieldError(errors.delay, 'delay')}
           </FormGroup>
         )}
       </FormSection>
@@ -398,11 +399,10 @@ function StartRefreshDialog({ group, onClose }: { group: Group; onClose: () => v
             onChange={(_e, v) => setAutoRollback(v)}
           />
         </FormGroup>
-        <FormGroup label={t('refresh.protected')} fieldId="refresh-protected" role="radiogroup">
+        <FormGroup label={t('refresh.protected')} help={t('refresh.protectedHelp')} fieldId="refresh-protected" role="radiogroup">
           {(['Ignore', 'Wait', 'Refresh'] as const).map((mode) => (
             <Radio key={mode} id={`refresh-protected-${mode.toLowerCase()}`} name="refresh-protected" label={protectedText(mode, t)} isChecked={protectedMode === mode} onChange={() => setProtectedMode(mode)} />
           ))}
-          {fieldHelp(t('refresh.protectedHelp'))}
         </FormGroup>
       </FormSection>
     </FormModal>

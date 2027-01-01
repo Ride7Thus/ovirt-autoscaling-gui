@@ -541,6 +541,100 @@ describe('instance refresh', () => {
   });
 });
 
+describe('affinity of groups', () => {
+  let tok = '';
+  const call = (method: 'GET' | 'POST' | 'PATCH', url: string, body?: unknown) =>
+    mock.inject({
+      method,
+      url: `/autoscaling${url}`,
+      headers: { 'x-auth-token': tok, ...(body ? { 'content-type': 'application/json' } : {}) },
+      payload: body ? JSON.stringify(body) : undefined,
+    });
+  const group = async (name: string) => ((await call('GET', '/v2/groups')).json() as { id: string; name: string }[]).find((g) => g.name === name)!;
+  const state = async () => (await mock.inject({ method: 'GET', url: `/__mock/sessions/${tok}/state` })).json();
+  const engineGroup = async (name: string) => ((await state()).engineAffinityGroups as { id: string; name: string; rule?: string; enforcing?: boolean }[]).find((x) => x.name === name);
+  const kept = async (gid: string) => (await call('GET', `/v2/groups/${gid}/affinity-groups`)).json() as { name: string; affinity_group_id: string; current: boolean; instances: number }[];
+  const members = async (gid: string) =>
+    ((await call('GET', `/v2/groups/${gid}/instances`)).json() as { affinity_group_ids?: string[] | null }[]).map((i) => i.affinity_group_ids ?? []);
+
+  beforeAll(async () => {
+    tok = (await mock.inject({ method: 'POST', url: '/__mock/sessions', payload: { scenario: 'affinity' } })).json().token;
+  });
+
+  it('a hard rule in a cluster of one host: the second VM waits for a host', async () => {
+    const masters = await group('k8s-masters');
+    const vms = (await call('GET', `/v2/groups/${masters.id}/instances`)).json() as { lifecycle_state: string; placement_reason?: string | null }[];
+    expect(vms.map((i) => [i.lifecycle_state, !!i.placement_reason])).toEqual([
+      ['InService', false],
+      ['Pending', true],
+    ]);
+    expect(await kept(masters.id)).toEqual([expect.objectContaining({ name: 'asg-k8s-masters', current: true, instances: 2 })]);
+    expect((await call('GET', '/v2/groups/00000000-0000-4000-8000-000000000000/affinity-groups')).statusCode).toBe(404);
+  });
+
+  it('checks the affinity as the service does', async () => {
+    const batch = await group('batch-workers');
+    const patch = (affinity: unknown) => call('PATCH', `/v2/groups/${batch.id}`, { affinity });
+    const pack = (await engineGroup('batch-pack'))!.id;
+    expect((await patch({})).json().detail[0].msg).toBe('Value error, affinity: either rule or affinity_group_ids');
+    expect((await patch({ rule: 'spread', affinity_group_ids: [pack] })).json().detail[0].msg).toBe('Value error, affinity: either rule or affinity_group_ids');
+    expect((await patch({ enforcing: true, affinity_group_ids: [pack] })).json().detail[0].msg).toBe(
+      'Value error, affinity: enforcing goes with rule; an existing affinity group has its own',
+    );
+    expect((await patch({ affinity_group_ids: [pack, pack] })).json().detail[0].msg).toBe('Value error, affinity_group_ids: every affinity group may be given once');
+    const other = (await engineGroup('k8s-spread'))!.id;
+    const far = await patch({ affinity_group_ids: [other] });
+    expect(far.statusCode).toBe(422);
+    expect(far.json().detail).toMatch(new RegExp(`^The cluster [0-9a-f-]{36} the VMs are launched in has no affinity group ${other}$`));
+    // the one of another group of the service
+    const workers = await group('k8s-workers');
+    expect((await call('PATCH', `/v2/groups/${workers.id}`, { affinity: { affinity_group_ids: [(await engineGroup('asg-k8s-masters'))!.id] } })).json().detail).toContain(
+      'asg-k8s-masters is the one the service keeps',
+    );
+    expect(await kept(batch.id)).toEqual([]);
+  });
+
+  it('makes the affinity group of a rule, renames it with the group and removes it', async () => {
+    const batch = await group('batch-workers');
+    const patch = (body: unknown) => call('PATCH', `/v2/groups/${batch.id}`, body);
+    const soft = await patch({ affinity: { rule: 'spread' } });
+    expect(soft.json()).toMatchObject({ affinity: { rule: 'spread', enforcing: false, affinity_group_ids: [] }, warnings: [] });
+    // three hosts for a max_size of 20
+    const hard = await patch({ affinity: { rule: 'spread', enforcing: true } });
+    expect(hard.json().warnings).toEqual([
+      'Affinity group asg-batch-workers runs every VM on a host of its own, and the cluster has 3 host(s) for a max_size of 20: the VMs beyond 3 wait until a host is free',
+    ]);
+    expect((await patch({ max_size: 21 })).json().warnings).toHaveLength(1);
+    expect((await call('GET', `/v2/groups/${batch.id}`)).json().warnings ?? []).toEqual([]);
+    const [own] = await kept(batch.id);
+    expect(own).toMatchObject({ name: 'asg-batch-workers', instances: 4 });
+    expect(await engineGroup('asg-batch-workers')).toMatchObject({ rule: 'spread', enforcing: true });
+
+    await patch({ name: 'batch' });
+    expect(await kept(batch.id)).toEqual([expect.objectContaining({ name: 'asg-batch', affinity_group_id: own.affinity_group_id })]);
+    await patch({ affinity: { affinity_group_ids: [(await engineGroup('batch-pack'))!.id] } });
+    expect(await kept(batch.id)).toEqual([]);
+    expect(await engineGroup('asg-batch')).toBeUndefined();
+    expect((await members(batch.id)).flat()).toEqual(Array(4).fill((await engineGroup('batch-pack'))!.id));
+    expect((await patch({ affinity: null })).json().affinity).toBeNull();
+    expect((await members(batch.id)).flat()).toEqual([]);
+  });
+
+  it('keeps an affinity group for a rule only', async () => {
+    const workers = await group('k8s-workers');
+    const masters = await group('k8s-masters');
+    await call('PATCH', `/v2/groups/${masters.id}`, { affinity: null });
+    await call('PATCH', `/v2/groups/${workers.id}`, { affinity: { rule: 'together' } });
+    expect((await kept(workers.id)).map((x) => x.name)).toEqual(['asg-k8s-workers']);
+    expect((await state()).groupAffinityGroups).toHaveLength(1);
+  });
+
+  it('answers inside the contract', async () => {
+    const v = (await violations()) as { kind: string; token?: string }[];
+    expect(v.filter((x) => x.token === tok)).toEqual([]);
+  });
+});
+
 describe('group networks', () => {
   let tok = '';
   const call = (method: 'GET' | 'POST' | 'PATCH', url: string, body?: unknown) =>

@@ -6,12 +6,9 @@
 // start in (the version's, else the template's).
 import {
   Button,
-  Checkbox,
-  FormGroup,
   FormSection,
   FormSelect,
   FormSelectOption,
-  Radio,
   Tab,
   TabTitleIcon,
   TabTitleText,
@@ -28,11 +25,12 @@ import { keys, useApiMutation, useCatalog, useLaunchTemplates, useTemplates, typ
 import { initKindOf, templateDetails, templateName } from '../../app/format';
 import { FormModal } from '../../components/Dialogs';
 import { CheckList, EngineSelect } from '../../components/EngineFields';
+import { Checkbox, FormGroup, Radio } from '../../components/Help';
 import { useNotify } from '../../components/Notifications';
 import { RowsEditor, rowId } from '../../components/RowsEditor';
 import { rowsToTags, tagRows, TagsEditor, type TagRow } from '../../components/TagsEditor';
 import { useT, type T } from '../../i18n';
-import { digits, fieldError, fieldHelp, isInt, Narrow, UUID_RE } from '../groups/fields';
+import { digits, fieldError, fieldWarning, isInt, Narrow, UUID_RE } from '../groups/fields';
 
 type Sizing = 'template' | 'custom' | 'instanceType';
 type Affinity = '' | 'migratable' | 'user_migratable' | 'pinned';
@@ -337,7 +335,7 @@ export function VersionDialog({
       <FormGroup label={t('lt.versionDescription')} fieldId="version-description">
         <TextInput id="version-description" value={f.description} onChange={(_e, v) => set('description', v)} placeholder={t('lt.versionDescriptionPlaceholder')} />
       </FormGroup>
-      <FormGroup label={t('lt.template')} fieldId="version-template" isRequired>
+      <FormGroup label={t('lt.template')} help={tpl && t('lt.templateHelp', { os: tpl.os ?? '?', kind: t(`lt.init.${kind}`) })} fieldId="version-template" isRequired>
         {!templates.isError ? (
           <FormSelect id="version-template" value={f.templateId} onChange={(_e, v) => set('templateId', v)} validated={errors.template && f.templateId ? 'error' : 'default'}>
             <FormSelectOption value="" label={templates.isLoading ? t('common.loading') : t('lt.chooseTemplate')} isPlaceholder isDisabled />
@@ -349,18 +347,18 @@ export function VersionDialog({
         ) : (
           <TextInput id="version-template" value={f.templateId} onChange={(_e, v) => set('templateId', v.trim())} placeholder="00000000-0000-0000-0000-000000000000" />
         )}
-        {templates.isError ? fieldHelp(t('lt.templateIdHelp')) : tpl ? fieldHelp(t('lt.templateHelp', { os: tpl.os ?? '?', kind: t(`lt.init.${kind}`) })) : null}
+        {templates.isError && fieldWarning(t('lt.templateIdHelp'), 'template')}
       </FormGroup>
-      <FormGroup label={t('lt.tags')} fieldId="version-tags" role="group">
+      <FormGroup label={t('lt.tags')} help={t('lt.tagsHelp')} fieldId="version-tags" role="group">
         <TagsEditor id="version-tag" rows={f.tags} onChange={(rows) => set('tags', rows)} errorRow={tagError?.row} />
-        {errors.tags ? fieldError(errors.tags, 'tags') : fieldHelp(t('lt.tagsHelp'))}
+        {errors.tags && fieldError(errors.tags, 'tags')}
       </FormGroup>
     </>
   );
 
   const system = (
     <>
-      <FormGroup label={t('lt.cluster')} fieldId="version-cluster">
+      <FormGroup label={t('lt.cluster')} help={t('lt.clusterHelp')} fieldId="version-cluster">
         <EngineSelect
           id="version-cluster"
           value={f.clusterId}
@@ -371,7 +369,7 @@ export function VersionDialog({
           empty={tpl?.cluster ? `${t('lt.asTemplate')} (${tpl.cluster})` : t('lt.asTemplate')}
           invalid={!!errors.cluster}
         />
-        {fieldErr('cluster') || fieldHelp(t('lt.clusterHelp'))}
+        {fieldErr('cluster')}
       </FormGroup>
       <FormGroup label={t('lt.size')} fieldId="version-sizing" role="radiogroup">
         <Radio
@@ -386,17 +384,17 @@ export function VersionDialog({
       </FormGroup>
       {f.sizing === 'custom' && (
         <>
-          <FormGroup label={t('lt.cpu')} fieldId="version-cpu">
+          <FormGroup label={t('lt.cpu')} help={t('lt.emptyTemplate')} fieldId="version-cpu">
             <Narrow>
               <TextInput id="version-cpu" value={f.cpu} onChange={(_e, v) => set('cpu', digits(v))} placeholder={tpl?.cpus ? String(tpl.cpus) : ''} validated={errors.cpu ? 'error' : 'default'} />
             </Narrow>
-            {fieldErr('cpu') || fieldHelp(t('lt.emptyTemplate'))}
+            {fieldErr('cpu')}
           </FormGroup>
-          <FormGroup label={t('lt.memoryGib')} fieldId="version-memory">
+          <FormGroup label={t('lt.memoryGib')} help={t('lt.emptyTemplate')} fieldId="version-memory">
             <Narrow>
               <TextInput id="version-memory" value={f.memory} onChange={(_e, v) => set('memory', digits(v))} placeholder={tpl?.memoryMiB ? String(Math.round(tpl.memoryMiB / 1024)) : ''} validated={errors.memory ? 'error' : 'default'} />
             </Narrow>
-            {fieldErr('memory') || fieldErr('custom') || fieldHelp(t('lt.emptyTemplate'))}
+            {fieldErr('memory') || fieldErr('custom')}
           </FormGroup>
         </>
       )}
@@ -430,17 +428,17 @@ export function VersionDialog({
         />
         {fieldErr('cpuProfile')}
       </FormGroup>
-      <FormGroup label={t('lt.diskGib')} fieldId="version-disk">
+      <FormGroup label={t('lt.diskGib')} help={t('lt.diskHelp')} fieldId="version-disk">
         <Narrow>
           <TextInput id="version-disk" value={f.disk} onChange={(_e, v) => set('disk', digits(v))} validated={errors.disk ? 'error' : 'default'} />
         </Narrow>
-        {fieldErr('disk') || fieldHelp(t('lt.diskHelp'))}
+        {fieldErr('disk')}
       </FormGroup>
     </>
   );
 
   const network = (
-    <FormGroup label={t('lt.vnics')} fieldId="version-nics" role="group">
+    <FormGroup label={t('lt.vnics')} help={t('lt.vnicsHelp')} fieldId="version-nics" role="group">
       <RowsEditor<NicRow>
         id="nic"
         rows={f.nics}
@@ -468,7 +466,7 @@ export function VersionDialog({
           </>
         )}
       />
-      {fieldErr('nics') || fieldHelp(t('lt.vnicsHelp'))}
+      {fieldErr('nics')}
     </FormGroup>
   );
 
@@ -484,13 +482,11 @@ export function VersionDialog({
           </FormSelect>
         </Narrow>
       </FormGroup>
-      <FormGroup label={t('lt.hosts')} fieldId="placement-host" role="group">
+      <FormGroup label={t('lt.hosts')} help={t('lt.hostsHelp', { cluster: clusterName ?? '?' })} fieldId="placement-host" role="group">
         <CheckList id="placement-host" items={inCluster('hosts')} selected={f.hostIds} onChange={(v) => set('hostIds', v)} available={avail('hosts')} />
-        {fieldHelp(t('lt.hostsHelp', { cluster: clusterName ?? '?' }))}
       </FormGroup>
-      <FormGroup label={t('lt.affinityGroups')} fieldId="placement-group" role="group">
+      <FormGroup label={t('lt.affinityGroups')} help={t('lt.affinityGroupsHelp')} fieldId="placement-group" role="group">
         <CheckList id="placement-group" items={inCluster('affinityGroups')} selected={f.groupIds} onChange={(v) => set('groupIds', v)} available={avail('affinityGroups')} />
-        {fieldHelp(t('lt.affinityGroupsHelp'))}
       </FormGroup>
       <FormGroup label={t('lt.affinityLabels')} fieldId="placement-label" role="group">
         <CheckList id="placement-label" items={items('affinityLabels')} selected={f.labelIds} onChange={(v) => set('labelIds', v)} available={avail('affinityLabels')} />
@@ -510,11 +506,11 @@ export function VersionDialog({
         />
       </FormGroup>
       <FormGroup fieldId="version-init">
-        <Checkbox id="version-init" label={t('lt.initOverride')} description={t('lt.initOverrideHelp')} isChecked={f.init} onChange={(_e, v) => set('init', v)} />
+        <Checkbox id="version-init" label={t('lt.initOverride')} description={f.init || !tpl ? t('lt.initOverrideHelp') : `${t('lt.initFromTemplate')} ${t('lt.initOverrideHelp')}`} isChecked={f.init} onChange={(_e, v) => set('init', v)} />
       </FormGroup>
       {f.init && (
         <>
-          <FormGroup label={t('lt.customScript')} fieldId="version-script">
+          <FormGroup label={t('lt.customScript')} help={`${kindHelp(kind, t)} ${t('lt.placeholders')}`} fieldId="version-script">
             <TextArea
               id="version-script"
               className="asg-script-input"
@@ -525,7 +521,7 @@ export function VersionDialog({
               spellCheck={false}
               validated={errors.script ? 'error' : 'default'}
             />
-            {fieldErr('script') || fieldHelp(`${kindHelp(kind, t)} ${t('lt.placeholders')}`)}
+            {fieldErr('script')}
           </FormGroup>
           <FormSection title={t('lt.initFields')}>
             <FormGroup label={t('lt.userName')} fieldId="version-user">
@@ -556,7 +552,7 @@ export function VersionDialog({
                 <TextInput id="version-timezone" value={f.timezone} onChange={(_e, v) => set('timezone', v)} placeholder={kind === 'sysprep' ? 'W. Europe Standard Time' : 'Europe/Berlin'} />
               </Narrow>
             </FormGroup>
-            <FormGroup label={t('lt.nicConfigurations')} fieldId="version-nic-conf" role="group">
+            <FormGroup label={t('lt.nicConfigurations')} help={t('lt.nicConfHelp')} fieldId="version-nic-conf" role="group">
               <RowsEditor<NicConfRow>
                 id="nic-conf"
                 rows={f.nicConfs}
@@ -592,17 +588,16 @@ export function VersionDialog({
                   </>
                 )}
               />
-              {fieldErr('nicConfs') || fieldHelp(f.nicConfs.some((n) => n.protocol === 'static') ? t('lt.staticWarning') : t('lt.nicConfHelp'))}
+              {fieldErr('nicConfs') || (f.nicConfs.some((n) => n.protocol === 'static') && fieldWarning(t('lt.staticWarning'), 'static'))}
             </FormGroup>
           </FormSection>
         </>
       )}
-      {!f.init && fieldHelp(tpl ? t('lt.initFromTemplate') : '')}
     </>
   );
 
   const properties = (
-    <FormGroup label={t('lt.customProperties')} fieldId="version-props" role="group">
+    <FormGroup label={t('lt.customProperties')} help={t('lt.propsHelp')} fieldId="version-props" role="group">
       <RowsEditor<PropRow>
         id="prop"
         rows={f.props}
@@ -621,7 +616,7 @@ export function VersionDialog({
           </>
         )}
       />
-      {fieldErr('props') || fieldHelp(t('lt.propsHelp'))}
+      {fieldErr('props')}
     </FormGroup>
   );
 

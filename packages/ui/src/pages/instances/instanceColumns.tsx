@@ -154,5 +154,6 @@ export function instanceSearchText(i: Instance, ctx: InstanceCtx, t: T): string 
   const protection = i.protected_from_scale_in ? t('instance.protected') : '';
   const health = i.health_status === 'Unhealthy' ? t('health.Unhealthy') : '';
   const rebalance = i.rebalance_recommended_at ? t('instance.rebalance') : '';
-  return `${nameOf(i, ctx.vms, ctx.groups)} ${i.instance_id} ${g?.name ?? ''} ${vm?.host ?? ''} ${t(`lifecycle.${lifecycleState(i)}` as MessageKey)} ${protection} ${health} ${rebalance}`;
+  const waits = i.placement_reason ? t('instance.waitsForHost') : '';
+  return `${nameOf(i, ctx.vms, ctx.groups)} ${i.instance_id} ${g?.name ?? ''} ${vm?.host ?? ''} ${t(`lifecycle.${lifecycleState(i)}` as MessageKey)} ${protection} ${health} ${rebalance} ${waits}`;
 }

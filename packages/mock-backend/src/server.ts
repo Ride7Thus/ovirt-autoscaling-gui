@@ -233,6 +233,8 @@ export function buildMock(opts: MockOptions = {}): FastifyInstance {
       engineNetworks: dump(s.engine.networks),
       engineVnicProfiles: dump(s.engine.vnicProfiles),
       groupProfiles: s.groupProfiles,
+      engineAffinityGroups: dump(s.engine.affinityGroups),
+      groupAffinityGroups: s.groupAffinityGroups,
     };
   });
   app.get('/__mock/calls', async () => ({

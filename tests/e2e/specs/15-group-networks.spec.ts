@@ -1,4 +1,4 @@
-import { dialog, expect, selectByText, selectRow, shot, test } from '../helpers/fixtures';
+import { dialog, expect, expectHelp, selectByText, selectRow, shot, test } from '../helpers/fixtures';
 import { injectFault, mockState, newSession } from '../helpers/mock';
 
 const S = '15-group-networks';
@@ -38,7 +38,7 @@ test.describe('Group networks', () => {
     await page.getByTestId('action-edit').click();
     const d = dialog(page, 'group');
     await expect(d.getByTestId('group-nic-editor').locator('input')).toHaveCount(0);
-    await expect(d).toContainText('None: the VMs get the vNIC profiles of the launch template');
+    await expectHelp(page, 'group-nics', 'None: the VMs get the vNIC profiles of the launch template');
     await d.getByTestId('group-nic-add').click();
     await expect(d.locator('#group-nic-name-0')).toHaveValue('nic1');
     await expect(d.getByTestId('error-nics')).toHaveText('Every row needs a NIC name and a network');

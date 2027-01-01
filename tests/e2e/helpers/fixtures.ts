@@ -130,6 +130,15 @@ export function dialog(page: Page, id: string) {
   return page.getByRole('dialog').filter({ has: page.getByTestId(`dialog-${id}`) });
 }
 
+/** The hint of a field (by its id) has the text: hovers its question mark, then leaves it. */
+export async function expectHelp(page: Page, id: string, text: string | RegExp) {
+  const hint = page.getByTestId(`help-text-${id}`);
+  await page.getByTestId(`help-${id}`).hover();
+  await expect(hint).toContainText(text);
+  await page.mouse.move(0, 0);
+  await expect(hint).toHaveCount(0);
+}
+
 /** Selects the first <option> whose text contains `text`. */
 export async function selectByText(select: Locator, text: string) {
   const value = await select.locator('option', { hasText: text }).first().getAttribute('value');

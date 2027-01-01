@@ -229,6 +229,27 @@ export interface paths {
         patch: operations["update_group"];
         trace?: never;
     };
+    "/v2/groups/{group_id}/affinity-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Group Affinity Groups
+         * @description The affinity groups the service keeps for the group (affinity with a rule): the current one,
+         *     and those of a former cluster VMs are still in. Existing ones the group uses are not listed
+         */
+        get: operations["list_group_affinity_groups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/groups/{group_id}/vnic-profiles": {
         parameters: {
             query?: never;
@@ -1231,6 +1252,8 @@ export interface components {
              * @description The service makes a vNIC profile asg-<group>-<nic> per NIC on its network, with its security groups, and new VMs get it instead of the vNIC profile of the launch template. Security groups changed here apply to the running VMs at once; VMs on a former network are replaced by an instance refresh
              */
             network_interfaces?: components["schemas"]["NetworkInterface"][];
+            /** @description The affinity group of the VMs; a change applies to the running VMs at once. null: none (those of the launch template stay) */
+            affinity?: components["schemas"]["GroupAffinity"] | null;
             /**
              * Id
              * Format: uuid
@@ -1251,6 +1274,66 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /**
+             * Warnings
+             * @description Only in the answer to its creation or change: what may not work as expected (a hard affinity rule in a cluster with fewer hosts than max_size)
+             */
+            warnings?: string[];
+        };
+        /**
+         * GroupAffinity
+         * @description The affinity group of the VMs of a group, like a placement group in AWS: one the service
+         *     makes and keeps (rule), or existing ones of the cluster (affinity_group_ids)
+         */
+        GroupAffinity: {
+            /**
+             * Rule
+             * @description The service makes the affinity group asg-<group>. spread: the VMs run on different hosts; together: on the same host
+             */
+            rule?: ("spread" | "together") | null;
+            /**
+             * Enforcing
+             * @description With rule. False: a VM starts anyway when no host satisfies the rule; True: it waits (Pending) for a host that does
+             * @default false
+             */
+            enforcing?: boolean;
+            /**
+             * Affinity Group Ids
+             * @description Existing affinity groups of the cluster the VMs are launched in: the service only adds and removes the VMs of the group
+             */
+            affinity_group_ids?: string[];
+        };
+        /**
+         * GroupAffinityGroup
+         * @description An affinity group the service keeps for a group
+         */
+        GroupAffinityGroup: {
+            /**
+             * Cluster Id
+             * Format: uuid
+             */
+            cluster_id: string;
+            /**
+             * Affinity Group Id
+             * @description null until it is made in the engine
+             */
+            affinity_group_id?: string | null;
+            /**
+             * Name
+             * @description asg-<group>
+             */
+            name?: string | null;
+            /**
+             * Current
+             * @description False: of a former cluster or setting; removed once no VM is in it
+             */
+            current: boolean;
+            /**
+             * Instances
+             * @description Instances of the group in it
+             * @default 0
+             */
+            instances?: number;
         };
         /** GroupCreate */
         GroupCreate: {
@@ -1332,6 +1415,8 @@ export interface components {
              * @description The service makes a vNIC profile asg-<group>-<nic> per NIC on its network, with its security groups, and new VMs get it instead of the vNIC profile of the launch template. Security groups changed here apply to the running VMs at once; VMs on a former network are replaced by an instance refresh
              */
             network_interfaces?: components["schemas"]["NetworkInterface"][];
+            /** @description The affinity group of the VMs; a change applies to the running VMs at once. null: none (those of the launch template stay) */
+            affinity?: components["schemas"]["GroupAffinity"] | null;
         };
         /** GroupNotification */
         GroupNotification: {
@@ -1418,6 +1503,8 @@ export interface components {
              * @description All of them ([]: none; the vNIC profiles of the launch template again)
              */
             network_interfaces?: components["schemas"]["NetworkInterface"][] | null;
+            /** @description null: the VMs leave the affinity groups of this setting, and the one the service made is removed */
+            affinity?: components["schemas"]["GroupAffinity"] | null;
         };
         /**
          * GroupVnicProfile
@@ -1599,6 +1686,16 @@ export interface components {
             vnic_profile_ids?: {
                 [key: string]: string;
             } | null;
+            /**
+             * Affinity Group Ids
+             * @description The affinity groups the affinity setting of the group put the VM in (not those of its launch template)
+             */
+            affinity_group_ids?: string[] | null;
+            /**
+             * Placement Reason
+             * @description Why no host is suitable for the VM under its hard affinity rule: the instance stays Pending and starts once a host is
+             */
+            placement_reason?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -3474,7 +3571,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description An autoscaling group has the name (also one being deleted), or a vNIC profile of its name is on a network of the group */
+            /** @description An autoscaling group has the name (also one being deleted), a vNIC profile of its name is on a network of the group, or the engine has an affinity group of its name */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3717,6 +3814,82 @@ export interface operations {
             };
             /** @description Another autoscaling group has the name (nothing changes), or the launch template cannot change while an instance refresh has not ended */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    list_group_affinity_groups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupAffinityGroup"][];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

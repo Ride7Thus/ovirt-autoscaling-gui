@@ -1,4 +1,4 @@
-// Small form helpers shared by the dialogs.
+// Small form helpers shared by the dialogs. Hints are in components/Help.tsx.
 import { FormHelperText, HelperText, HelperTextItem } from '@patternfly/react-core';
 import type { ReactNode } from 'react';
 
@@ -24,16 +24,6 @@ export function fieldWarning(text: ReactNode, id?: string) {
         <HelperTextItem variant="warning" hasIcon data-testid={id ? `warning-${id}` : undefined}>
           {text}
         </HelperTextItem>
-      </HelperText>
-    </FormHelperText>
-  );
-}
-
-export function fieldHelp(text: ReactNode) {
-  return (
-    <FormHelperText>
-      <HelperText>
-        <HelperTextItem>{text}</HelperTextItem>
       </HelperText>
     </FormHelperText>
   );

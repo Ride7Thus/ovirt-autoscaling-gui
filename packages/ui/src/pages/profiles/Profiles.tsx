@@ -1,7 +1,7 @@
 // Cluster profiles: limits of vCPUs and RAM that the VMs of the groups using
 // the profile may take together. A profile used by a group cannot be removed
 // (409 of the service); the dialog says so before asking.
-import { Button, FormGroup, PageSection, TextInput } from '@patternfly/react-core';
+import { Button, PageSection, TextInput } from '@patternfly/react-core';
 import { useMemo, useState } from 'react';
 import type { ClusterProfile, Group } from '@asg-ui/shared';
 import { useApi } from '../../app/auth';
@@ -9,10 +9,11 @@ import { keys, useApiMutation, useGroups, useProfiles } from '../../app/data';
 import { formatTime, profileLabel } from '../../app/format';
 import { Mono, Muted, NameLink } from '../../components/Bits';
 import { ConfirmRemove, FormModal } from '../../components/Dialogs';
+import { FormGroup } from '../../components/Help';
 import { PageHeader } from '../../components/PageHeader';
 import { ResourceList, type Column } from '../../components/ResourceList';
 import { useT } from '../../i18n';
-import { digits, fieldError, fieldHelp, isInt, Narrow } from '../groups/fields';
+import { digits, fieldError, fieldWarning, isInt, Narrow } from '../groups/fields';
 
 export function Profiles() {
   const { t } = useT();
@@ -140,13 +141,13 @@ function ProfileDialog({ profile, usedBy, onClose }: { profile?: ClusterProfile;
         </Narrow>
         {cpu && errors.cpu ? fieldError(errors.cpu, 'cpu') : null}
       </FormGroup>
-      <FormGroup label={t('profile.ramMaxLabel')} fieldId="profile-ram" isRequired>
+      <FormGroup label={t('profile.ramMaxLabel')} help={t('profile.help')} fieldId="profile-ram" isRequired>
         <Narrow>
           <TextInput id="profile-ram" value={ram} onChange={(_e, v) => setRam(digits(v))} validated={ram && errors.ram ? 'error' : 'default'} />
         </Narrow>
-        {ram && errors.ram ? fieldError(errors.ram, 'ram') : fieldHelp(t('profile.help'))}
+        {ram && errors.ram ? fieldError(errors.ram, 'ram') : null}
       </FormGroup>
-      {usedBy?.length ? fieldHelp(t('profile.editUsed', { groups: usedBy.map((g) => g.name).join(', ') })) : null}
+      {usedBy?.length ? fieldWarning(t('profile.editUsed', { groups: usedBy.map((g) => g.name).join(', ') })) : null}
     </FormModal>
   );
 }

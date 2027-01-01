@@ -201,8 +201,11 @@ body {
   --pf-v5-c-form--GridGap: 10px;
   --pf-v5-c-form__section--MarginTop: 4px;
   --pf-v5-c-form__section--GridGap: 10px;
-  --pf-v5-c-form--m-horizontal__group-label--md--GridColumnWidth: 190px;
   --pf-v5-c-form__group-label--PaddingBottom: 0;
+}
+/* PatternFly sets the width on .pf-v5-c-form later than this file: a stronger selector */
+.pf-v5-c-form.pf-m-horizontal {
+  --pf-v5-c-form--m-horizontal__group-label--md--GridColumnWidth: 190px;
 }
 .pf-v5-c-form.pf-m-horizontal .pf-v5-c-form__group-label {
   padding-top: 4px;
@@ -218,9 +221,24 @@ body {
   font-size: 13px;
   font-weight: 600;
 }
-.pf-v5-c-check__description,
-.pf-v5-c-radio__description {
-  font-size: 11px;
+/* hints are behind a round question mark (components/Help.tsx) */
+.asg-help {
+  background: none;
+  border: 0;
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 1;
+  color: #72767b;
+  cursor: help;
+}
+.asg-help:hover,
+.asg-help:focus-visible {
+  color: #0088ce;
+}
+.asg-choice {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 .pf-v5-c-form__helper-text {
   font-size: 11px;
@@ -564,4 +582,7 @@ body {
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
   gap: 4px 16px;
   padding-top: 6px;
+  /* a long list scrolls instead of stretching the dialog */
+  max-height: 220px;
+  overflow-y: auto;
 }

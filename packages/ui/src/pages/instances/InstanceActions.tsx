@@ -9,7 +9,7 @@
 //     replaces the instance by the maintenance policy of its group
 //   Enter / exit standby (like AWS EnterStandby / ExitStandby)
 // The toolbar is shared by the instance lists and the instance page.
-import { Alert, Button, Checkbox, FormGroup, FormSelect, FormSelectOption, Radio } from '@patternfly/react-core';
+import { Alert, Button, FormSelect, FormSelectOption } from '@patternfly/react-core';
 import { useState } from 'react';
 import { isLeaving, isServing, lifecycleState, type Group, type HealthStatus, type Instance, type LifecycleAction, type LifecycleResult } from '@asg-ui/shared';
 import { useApi } from '../../app/auth';
@@ -18,11 +18,12 @@ import { formatTime } from '../../app/format';
 import { Muted, Tag } from '../../components/Bits';
 import { FormModal } from '../../components/Dialogs';
 import { NamedText } from '../../components/External';
+import { Checkbox, FormGroup, Radio } from '../../components/Help';
 import { useNotify } from '../../components/Notifications';
 import { ResourceList, type Column } from '../../components/ResourceList';
 import { useT, type T } from '../../i18n';
 import type { MessageKey } from '../../i18n/en';
-import { fieldHelp, Narrow } from '../groups/fields';
+import { Narrow } from '../groups/fields';
 import type { InstanceCtx } from './instanceColumns';
 import { TerminateDialog } from './TerminateDialog';
 
@@ -241,7 +242,7 @@ function CompleteActionDialog({ instance, name, onClose }: { instance: Instance;
   );
   return (
     <FormModal id="complete-action" title={t('action.completeTitle', { name })} isOpen onClose={onClose} onSubmit={() => complete.mutateAsync(undefined)} canSubmit={!!chosen} submitLabel={t('action.complete')}>
-      <FormGroup label={t('action.hook')} fieldId="complete-hook" isRequired>
+      <FormGroup label={t('action.hook')} help={waiting.length > 1 && t('action.severalHelp', { n: waiting.length })} fieldId="complete-hook" isRequired>
         <Narrow width={320}>
           <FormSelect id="complete-hook" value={chosen} onChange={(_e, v) => setHook(v)} isDisabled={waiting.length < 2}>
             {!waiting.length && <FormSelectOption value="" label={actions.isLoading ? t('common.loading') : t('action.noneOpen')} isPlaceholder isDisabled />}
@@ -250,7 +251,6 @@ function CompleteActionDialog({ instance, name, onClose }: { instance: Instance;
             ))}
           </FormSelect>
         </Narrow>
-        {waiting.length > 1 && fieldHelp(t('action.severalHelp', { n: waiting.length }))}
       </FormGroup>
       <FormGroup label={t('action.result')} fieldId="complete-result" role="radiogroup">
         <Radio id="complete-continue" name="complete-result" label="CONTINUE" description={t(launching ? 'action.continueLaunch' : 'action.continueTerminate')} isChecked={result === 'CONTINUE'} onChange={() => setResult('CONTINUE')} />

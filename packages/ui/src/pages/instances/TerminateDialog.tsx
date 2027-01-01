@@ -4,12 +4,13 @@
 // the group starts a replacement. Gracefully an instance in service gets the
 // termination notice of its group first, then its load balancer members drain
 // and the terminating lifecycle hooks run; force deletes the VM at once.
-import { Alert, Checkbox, FormGroup, Radio } from '@patternfly/react-core';
+import { Alert } from '@patternfly/react-core';
 import { useState } from 'react';
 import { lifecycleState, type Group, type Instance } from '@asg-ui/shared';
 import { useApi } from '../../app/auth';
 import { keys, useApiMutation } from '../../app/data';
 import { FormModal } from '../../components/Dialogs';
+import { Checkbox, FormGroup, Radio } from '../../components/Help';
 import { useT } from '../../i18n';
 
 export function TerminateDialog({ instance, name, group, onClose }: { instance: Instance; name: string; group?: Group; onClose: () => void }) {

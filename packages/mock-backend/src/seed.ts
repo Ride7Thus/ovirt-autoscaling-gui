@@ -15,6 +15,8 @@
 //   dwh      default with the DWH metrics source (policies of 2 minutes at least)
 //   standby  default on a controller that is not the leader
 //   admin-user  default with the service working in the engine as admin@internal
+//   affinity    default and k8s-masters: a hard "on different hosts" rule in a cluster of one
+//            host, so its second VM waits for a host
 import {
   instanceName,
   type ClusterProfile,
@@ -28,13 +30,14 @@ import {
   type NotificationTarget,
   type Policy,
 } from '@asg-ui/shared';
+import { reconcileAffinity } from './affinity';
 import { addMember } from './balancing';
 import { addLaunchTemplate, addVersion, initKind } from './launch';
 import { addActivity, addTarget, LAUNCHING, startAction, TERMINATING } from './lifecycle';
 import { reconcileNetworks } from './networks';
 import type { EngineTemplateRec, EngineVmRec, Session } from './state';
 
-export const SCENARIOS = ['default', 'empty', 'dwh', 'standby', 'admin-user'] as const;
+export const SCENARIOS = ['default', 'empty', 'dwh', 'standby', 'admin-user', 'affinity'] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
 type TemplateExtra = Pick<EngineTemplateRec, 'os' | 'diskGb' | 'init'>;
@@ -83,12 +86,12 @@ function engineCatalog(s: Session) {
   ]) {
     s.addEngine('cpuProfiles', { name, cluster });
   }
-  for (const [name, cluster] of [
-    ['web-spread', 'Production'],
-    ['batch-pack', 'Production'],
-    ['k8s-spread', 'Staging'],
-  ]) {
-    s.addEngine('affinityGroups', { name, cluster });
+  for (const [name, cluster, rule, enforcing] of [
+    ['web-spread', 'Production', 'spread', true],
+    ['batch-pack', 'Production', 'together', false],
+    ['k8s-spread', 'Staging', 'spread', false],
+  ] as const) {
+    s.addEngine('affinityGroups', { name, cluster, rule, enforcing });
   }
   for (const name of ['ssd', 'gpu', 'rack-a']) s.addEngine('affinityLabels', { name });
 }
@@ -141,6 +144,7 @@ function group(s: Session, g: GroupSeed, ids?: { id: string; at: string }): Grou
     instance_maintenance_policy: null,
     max_instance_lifetime: null,
     network_interfaces: [],
+    affinity: null,
     ...g,
     id: ids?.id ?? s.uuid(),
     created_at: at,
@@ -604,6 +608,52 @@ export function seed(s: Session, scenario: string) {
   balancingSeed(s, legacyLt, large);
   refreshSeed(s, webGroup, batch);
   networksSeed(s, webGroup);
+  if (scenario === 'affinity') affinitySeed(s, k8sLt, small);
+}
+
+/** How the engine refuses to start a VM for which a hard affinity rule leaves no host. */
+const NO_HOST =
+  "Cannot run VM. There is no host that satisfies current scheduling constraints. See below for details:, The host host-04 did not satisfy internal filter VmAffinityGroups because it matched negative affinity rules 1 'asg-k8s-masters'.";
+
+/**
+ * 2.3: k8s-masters keeps its VMs on different hosts with a hard rule, and Staging has one
+ * host: the first VM runs there, the second waits for a host (the third is not created
+ * meanwhile). Only in the scenario affinity.
+ */
+function affinitySeed(s: Session, lt: LaunchTemplate, profileId: string) {
+  const id = () => s.uuid6();
+  const g = group(
+    s,
+    {
+      name: 'k8s-masters',
+      launch_template_id: lt.id,
+      launch_template_version: '$Latest',
+      cluster_configuration_profile_id: profileId,
+      min_size: 1,
+      max_size: 3,
+      desired_capacity: 3,
+      naming_template: 'k8s-mst',
+      scaling_mode: 'manual',
+      tags: { 'kubernetes.io/cluster': 'staging' },
+      affinity: { rule: 'spread', enforcing: true, affinity_group_ids: [] },
+    },
+    { id: id(), at: '2026-12-20T09:20:00Z' },
+  );
+  const running = instance(s, g, 1, 'in-service', 'Staging', 'host-04', id);
+  const waiting = instance(s, g, 1, 'pending', 'Staging', undefined, id);
+  // created, its disks are ready, and it did not start
+  Object.assign(waiting, { status: 'down', placement_reason: NO_HOST });
+  s.vms.get(waiting.instance_id)!.status = 'down';
+  for (const i of [running, waiting]) {
+    addActivity(s, g, {
+      activity: 'launch',
+      instance_id: i.instance_id,
+      description: `Launching a new VM: ${s.vms.get(i.instance_id)!.name}`,
+      cause: 'The desired capacity was raised',
+      status: i === running ? 'Successful' : 'InProgress',
+    }, i.created_at);
+  }
+  reconcileAffinity(s, g);
 }
 
 /**

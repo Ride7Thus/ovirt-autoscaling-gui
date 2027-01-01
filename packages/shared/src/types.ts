@@ -17,6 +17,8 @@ export type GroupCreate = W['GroupCreate'];
 export type GroupUpdate = W['GroupUpdate'];
 export type NetworkInterface = W['NetworkInterface'];
 export type GroupVnicProfile = R['GroupVnicProfile'];
+export type GroupAffinity = W['GroupAffinity'];
+export type GroupAffinityGroup = R['GroupAffinityGroup'];
 export type DesiredCapacity = W['DesiredCapacity'];
 export type Policy = R['Policy'];
 export type PolicyCreate = W['PolicyCreate'];
@@ -117,6 +119,12 @@ export interface EngineItem {
   /** size of an instance type */
   cpus?: number;
   memoryMiB?: number;
+  /** rule between the VMs of an affinity group: on different hosts, or on one (none: only a rule for hosts) */
+  rule?: 'spread' | 'together';
+  /** the rule is hard: a VM does not start on a host that breaks it */
+  enforcing?: boolean;
+  /** an affinity group the service keeps for an autoscaling group: no other VMs may be in it */
+  managed?: boolean;
 }
 
 /**

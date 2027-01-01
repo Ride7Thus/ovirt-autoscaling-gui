@@ -27,6 +27,8 @@ export const target = {
   // the list with only this one, where all the actions on it are
   vm: (name: string): Target => ({ place: `vms;search=${q(name)}` }),
   cluster: (name: string): Target => ({ place: `clusters-general;name=${q(name)}` }),
+  // affinity groups have no page of their own: they are a tab of their cluster
+  affinityGroups: (cluster: string): Target => ({ place: `clusters-affinity_groups;name=${q(cluster)}` }),
   host: (name: string): Target => ({ place: `hosts-general;name=${q(name)}` }),
   template: (name: string): Target => ({ place: `templates-general;name=${q(name)}` }),
   // names of networks and profiles repeat across data centers

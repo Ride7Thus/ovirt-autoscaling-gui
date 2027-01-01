@@ -1,4 +1,4 @@
-import { dialog, expect, selectRow, shot, test } from '../helpers/fixtures';
+import { dialog, expect, expectHelp, selectRow, shot, test } from '../helpers/fixtures';
 import { mockState } from '../helpers/mock';
 
 const S = '03-group-details';
@@ -61,7 +61,7 @@ test.describe('Group details', () => {
     await page.getByTestId('link-k8s-workers').click();
     await page.getByTestId('action-capacity').click();
     const d = dialog(page, 'capacity');
-    await expect(d).toContainText('Now 2 desired, 2 in service; allowed 1 .. 6.');
+    await expectHelp(page, 'capacity-desired', 'Now 2 desired, 2 in service; allowed 1 .. 6.');
     await d.getByRole('button', { name: 'Minus' }).click();
     await expect(d.getByTestId('capacity-change')).toContainText('The controller will remove 1 instance(s).');
     await d.getByTestId('dialog-ok').click();
