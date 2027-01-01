@@ -171,6 +171,8 @@ systemctl enable %{service}.service >/dev/null 2>&1 || :
   makes, VMs on different hosts or on one, with a soft or a hard rule, or
   existing ones of oVirt; a warning when the cluster has too few hosts
 - Instances that wait for a host, with the answer of the engine
+- Suspended processes of a group: unhealthy instances are not replaced, or the
+  instances are not checked
 - The hints of all forms are behind a round question mark
 
 * Fri Jan 01 2027 Ride7Thus <dred924@gmail.com> - 0.7.0-1

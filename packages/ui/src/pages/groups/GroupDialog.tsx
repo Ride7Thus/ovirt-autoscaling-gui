@@ -20,6 +20,7 @@ import { rowsToTags, tagRows, TagsEditor, type TagRow } from '../../components/T
 import { useT, type T } from '../../i18n';
 import { affinityError, AffinitySection, affinitySetting, affinityState, type AffinityState } from './GroupAffinity';
 import { digits, fieldError, fieldWarning, isInt, Narrow, UUID_RE } from './fields';
+import { REASON_MAX } from './Processes';
 
 /** The instance maintenance policy of a group in words. */
 export function maintenanceText(g: Pick<Group, 'instance_maintenance_policy'>, t: T): string {
@@ -62,6 +63,9 @@ interface State {
   protectNew: boolean;
   healthCheck: HealthCheckType;
   grace: string;
+  /** only for a new group: created with ReplaceUnhealthy suspended; later the dialog of Processes.tsx */
+  keepUnhealthy: boolean;
+  keepReason: string;
   maintenance: boolean;
   minHealthy: string;
   maxHealthy: string;
@@ -104,6 +108,8 @@ function fromGroup(g?: Group): State {
     protectNew: g?.new_instances_protected_from_scale_in ?? false,
     healthCheck: g?.health_check_type ?? 'ovirt',
     grace: String(g?.health_check_grace_period ?? 300),
+    keepUnhealthy: false,
+    keepReason: '',
     maintenance: !!p,
     // AWS proposes 90 / 120 for a new policy
     minHealthy: String(p?.min_healthy_percentage ?? 90),
@@ -230,10 +236,14 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
         network_interfaces: interfaces(s.nics),
         affinity: affinitySetting(s.affinity),
       };
-      if (isNew) return (await api.asg.POST('/v2/groups', { body: full })).data!;
+      if (isNew) {
+        // suspended from the start: between two requests the group could replace instances already
+        const suspended = s.keepUnhealthy ? { suspended_processes: [{ process: 'ReplaceUnhealthy' as const, reason: s.keepReason.trim() || null }] } : {};
+        return (await api.asg.POST('/v2/groups', { body: { ...full, ...suspended } })).data!;
+      }
       const before = fromGroup(group);
       const changed: GroupUpdate = {};
-      const diff = <K extends keyof GroupUpdate>(k: K, f: Exclude<keyof State, 'tags' | 'nics' | 'affinity' | 'maintenance' | 'minHealthy' | 'maxHealthy' | 'lifetime' | 'lifetimeDays'>) => {
+      const diff = <K extends keyof GroupUpdate>(k: K, f: Exclude<keyof State, 'tags' | 'nics' | 'affinity' | 'keepUnhealthy' | 'keepReason' | 'maintenance' | 'minHealthy' | 'maxHealthy' | 'lifetime' | 'lifetimeDays'>) => {
         if (s[f] !== before[f]) changed[k] = full[k as keyof GroupCreate] as GroupUpdate[K];
       };
       diff('name', 'name');
@@ -430,6 +440,16 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
           </Narrow>
           {errors.grace && fieldError(errors.grace, 'grace')}
         </FormGroup>
+        {isNew && (
+          <FormGroup fieldId="group-keep-unhealthy">
+            <Checkbox id="group-keep-unhealthy" label={t('group.keepUnhealthy')} description={t('group.keepUnhealthyHelp')} isChecked={s.keepUnhealthy} onChange={(_e, v) => set('keepUnhealthy', v)} />
+          </FormGroup>
+        )}
+        {s.keepUnhealthy && (
+          <FormGroup label={t('processes.reason')} help={t('processes.reasonHelp')} fieldId="group-keep-reason">
+            <TextInput id="group-keep-reason" value={s.keepReason} onChange={(_e, v) => set('keepReason', v)} maxLength={REASON_MAX} />
+          </FormGroup>
+        )}
         <FormGroup fieldId="group-maintenance">
           <Checkbox id="group-maintenance" label={t('group.maintenanceOn')} description={t('group.maintenanceHelp')} isChecked={s.maintenance} onChange={(_e, v) => set('maintenance', v)} />
         </FormGroup>

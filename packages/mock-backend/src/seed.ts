@@ -145,6 +145,7 @@ function group(s: Session, g: GroupSeed, ids?: { id: string; at: string }): Grou
     max_instance_lifetime: null,
     network_interfaces: [],
     affinity: null,
+    suspended_processes: [],
     ...g,
     id: ids?.id ?? s.uuid(),
     created_at: at,

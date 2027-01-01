@@ -14,6 +14,7 @@ import { CapacityDialog } from './CapacityDialog';
 import { GroupDetails } from './GroupDetails';
 import { GroupDialog } from './GroupDialog';
 import { useGroupContext } from './groupCtx';
+import { ProcessesDialog, SuspendedLabel } from './Processes';
 
 export function GroupsSection() {
   return (
@@ -26,7 +27,14 @@ export function GroupsSection() {
 
 export function GroupState({ group }: { group: Group }) {
   const { t } = useT();
-  return group.marked_for_deletion ? <Tag color="orange">{t('group.deleting')}</Tag> : <Tag color="green">{t('group.active')}</Tag>;
+  return group.marked_for_deletion ? (
+    <Tag color="orange">{t('group.deleting')}</Tag>
+  ) : (
+    <span className="asg-state">
+      <Tag color="green">{t('group.active')}</Tag>
+      <SuspendedLabel group={group} />
+    </span>
+  );
 }
 
 /** Delete a group: the controller deletes its VMs, then the group. */
@@ -54,7 +62,7 @@ export function RemoveGroupDialog({ group, instances, onClose, onDone }: { group
   );
 }
 
-type DialogState = { kind: 'new' } | { kind: 'edit' | 'capacity' | 'remove'; group: Group } | null;
+type DialogState = { kind: 'new' } | { kind: 'edit' | 'capacity' | 'processes' | 'remove'; group: Group } | null;
 
 function GroupsList() {
   const { t } = useT();
@@ -142,6 +150,9 @@ function GroupsList() {
                 <Button variant="secondary" isDisabled={off} onClick={() => sel && setDialog({ kind: 'capacity', group: sel })} data-testid="action-capacity">
                   {t('group.setCapacity')}
                 </Button>
+                <Button variant="secondary" isDisabled={off} onClick={() => sel && setDialog({ kind: 'processes', group: sel })} data-testid="action-processes">
+                  {t('processes.action')}
+                </Button>
                 <Button variant="secondary" isDisabled={!sel} onClick={() => sel && setDialog({ kind: 'remove', group: sel })} data-testid="action-remove">
                   {t('common.remove')}
                 </Button>
@@ -153,6 +164,7 @@ function GroupsList() {
       {dialog?.kind === 'new' && <GroupDialog onClose={() => setDialog(null)} onCreated={(g) => navigate(`/groups/${g.id}`)} />}
       {dialog?.kind === 'edit' && <GroupDialog group={dialog.group} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'capacity' && <CapacityDialog group={dialog.group} inService={ctx.counts(dialog.group).InService} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'processes' && <ProcessesDialog group={dialog.group} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'remove' && (
         <RemoveGroupDialog group={dialog.group} instances={Object.values(ctx.counts(dialog.group)).reduce((a, b) => a + b, 0)} onClose={() => setDialog(null)} />
       )}

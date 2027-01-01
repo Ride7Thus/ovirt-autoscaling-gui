@@ -41,7 +41,9 @@ oVirt WebAdmin UI for [ovirt-autoscaling](https://github.com/Ride7Thus/ovirt-aut
   enter and exit standby; the pools an instance is a member of; "To be
   replaced" on instances an instance refresh or the maximum lifetime
   schedules for replacement; "Waits for a host" on VMs oVirt does not start
-  because no host satisfies their affinity rule.
+  because no host is suitable (an affinity rule, full hosts, no host up).
+  Suspend the replacement of the unhealthy instances of a group, or its health
+  checks.
 - Notification targets: webhook (signed with HMAC-SHA256), Amazon SNS / SQS
   (or a compatible service), AMQP; write-only secrets, Test.
 - Cluster profiles and service info. English and Russian.

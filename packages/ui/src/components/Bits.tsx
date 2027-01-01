@@ -141,11 +141,11 @@ export function TerminationCountdown({ time, testId }: { time: string | null | u
   );
 }
 
-/** Unhealthy (the group replaces the instance), with the reason as tooltip. */
-export function UnhealthyLabel({ reason }: { reason: string | null | undefined }) {
+/** Unhealthy, with the reason as tooltip. The group replaces the instance, unless that is suspended (`kept`). */
+export function UnhealthyLabel({ reason, kept }: { reason: string | null | undefined; kept?: boolean }) {
   const { t } = useT();
   return (
-    <Tooltip content={reason ? <NamedText text={t('health.unhealthyHelp', { reason })} plain /> : t('health.unhealthyNoReason')}>
+    <Tooltip content={reason ? <NamedText text={t(kept ? 'health.keptHelp' : 'health.unhealthyHelp', { reason })} plain /> : t(kept ? 'health.keptNoReason' : 'health.unhealthyNoReason')}>
       <span data-testid="instance-unhealthy">
         <Tag color="red" icon={<ExclamationTriangleIcon />}>
           {t('health.Unhealthy')}
@@ -155,7 +155,7 @@ export function UnhealthyLabel({ reason }: { reason: string | null | undefined }
   );
 }
 
-/** The VM is not started: no host is suitable under its hard affinity rule (the answer of the engine as tooltip). */
+/** The VM is not started: no host is suitable for it now (the answer of the engine as tooltip). */
 export function WaitsForHostLabel({ reason }: { reason: string }) {
   const { t } = useT();
   return (
@@ -172,8 +172,11 @@ export function WaitsForHostLabel({ reason }: { reason: string }) {
 /** Lifecycle state with the countdown of a termination notice, the health and the scale-in protection. */
 export function InstanceState({
   instance,
+  kept,
 }: {
   instance: Pick<Instance, 'status' | 'provisioned' | 'lifecycle_state' | 'termination_time' | 'protected_from_scale_in' | 'health_status' | 'health_status_reason' | 'placement_reason'>;
+  /** the group does not replace unhealthy instances now */
+  kept?: boolean;
 }) {
   const { t } = useT();
   const state = lifecycleState(instance);
@@ -182,7 +185,7 @@ export function InstanceState({
       <LifecycleLabel state={state} />
       {state === TERMINATION_NOTICE && <TerminationCountdown time={instance.termination_time} />}
       {instance.placement_reason && <WaitsForHostLabel reason={instance.placement_reason} />}
-      {instance.health_status === 'Unhealthy' && <UnhealthyLabel reason={instance.health_status_reason} />}
+      {instance.health_status === 'Unhealthy' && <UnhealthyLabel reason={instance.health_status_reason} kept={kept} />}
       {instance.protected_from_scale_in && (
         <Tooltip content={t('instance.protectedHelp')}>
           <LockIcon className="asg-protected" aria-label={t('instance.protected')} data-testid="instance-protected" />
