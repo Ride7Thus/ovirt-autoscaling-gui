@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { dialog, expect, selectByText, selectRow, shot, test } from '../helpers/fixtures';
+import { dialog, expect, expectHelp, selectByText, selectRow, shot, test } from '../helpers/fixtures';
 import { injectFault, mockState } from '../helpers/mock';
 
 const S = '12-lifecycle';
@@ -61,7 +61,7 @@ test.describe('Lifecycle', () => {
     await expect(d).toContainText('keeps running in oVirt but leaves web-frontend');
     await expect(d.getByTestId('detach-replacement')).toBeVisible();
     await d.locator('#detach-decrement').check();
-    await expect(d).toContainText('Desired capacity of web-frontend: 3 → 2.');
+    await expectHelp(page, 'detach-decrement', 'Desired capacity of web-frontend: 3 → 2.');
     await expect(d.getByTestId('detach-at-min')).toHaveCount(0);
     await shot(page, S, '03-detach-dialog');
     await d.getByTestId('dialog-ok').click();
@@ -101,7 +101,7 @@ test.describe('Lifecycle', () => {
     const d = dialog(page, 'complete-action');
     await expect(d.locator('#complete-hook')).toHaveValue('register-cmdb');
     await expect(d.locator('#complete-continue')).toBeChecked();
-    await expect(d).toContainText('goes in service once all its launching actions continue');
+    await expectHelp(page, 'complete-continue', 'goes in service once all its launching actions continue');
     await shot(page, S, '06-complete-dialog');
     await d.getByTestId('dialog-ok').click();
     await expect(d).toBeHidden();
@@ -300,7 +300,7 @@ test.describe('Notification targets', () => {
     await d.locator('#target-exchange').fill('autoscaling');
     await d.locator('#target-routing-key').fill('events');
     await d.locator('#target-secret').fill('s3cret');
-    await expect(d).toContainText('Stored encrypted, never shown again.');
+    await expectHelp(page, 'target-secret', 'Stored encrypted, never shown again.');
     await d.locator('#target-verify-tls').uncheck();
     await expect(d.getByTestId('target-no-verify')).toBeVisible();
     await shot(page, S, '15-target-dialog-amqp');

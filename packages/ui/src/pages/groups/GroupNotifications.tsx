@@ -1,7 +1,7 @@
 // Notifications of a group, like AWS PutNotificationConfiguration: which
 // events of the group go to which notification target. Saving sends a test
 // notification to the target.
-import { Button, Checkbox, FormGroup, FormSelect, FormSelectOption } from '@patternfly/react-core';
+import { Button, FormSelect, FormSelectOption } from '@patternfly/react-core';
 import { useState } from 'react';
 import type { Group, GroupNotification, NotificationEvent } from '@asg-ui/shared';
 import { useApi } from '../../app/auth';
@@ -9,11 +9,12 @@ import { indexBy, keys, useApiMutation, useGroupNotifications, useTargets } from
 import { formatTime } from '../../app/format';
 import { NameLink, Tag } from '../../components/Bits';
 import { ConfirmRemove, FormModal } from '../../components/Dialogs';
+import { Checkbox, FormGroup } from '../../components/Help';
 import { ResourceList, type Column } from '../../components/ResourceList';
 import { useT, type T } from '../../i18n';
 import type { MessageKey } from '../../i18n/en';
 import { targetTypeLabel } from '../targets/Targets';
-import { fieldError, fieldHelp } from './fields';
+import { fieldError } from './fields';
 
 export const EVENTS: NotificationEvent[] = [
   'autoscaling:EC2_INSTANCE_LAUNCH',
@@ -163,11 +164,11 @@ function NotificationDialog({ group, notification, taken, onClose }: { group: Gr
         </FormSelect>
         {isNew && !free.length && targets.data ? fieldError(t('notification.noTargetsHelp'), 'notification-target') : null}
       </FormGroup>
-      <FormGroup label={t('notification.events')} fieldId="notification-events" role="group" isRequired>
+      <FormGroup label={t('notification.events')} help={t('notification.testOnSave')} fieldId="notification-events" role="group" isRequired>
         {EVENTS.map((e) => (
           <Checkbox key={e} id={`event-${e.replace('autoscaling:EC2_INSTANCE_', '').toLowerCase()}`} label={eventLabel(e, t)} description={<span className="asg-mono">{e}</span>} isChecked={events.includes(e)} onChange={(_ev, v) => toggle(e, v)} />
         ))}
-        {events.length ? fieldHelp(t('notification.testOnSave')) : fieldError(t('notification.noEvents'), 'events')}
+        {!events.length && fieldError(t('notification.noEvents'), 'events')}
       </FormGroup>
     </FormModal>
   );

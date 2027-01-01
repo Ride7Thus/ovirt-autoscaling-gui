@@ -51,12 +51,15 @@ export function CheckList({
   onChange,
   available,
   empty,
+  hint,
 }: {
   id: string;
   items: EngineItem[];
   selected: string[];
   onChange: (ids: string[]) => void;
   available: boolean;
+  /** shown over the name of an item */
+  hint?: (x: EngineItem) => string | undefined;
   /** shown when there is nothing to choose (default: none in the cluster) */
   empty?: string;
 }) {
@@ -83,7 +86,7 @@ export function CheckList({
         <Checkbox
           key={x.id}
           id={`${id}-${x.name}`}
-          label={x.name}
+          label={hint ? <span title={hint(x)}>{x.name}</span> : x.name}
           isChecked={selected.includes(x.id)}
           onChange={(_e, on) => onChange(on ? [...selected, x.id] : selected.filter((s) => s !== x.id))}
         />

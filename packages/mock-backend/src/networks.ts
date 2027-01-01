@@ -17,7 +17,7 @@ export function profileName(group: string, groupId: string | undefined, nic: str
 }
 
 /** The cluster (name and id) the VMs of a launch template version start in. */
-function clusterOf(s: Session, templateId: string, ref: string): { name?: string; id?: string } {
+export function clusterOf(s: Session, templateId: string, ref: string): { name?: string; id?: string } {
   const v = resolveVersion(s, templateId, ref);
   if (!v) return {};
   const name = v.cluster_id ? s.engine.clusters.get(v.cluster_id)?.name : s.templates.get(v.template_id)?.cluster;

@@ -5,7 +5,7 @@
 // write-only: the service only says whether one is stored. Test sends one
 // test notification and reports whether it was delivered. A target used by a
 // hook or a group cannot be removed (409 of the service).
-import { Alert, Button, Checkbox, FormGroup, FormSelect, FormSelectOption, PageSection, TextInput } from '@patternfly/react-core';
+import { Alert, Button, FormSelect, FormSelectOption, PageSection, TextInput } from '@patternfly/react-core';
 import { useState } from 'react';
 import type { NotificationTarget, NotificationTargetCreate, NotificationTargetUpdate, TargetType } from '@asg-ui/shared';
 import { useApi } from '../../app/auth';
@@ -13,11 +13,12 @@ import { keys, useApiMutation, useTargets } from '../../app/data';
 import { formatTime } from '../../app/format';
 import { Mono, Muted, Tag } from '../../components/Bits';
 import { ConfirmRemove, FormModal } from '../../components/Dialogs';
+import { Checkbox, FormGroup } from '../../components/Help';
 import { useNotify } from '../../components/Notifications';
 import { PageHeader } from '../../components/PageHeader';
 import { ResourceList, type Column } from '../../components/ResourceList';
 import { useT, type T } from '../../i18n';
-import { fieldError, fieldHelp, Narrow } from '../groups/fields';
+import { fieldError, Narrow } from '../groups/fields';
 
 const TYPES: TargetType[] = ['webhook', 'sns', 'sqs', 'amqp'];
 
@@ -233,7 +234,7 @@ function TargetDialog({ target, onClose }: { target?: NotificationTarget; onClos
   );
 
   const field = (id: string, label: string, key: keyof Form, opts: { required?: boolean; placeholder?: string; help?: string; error?: string; width?: number; type?: 'password' } = {}) => (
-    <FormGroup label={label} fieldId={`target-${id}`} isRequired={opts.required}>
+    <FormGroup label={label} help={opts.help} fieldId={`target-${id}`} isRequired={opts.required}>
       <Narrow width={opts.width ?? 2000}>
         <TextInput
           id={`target-${id}`}
@@ -245,7 +246,7 @@ function TargetDialog({ target, onClose }: { target?: NotificationTarget; onClos
           autoComplete={opts.type === 'password' ? 'new-password' : 'off'}
         />
       </Narrow>
-      {opts.error && f[key] ? fieldError(opts.error, id) : opts.help ? fieldHelp(opts.help) : null}
+      {opts.error && f[key] ? fieldError(opts.error, id) : null}
     </FormGroup>
   );
 
@@ -254,7 +255,7 @@ function TargetDialog({ target, onClose }: { target?: NotificationTarget; onClos
   return (
     <FormModal id="target" title={t(isNew ? 'target.newTitle' : 'target.editTitle')} isOpen onClose={onClose} onSubmit={() => save.mutateAsync(undefined)} canSubmit={valid} variant="medium">
       {field('name', t('common.name'), 'name', { required: true })}
-      <FormGroup label={t('target.type')} fieldId="target-type" isRequired>
+      <FormGroup label={t('target.type')} help={t(`target.typeHelp.${f.type}`)} fieldId="target-type" isRequired>
         <Narrow width={320}>
           <FormSelect id="target-type" value={f.type} onChange={(_e, v) => set('type', v as TargetType)} isDisabled={!isNew}>
             {TYPES.map((x) => (
@@ -262,7 +263,6 @@ function TargetDialog({ target, onClose }: { target?: NotificationTarget; onClos
             ))}
           </FormSelect>
         </Narrow>
-        {fieldHelp(t(`target.typeHelp.${f.type}`))}
       </FormGroup>
       {f.type === 'webhook' && field('url', t('target.url'), 'url', { required: true, placeholder: 'https://hooks.example.com/autoscaling', error: errors.url })}
       {f.type === 'sqs' && field('url', t('target.queueUrl'), 'url', { required: true, placeholder: 'https://sqs.eu-central-1.amazonaws.com/123456789012/asg-events', error: errors.url })}

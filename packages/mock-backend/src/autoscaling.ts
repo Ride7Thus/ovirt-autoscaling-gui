@@ -4,7 +4,8 @@
 // handlers add the checks the backend makes in code (422 with a message,
 // 404, 409). There is no controller: desired_capacity changes, instances do
 // not follow.
-import type { ClusterProfile, Group, Instance, Policy } from '@asg-ui/shared';
+import type { ClusterProfile, Group, GroupAffinity, Instance, Policy } from '@asg-ui/shared';
+import { affinityHandlers, affinitySetting, checkAffinity, reconcileAffinity } from './affinity';
 import { balancingHandlers } from './balancing';
 import { checkLaunch, DEFAULT_VERSION, launchHandlers } from './launch';
 import { abandonActions, addActivity, lifecycleHandlers } from './lifecycle';
@@ -124,10 +125,12 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       checkNotice(b.termination_notice_seconds);
       checkMaintenance(b.instance_maintenance_policy);
       checkLifetime(b.max_instance_lifetime);
+      const affinity = affinitySetting(b.affinity);
       checkProfile(s, b.cluster_configuration_profile_id);
       const version = b.launch_template_version ?? DEFAULT_VERSION;
       checkLaunch(s, b.launch_template_id, version, b.naming_template);
       checkNetworks(s, b.network_interfaces, b.launch_template_id, version, b.name);
+      const warnings = checkAffinity(s, affinity, b.launch_template_id, version, b.name, b.max_size);
       checkGroupName(s, b.name);
       const at = s.now();
       const g: Group = {
@@ -149,6 +152,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
         instance_maintenance_policy: b.instance_maintenance_policy ?? null,
         max_instance_lifetime: b.max_instance_lifetime || null,
         network_interfaces: b.network_interfaces ?? [],
+        affinity,
         id: s.uuid(),
         marked_for_deletion: false,
         created_at: at,
@@ -156,7 +160,8 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       };
       s.groups.set(g.id, g);
       reconcileNetworks(s, g);
-      return ok(g, 201);
+      reconcileAffinity(s, g);
+      return ok({ ...g, warnings }, 201);
     },
     get_group: (s, r) => ok(group(s, r.params.group_id)),
     update_group: (s, r) => {
@@ -166,11 +171,12 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       checkNotice(b.termination_notice_seconds);
       checkMaintenance(b.instance_maintenance_policy as Group['instance_maintenance_policy']);
       checkLifetime(b.max_instance_lifetime);
-      // like the API: null leaves a field as it is, but removes the maintenance policy and the
-      // maximum instance lifetime (0 too)
+      // like the API: null leaves a field as it is, but removes the maintenance policy, the
+      // maximum instance lifetime (0 too) and the affinity
       const data = Object.fromEntries(
-        Object.entries(b).filter(([k, v]) => v !== null || k === 'instance_maintenance_policy' || k === 'max_instance_lifetime'),
+        Object.entries(b).filter(([k, v]) => v !== null || k === 'instance_maintenance_policy' || k === 'max_instance_lifetime' || k === 'affinity'),
       );
+      if ('affinity' in data) data.affinity = affinitySetting(data.affinity as GroupAffinity | null);
       if ('max_instance_lifetime' in data) data.max_instance_lifetime = data.max_instance_lifetime || null;
       if (['launch_template_id', 'launch_template_version'].some((k) => k in data) && activeRefresh(s, g.id)) {
         throw new HttpError(409, 'The group has an instance refresh that has not ended: its launch template cannot change until it ends (cancel or roll it back)');
@@ -197,10 +203,23 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
           g.id,
         );
       }
+      // also for the warnings of a new max_size
+      const warnings = ['affinity', 'name', 'launch_template_id', 'launch_template_version', 'max_size'].some((k) => k in data)
+        ? checkAffinity(
+            s,
+            'affinity' in data ? (data.affinity as GroupAffinity | null) : g.affinity,
+            (data.launch_template_id as string | undefined) ?? g.launch_template_id,
+            (data.launch_template_version as string | undefined) ?? g.launch_template_version ?? DEFAULT_VERSION,
+            (data.name as string | undefined) ?? g.name,
+            max,
+            g.id,
+          )
+        : [];
       if (typeof data.name === 'string') checkGroupName(s, data.name, g.id);
       Object.assign(g, data, { updated_at: s.now() });
       reconcileNetworks(s, g);
-      return ok(g);
+      reconcileAffinity(s, g);
+      return ok({ ...g, warnings });
     },
     delete_group: (s, r) => {
       const g = group(s, r.params.group_id);
@@ -351,6 +370,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
     ...lifecycleHandlers,
     ...balancingHandlers,
     ...networkHandlers,
+    ...affinityHandlers,
     ...refreshHandlers,
   };
 }

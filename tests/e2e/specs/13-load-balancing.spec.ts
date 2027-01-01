@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { dialog, expect, selectByText, selectRow, shot, test } from '../helpers/fixtures';
+import { dialog, expect, expectHelp, selectByText, selectRow, shot, test } from '../helpers/fixtures';
 import { injectFault, mockState, newSession } from '../helpers/mock';
 
 const S = '13-load-balancing';
@@ -236,9 +236,9 @@ test.describe('Instance health and standby', () => {
     await page.getByTestId('action-health').click();
     const d = dialog(page, 'health');
     await expect(d.locator('#health-unhealthy')).toBeChecked();
-    await expect(d).toContainText('A replacement is launched first (up to 200 % of the desired capacity)');
+    await expectHelp(page, 'health-unhealthy', 'A replacement is launched first (up to 200 % of the desired capacity)');
     await expect(d.locator('#health-grace')).toBeChecked();
-    await expect(d).toContainText('Refuse while the instance went in service less than 300 s ago.');
+    await expectHelp(page, 'health-grace', 'Refuse while the instance went in service less than 300 s ago.');
     await shot(page, S, '14-set-unhealthy');
     await d.getByTestId('dialog-ok').click();
     await expect(d).toBeHidden();
@@ -272,7 +272,7 @@ test.describe('Instance health and standby', () => {
     await d.locator('#standby-decrement').check();
     await expect(d.getByTestId('standby-replacement')).toHaveCount(0);
     await expect(d.getByTestId('standby-at-min')).toHaveCount(0);
-    await expect(d).toContainText('Desired capacity of orders-api: 3 → 2.');
+    await expectHelp(page, 'standby-decrement', 'Desired capacity of orders-api: 3 → 2.');
     await shot(page, S, '16-enter-standby');
     await d.getByTestId('dialog-ok').click();
     await expect(d).toBeHidden();
@@ -306,7 +306,7 @@ test.describe('Group health settings', () => {
     await expect(d.getByTestId('dialog-ok')).toBeDisabled();
     await d.locator('#group-grace').fill('600');
     await d.locator('#group-maintenance').check();
-    await expect(d.getByTestId('maintenance-preview')).toHaveText('min 90 %, max 120 %: the replacement is launched and in service first');
+    await expectHelp(page, 'group-max-healthy', 'min 90 %, max 120 %: the replacement is launched and in service first');
     await d.locator('#group-min-healthy').fill('100');
     await d.locator('#group-max-healthy').fill('100');
     await expect(d).toContainText('Min and max cannot both be 100: nothing could be replaced');

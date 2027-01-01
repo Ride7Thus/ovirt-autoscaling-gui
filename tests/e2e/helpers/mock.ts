@@ -1,7 +1,7 @@
 // Control of the mock backend from the tests.
 export const MOCK_URL = 'http://127.0.0.1:9000';
 
-export type Scenario = 'default' | 'empty' | 'dwh' | 'standby' | 'admin-user';
+export type Scenario = 'default' | 'empty' | 'dwh' | 'standby' | 'admin-user' | 'affinity';
 
 export async function newSession(scenario: Scenario = 'default'): Promise<string> {
   const r = await fetch(`${MOCK_URL}/__mock/sessions`, {
@@ -48,6 +48,7 @@ export interface MockState {
     instance_maintenance_policy: { min_healthy_percentage: number; max_healthy_percentage: number } | null;
     max_instance_lifetime: number | null;
     network_interfaces: { nic: string; network_id: string; security_group_ids: string[] | null }[];
+    affinity: { rule: string | null; enforcing: boolean; affinity_group_ids: string[] } | null;
   }[];
   launchTemplates: { id: string; name: string; description: string | null; default_version: number; latest_version: number }[];
   launchVersions: (Record<string, unknown> & { launch_template_id: string; version_number: number })[];
@@ -79,6 +80,7 @@ export interface MockState {
   provider: { pools: { id: string; name: string }[]; subnets: { id: string; name: string }[]; security_groups: { id: string; name: string }[] };
   engineNetworks: { id: string; name: string; external?: boolean }[];
   engineVnicProfiles: { id: string; name: string; network?: string }[];
+  engineAffinityGroups: { id: string; name: string; cluster?: string; rule?: string; enforcing?: boolean }[];
   /** vNIC profiles of the groups (the service's network_crud rows) */
   groupProfiles: { group: string; nic: string; network_id: string; vnic_profile_id: string; name: string; security_group_ids: string[] | null; current: boolean }[];
   instanceRefreshes: {

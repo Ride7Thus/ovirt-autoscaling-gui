@@ -1,4 +1,4 @@
-import { dialog, expect, selectRow, shot, test } from '../helpers/fixtures';
+import { dialog, expect, expectHelp, selectRow, shot, test } from '../helpers/fixtures';
 import { mockState } from '../helpers/mock';
 
 const S = '05-instances';
@@ -37,9 +37,9 @@ test.describe('Instances', () => {
     await page.getByTestId('action-terminate').click();
     const d = dialog(page, 'terminate');
     await expect(d.locator('#terminate-graceful')).toBeChecked();
-    await expect(d).toContainText('gets the termination notice of the group (120 s)');
+    await expectHelp(page, 'terminate-graceful', 'gets the termination notice of the group (120 s)');
     await d.locator('#terminate-decrement').check();
-    await expect(d).toContainText('Desired capacity of web-frontend: 3 → 2.');
+    await expectHelp(page, 'terminate-decrement', 'Desired capacity of web-frontend: 3 → 2.');
     await expect(d.getByTestId('terminate-replacement')).toHaveCount(0);
     await shot(page, S, '04-terminate-dialog');
     await d.getByTestId('dialog-ok').click();

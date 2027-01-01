@@ -166,6 +166,13 @@ systemctl enable %{service}.service >/dev/null 2>&1 || :
 %{_unitdir}/%{service}.service
 
 %changelog
+* Fri Jan 01 2027 Ride7Thus <dred924@gmail.com> - 0.8.0-1
+- Affinity groups of a group (needs ovirt-autoscaling 2.3): one the service
+  makes, VMs on different hosts or on one, with a soft or a hard rule, or
+  existing ones of oVirt; a warning when the cluster has too few hosts
+- Instances that wait for a host, with the answer of the engine
+- The hints of all forms are behind a round question mark
+
 * Fri Jan 01 2027 Ride7Thus <dred924@gmail.com> - 0.7.0-1
 - Names instead of IDs, as links: VMs, clusters, hosts, templates, networks
   and vNIC profiles to WebAdmin, load balancers, pools, subnets and security

@@ -4,7 +4,8 @@
 // While an instance refresh is active the launch template cannot change.
 // Network: NICs of the VMs on networks of the group, each with security groups
 // of ovirt-provider-ovn (only on an external network); none: as the launch template.
-import { Checkbox, FlexItem, FormGroup, FormSection, FormSelect, FormSelectOption, Radio, TextInput } from '@patternfly/react-core';
+// Hosts: the affinity group of the VMs (GroupAffinity.tsx).
+import { FlexItem, FormSection, FormSelect, FormSelectOption, TextInput } from '@patternfly/react-core';
 import { useState } from 'react';
 import { instanceName, type EngineItem, type Group, type GroupCreate, type GroupUpdate, type HealthCheckType, type LaunchTemplate, type NetworkInterface, type ScalingMode } from '@asg-ui/shared';
 import { useApi } from '../../app/auth';
@@ -12,10 +13,13 @@ import { keys, useApiMutation, useCatalog, useGroups, useLaunchTemplates, useLau
 import { DAY, DEFAULT_VERSION, isRefreshActive, LATEST_VERSION, profileLabel } from '../../app/format';
 import { FormModal } from '../../components/Dialogs';
 import { CheckList, EngineSelect } from '../../components/EngineFields';
+import { Checkbox, FormGroup, Radio } from '../../components/Help';
+import { useNotify } from '../../components/Notifications';
 import { RowsEditor, rowId } from '../../components/RowsEditor';
 import { rowsToTags, tagRows, TagsEditor, type TagRow } from '../../components/TagsEditor';
 import { useT, type T } from '../../i18n';
-import { digits, fieldError, fieldHelp, fieldWarning, isInt, Narrow, UUID_RE } from './fields';
+import { affinityError, AffinitySection, affinitySetting, affinityState, type AffinityState } from './GroupAffinity';
+import { digits, fieldError, fieldWarning, isInt, Narrow, UUID_RE } from './fields';
 
 /** The instance maintenance policy of a group in words. */
 export function maintenanceText(g: Pick<Group, 'instance_maintenance_policy'>, t: T): string {
@@ -65,6 +69,7 @@ interface State {
   lifetimeDays: string;
   tags: TagRow[];
   nics: NicRow[];
+  affinity: AffinityState;
 }
 
 interface NicRow {
@@ -107,6 +112,7 @@ function fromGroup(g?: Group): State {
     lifetimeDays: String(g?.max_instance_lifetime ? Math.max(1, Math.round(g.max_instance_lifetime / DAY)) : 30),
     tags: tagRows(g?.tags),
     nics: nicRows(g),
+    affinity: affinityState(g?.affinity),
   };
 }
 
@@ -154,6 +160,7 @@ const NAME_RE = /^[A-Za-z0-9_.-]+$/;
 export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onClose: () => void; onCreated?: (g: Group) => void }) {
   const { t } = useT();
   const api = useApi();
+  const notify = useNotify();
   const launchTemplates = useLaunchTemplates();
   const profiles = useProfiles();
   const groups = useGroups();
@@ -194,6 +201,7 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
     maintenance: maintenanceError(s, t),
     lifetime: s.lifetime && (!isInt(s.lifetimeDays) || Number(s.lifetimeDays) < 1 || Number(s.lifetimeDays) > 365) ? t('group.lifetimeRange') : undefined,
     nics: nicsError(s.nics, networks, t),
+    affinity: affinityError(s.affinity, t),
   };
   const valid = !Object.values(errors).some(Boolean);
   const policy = s.maintenance ? { min_healthy_percentage: Number(s.minHealthy), max_healthy_percentage: Number(s.maxHealthy) } : null;
@@ -220,11 +228,12 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
         max_instance_lifetime: lifetime,
         tags,
         network_interfaces: interfaces(s.nics),
+        affinity: affinitySetting(s.affinity),
       };
       if (isNew) return (await api.asg.POST('/v2/groups', { body: full })).data!;
       const before = fromGroup(group);
       const changed: GroupUpdate = {};
-      const diff = <K extends keyof GroupUpdate>(k: K, f: Exclude<keyof State, 'tags' | 'nics' | 'maintenance' | 'minHealthy' | 'maxHealthy' | 'lifetime' | 'lifetimeDays'>) => {
+      const diff = <K extends keyof GroupUpdate>(k: K, f: Exclude<keyof State, 'tags' | 'nics' | 'affinity' | 'maintenance' | 'minHealthy' | 'maxHealthy' | 'lifetime' | 'lifetimeDays'>) => {
         if (s[f] !== before[f]) changed[k] = full[k as keyof GroupCreate] as GroupUpdate[K];
       };
       diff('name', 'name');
@@ -247,6 +256,8 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
       if (JSON.stringify(tags) !== JSON.stringify(group.tags ?? {})) changed.tags = tags;
       // [] puts the VMs back on the profiles of the launch template
       if (JSON.stringify(full.network_interfaces) !== JSON.stringify(interfaces(before.nics))) changed.network_interfaces = full.network_interfaces;
+      // null: the VMs leave the affinity groups, and the one the service made is removed
+      if (JSON.stringify(full.affinity) !== JSON.stringify(affinitySetting(before.affinity))) changed.affinity = full.affinity;
       if (!Object.keys(changed).length) return group;
       return (await api.asg.PATCH('/v2/groups/{group_id}', { params: { path: { group_id: group.id } }, body: changed })).data!;
     },
@@ -266,6 +277,7 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
       onClose={onClose}
       onSubmit={async () => {
         const g = await save.mutateAsync(undefined);
+        for (const w of g.warnings ?? []) notify.warning(w);
         if (isNew) onCreated?.(g);
       }}
       canSubmit={valid}
@@ -275,7 +287,7 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
         <TextInput id="group-name" value={s.name} onChange={(_e, v) => set('name', v)} isRequired autoFocus maxLength={255} validated={namesake ? 'error' : 'default'} />
         {namesake && fieldError(errors.name, 'name')}
       </FormGroup>
-      <FormGroup label={t('group.launchTemplate')} fieldId="group-lt" isRequired>
+      <FormGroup label={t('group.launchTemplate')} help={t('group.launchTemplateHelp')} fieldId="group-lt" isRequired>
         <FormSelect
           id="group-lt"
           value={s.ltId}
@@ -288,32 +300,30 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
             <FormSelectOption key={x.id} value={x.id} label={x.description ? `${x.name} — ${x.description}` : x.name} />
           ))}
         </FormSelect>
-        {noTemplates ? fieldError(t('group.noLaunchTemplates'), 'lt') : refreshing ? fieldWarning(t('group.refreshLocked'), 'refresh-locked') : fieldHelp(t('group.launchTemplateHelp'))}
+        {noTemplates ? fieldError(t('group.noLaunchTemplates'), 'lt') : refreshing ? fieldWarning(t('group.refreshLocked'), 'refresh-locked') : null}
       </FormGroup>
-      <FormGroup label={t('group.launchVersion')} fieldId="group-version" isRequired>
+      <FormGroup label={t('group.launchVersion')} help={t('group.launchVersionHelp')} fieldId="group-version" isRequired>
         <Narrow width={420}>
           <LaunchVersionSelect id="group-version" lt={lt} ltId={s.ltId} value={s.ltVersion} onChange={(v) => set('ltVersion', v)} isDisabled={refreshing} />
         </Narrow>
-        {fieldHelp(t('group.launchVersionHelp'))}
       </FormGroup>
-      <FormGroup label={t('group.profile')} fieldId="group-profile" isRequired>
+      <FormGroup label={t('group.profile')} help={t('group.profileHelp')} fieldId="group-profile" isRequired>
         <FormSelect id="group-profile" value={s.profileId} onChange={(_e, v) => set('profileId', v)}>
           <FormSelectOption value="" label={profiles.data?.length === 0 ? t('group.noProfiles') : t('group.chooseProfile')} isPlaceholder isDisabled />
           {(profiles.data ?? []).map((p) => (
             <FormSelectOption key={p.id} value={p.id} label={`${profileLabel(p, t)} (${p.id.slice(0, 8)})`} />
           ))}
         </FormSelect>
-        {fieldHelp(t('group.profileHelp'))}
       </FormGroup>
-      <FormGroup label={t('group.naming')} fieldId="group-naming" isRequired>
+      <FormGroup label={t('group.naming')} help={t('group.namingHelp', { example: instanceName(s.naming.trim() || 'web', '000000-3f9a2c') })} fieldId="group-naming" isRequired>
         <Narrow width={260}>
           <TextInput id="group-naming" value={s.naming} onChange={(_e, v) => set('naming', v)} placeholder="web" validated={errors.naming && s.naming ? 'error' : 'default'} />
         </Narrow>
-        {errors.naming && s.naming ? fieldError(errors.naming, 'naming') : fieldHelp(t('group.namingHelp', { example: instanceName(s.naming.trim() || 'web', '000000-3f9a2c') }))}
+        {errors.naming && s.naming ? fieldError(errors.naming, 'naming') : null}
       </FormGroup>
 
       <FormSection title={t('group.sectionNetwork')}>
-        <FormGroup label={t('group.nics')} fieldId="group-nics" role="group">
+        <FormGroup label={t('group.nics')} help={t(s.nics.length ? 'group.nicsHelp' : 'group.nicsNoneHelp')} fieldId="group-nics" role="group">
           <RowsEditor<NicRow>
             id="group-nic"
             rows={s.nics}
@@ -359,9 +369,19 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
               );
             }}
           />
-          {errors.nics ? fieldError(errors.nics, 'nics') : fieldHelp(t(s.nics.length ? 'group.nicsHelp' : 'group.nicsNoneHelp'))}
+          {errors.nics && fieldError(errors.nics, 'nics')}
         </FormGroup>
       </FormSection>
+
+      <AffinitySection
+        value={s.affinity}
+        onChange={(v) => set('affinity', v)}
+        groupName={s.name.trim()}
+        ltId={s.ltId}
+        ltVersion={s.ltVersion}
+        max={isInt(s.max) ? max : undefined}
+        error={errors.affinity}
+      />
 
       <FormSection title={t('group.sectionSize')}>
         <FormGroup label={t('group.min')} fieldId="group-min" isRequired>
@@ -375,11 +395,11 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
           </Narrow>
           {errors.max && fieldError(errors.max, 'max')}
         </FormGroup>
-        <FormGroup label={t('group.desired')} fieldId="group-desired" isRequired>
+        <FormGroup label={t('group.desired')} help={t('group.desiredHelp')} fieldId="group-desired" isRequired>
           <Narrow>
             <TextInput id="group-desired" value={s.desired} onChange={(_e, v) => set('desired', digits(v))} validated={errors.desired ? 'error' : 'default'} />
           </Narrow>
-          {errors.desired ? fieldError(errors.desired, 'desired') : fieldHelp(t('group.desiredHelp'))}
+          {errors.desired && fieldError(errors.desired, 'desired')}
         </FormGroup>
         <FormGroup label={t('group.mode')} fieldId="group-mode" role="radiogroup" isInline>
           <Radio id="group-mode-manual" name="group-mode" label={t('group.modeManual')} description={t('group.modeManualHelp')} isChecked={s.mode === 'manual'} onChange={() => set('mode', 'manual')} />
@@ -388,11 +408,11 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
       </FormSection>
 
       <FormSection title={t('group.sectionScaleIn')}>
-        <FormGroup label={t('group.noticeLabel')} fieldId="group-notice" isRequired>
+        <FormGroup label={t('group.noticeLabel')} help={t('group.noticeHelp')} fieldId="group-notice" isRequired>
           <Narrow>
             <TextInput id="group-notice" value={s.notice} onChange={(_e, v) => set('notice', digits(v))} validated={errors.notice ? 'error' : 'default'} />
           </Narrow>
-          {errors.notice ? fieldError(errors.notice, 'notice') : fieldHelp(t('group.noticeHelp'))}
+          {errors.notice && fieldError(errors.notice, 'notice')}
         </FormGroup>
         <FormGroup fieldId="group-protect-new">
           <Checkbox id="group-protect-new" label={t('group.protectNew')} description={t('group.protectNewHelp')} isChecked={s.protectNew} onChange={(_e, v) => set('protectNew', v)} />
@@ -404,11 +424,11 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
           <Radio id="group-health-ovirt" name="group-health" label={t('group.healthCheckOvirt')} description={t('group.healthCheckOvirtHelp')} isChecked={s.healthCheck === 'ovirt'} onChange={() => set('healthCheck', 'ovirt')} />
           <Radio id="group-health-lb" name="group-health" label={t('group.healthCheckLb')} description={t('group.healthCheckLbHelp')} isChecked={s.healthCheck === 'lb'} onChange={() => set('healthCheck', 'lb')} />
         </FormGroup>
-        <FormGroup label={t('group.graceLabel')} fieldId="group-grace" isRequired>
+        <FormGroup label={t('group.graceLabel')} help={t('group.graceHelp')} fieldId="group-grace" isRequired>
           <Narrow>
             <TextInput id="group-grace" value={s.grace} onChange={(_e, v) => set('grace', digits(v))} validated={errors.grace ? 'error' : 'default'} />
           </Narrow>
-          {errors.grace ? fieldError(errors.grace, 'grace') : fieldHelp(t('group.graceHelp'))}
+          {errors.grace && fieldError(errors.grace, 'grace')}
         </FormGroup>
         <FormGroup fieldId="group-maintenance">
           <Checkbox id="group-maintenance" label={t('group.maintenanceOn')} description={t('group.maintenanceHelp')} isChecked={s.maintenance} onChange={(_e, v) => set('maintenance', v)} />
@@ -420,17 +440,11 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
                 <TextInput id="group-min-healthy" value={s.minHealthy} onChange={(_e, v) => set('minHealthy', digits(v))} validated={errors.maintenance ? 'error' : 'default'} />
               </Narrow>
             </FormGroup>
-            <FormGroup label={t('group.maxHealthy')} fieldId="group-max-healthy" isRequired>
+            <FormGroup label={t('group.maxHealthy')} help={errors.maintenance ? undefined : maintenanceText({ instance_maintenance_policy: policy }, t)} fieldId="group-max-healthy" isRequired>
               <Narrow>
                 <TextInput id="group-max-healthy" value={s.maxHealthy} onChange={(_e, v) => set('maxHealthy', digits(v))} validated={errors.maintenance ? 'error' : 'default'} />
               </Narrow>
-              {errors.maintenance
-                ? fieldError(errors.maintenance, 'maintenance')
-                : fieldHelp(
-                    <span data-testid="maintenance-preview">
-                      {maintenanceText({ instance_maintenance_policy: policy }, t)}
-                    </span>,
-                  )}
+              {errors.maintenance && fieldError(errors.maintenance, 'maintenance')}
             </FormGroup>
           </>
         )}
@@ -438,11 +452,11 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
           <Checkbox id="group-lifetime" label={t('group.lifetimeOn')} description={t('group.lifetimeHelp')} isChecked={s.lifetime} onChange={(_e, v) => set('lifetime', v)} />
         </FormGroup>
         {s.lifetime && (
-          <FormGroup label={t('group.lifetimeLabel')} fieldId="group-lifetime-days" isRequired>
+          <FormGroup label={t('group.lifetimeLabel')} help={t('group.lifetimeDaysHelp')} fieldId="group-lifetime-days" isRequired>
             <Narrow>
               <TextInput id="group-lifetime-days" value={s.lifetimeDays} onChange={(_e, v) => set('lifetimeDays', digits(v))} validated={errors.lifetime ? 'error' : 'default'} />
             </Narrow>
-            {errors.lifetime ? fieldError(errors.lifetime, 'lifetime') : fieldHelp(t('group.lifetimeDaysHelp'))}
+            {errors.lifetime && fieldError(errors.lifetime, 'lifetime')}
           </FormGroup>
         )}
       </FormSection>
@@ -451,9 +465,9 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
         <FormGroup fieldId="group-soft">
           <Checkbox id="group-soft" label={t('group.softScaleDown')} description={t('group.softScaleDownHelp')} isChecked={s.softScaleDown} onChange={(_e, v) => set('softScaleDown', v)} />
         </FormGroup>
-        <FormGroup label={t('group.tags')} fieldId="group-tags" role="group">
+        <FormGroup label={t('group.tags')} help={t('group.tagsHelp')} fieldId="group-tags" role="group">
           <TagsEditor id="tag" rows={s.tags} onChange={(rows) => set('tags', rows)} errorRow={tagError?.row} />
-          {errors.tags ? fieldError(errors.tags, 'tags') : fieldHelp(t('group.tagsHelp'))}
+          {errors.tags && fieldError(errors.tags, 'tags')}
         </FormGroup>
       </FormSection>
     </FormModal>

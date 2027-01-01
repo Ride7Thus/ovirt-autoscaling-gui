@@ -14,7 +14,10 @@ oVirt WebAdmin UI for [ovirt-autoscaling](https://github.com/Ride7Thus/ovirt-aut
   (min / max healthy %: how unhealthy instances are replaced); the maximum
   instance lifetime. Networks of a group: NICs of its VMs on networks of the
   group, with security groups of ovirt-provider-ovn on external networks; the
-  vNIC profiles the service makes for them, current and former.
+  vNIC profiles the service makes for them, current and former. Affinity group
+  of a group: one the service makes (its VMs on different hosts or on one host,
+  soft or hard rule) or existing ones of oVirt, with a warning when a hard rule
+  needs more hosts than the cluster has.
 - Instance refresh, like AWS: replace the instances of a group in batches
   (min / max healthy %, warmup, checkpoints, skip matching, protected
   instances), optionally with a new launch template version and auto
@@ -37,7 +40,8 @@ oVirt WebAdmin UI for [ovirt-autoscaling](https://github.com/Ride7Thus/ovirt-aut
   group replaces it) or healthy again, the replacement and what it replaces;
   enter and exit standby; the pools an instance is a member of; "To be
   replaced" on instances an instance refresh or the maximum lifetime
-  schedules for replacement.
+  schedules for replacement; "Waits for a host" on VMs oVirt does not start
+  because no host satisfies their affinity rule.
 - Notification targets: webhook (signed with HMAC-SHA256), Amazon SNS / SQS
   (or a compatible service), AMQP; write-only secrets, Test.
 - Cluster profiles and service info. English and Russian.

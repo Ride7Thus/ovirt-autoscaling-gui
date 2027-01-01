@@ -4,18 +4,19 @@
 // timeout runs out (the default result applies). The message of an action
 // goes to the hook's notification target; creating a hook sends a test
 // notification there.
-import { Alert, Button, FormGroup, FormSelect, FormSelectOption, Radio, TextArea, TextInput } from '@patternfly/react-core';
+import { Alert, Button, FormSelect, FormSelectOption, TextArea, TextInput } from '@patternfly/react-core';
 import { useState } from 'react';
 import type { Group, LifecycleHook, LifecycleResult, Transition } from '@asg-ui/shared';
 import { useApi } from '../../app/auth';
 import { indexBy, keys, useApiMutation, useHooks, useTargets } from '../../app/data';
 import { Muted, NameLink, Tag } from '../../components/Bits';
 import { ConfirmRemove, FormModal } from '../../components/Dialogs';
+import { FormGroup, Radio } from '../../components/Help';
 import { ResourceList, type Column } from '../../components/ResourceList';
 import { useT, type T } from '../../i18n';
 import { transitionLabel } from '../instances/InstanceActions';
 import { targetTypeLabel } from '../targets/Targets';
-import { digits, fieldError, fieldHelp, isInt, Narrow } from './fields';
+import { digits, fieldError, isInt, Narrow } from './fields';
 
 const LAUNCHING: Transition = 'autoscaling:EC2_INSTANCE_LAUNCHING';
 const TERMINATING: Transition = 'autoscaling:EC2_INSTANCE_TERMINATING';
@@ -165,17 +166,17 @@ function HookDialog({ group, hook, onClose }: { group: Group; hook?: LifecycleHo
         <Radio id="hook-launching" name="hook-transition" label={t('hook.launching')} description={t('hook.launchingHelp')} isChecked={launching} isDisabled={!isNew} onChange={() => setTransition(LAUNCHING)} />
         <Radio id="hook-terminating" name="hook-transition" label={t('hook.terminating')} description={t('hook.terminatingHelp')} isChecked={!launching} isDisabled={!isNew} onChange={() => setTransition(TERMINATING)} />
       </FormGroup>
-      <FormGroup label={t('hook.heartbeatLabel')} fieldId="hook-heartbeat" isRequired>
+      <FormGroup label={t('hook.heartbeatLabel')} help={t('hook.heartbeatHelp', { max: duration(Math.min(100 * (hb || 0), 48 * 3600), t) })} fieldId="hook-heartbeat" isRequired>
         <Narrow>
           <TextInput id="hook-heartbeat" value={heartbeat} onChange={(_e, v) => setHeartbeat(digits(v))} validated={errors.heartbeat ? 'error' : 'default'} />
         </Narrow>
-        {errors.heartbeat ? fieldError(errors.heartbeat, 'heartbeat') : fieldHelp(t('hook.heartbeatHelp', { max: duration(Math.min(100 * (hb || 0), 48 * 3600), t) }))}
+        {errors.heartbeat && fieldError(errors.heartbeat, 'heartbeat')}
       </FormGroup>
       <FormGroup label={t('hook.defaultResult')} fieldId="hook-default" role="radiogroup" isRequired>
         <Radio id="hook-continue" name="hook-default" label="CONTINUE" description={t(launching ? 'action.continueLaunch' : 'action.continueTerminate')} isChecked={result === 'CONTINUE'} onChange={() => setResult('CONTINUE')} />
         <Radio id="hook-abandon" name="hook-default" label="ABANDON" description={t(launching ? 'action.abandonLaunch' : 'action.abandonTerminate')} isChecked={result === 'ABANDON'} onChange={() => setResult('ABANDON')} />
       </FormGroup>
-      <FormGroup label={t('hook.target')} fieldId="hook-target">
+      <FormGroup label={t('hook.target')} help={t(target ? 'hook.targetHelp' : 'hook.noTargetHelp')} fieldId="hook-target">
         <Narrow width={420}>
           <FormSelect id="hook-target" value={target} onChange={(_e, v) => setTarget(v)}>
             <FormSelectOption value="" label={t('hook.noTarget')} />
@@ -184,11 +185,10 @@ function HookDialog({ group, hook, onClose }: { group: Group; hook?: LifecycleHo
             ))}
           </FormSelect>
         </Narrow>
-        {fieldHelp(target ? t('hook.targetHelp') : t('hook.noTargetHelp'))}
       </FormGroup>
-      <FormGroup label={t('hook.metadata')} fieldId="hook-metadata">
+      <FormGroup label={t('hook.metadata')} help={t('hook.metadataHelp')} fieldId="hook-metadata">
         <TextArea id="hook-metadata" value={metadata} onChange={(_e, v) => setMetadata(v)} rows={2} resizeOrientation="vertical" validated={errors.metadata ? 'error' : 'default'} />
-        {errors.metadata ? fieldError(errors.metadata, 'metadata') : fieldHelp(t('hook.metadataHelp'))}
+        {errors.metadata && fieldError(errors.metadata, 'metadata')}
       </FormGroup>
       {isNew && target && <Alert variant="info" isInline isPlain title={t('hook.testOnCreate')} data-testid="hook-test-info" />}
     </FormModal>

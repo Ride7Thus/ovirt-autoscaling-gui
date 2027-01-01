@@ -1,16 +1,17 @@
 // Scaling policies of a group: rules "metric op threshold for N minutes ->
 // add / remove M instances". They act in the 'metrics' scaling mode only.
-import { Alert, Button, FormGroup, FormSelect, FormSelectOption, Stack, StackItem, TextInput } from '@patternfly/react-core';
+import { Alert, Button, FormSelect, FormSelectOption, Stack, StackItem, TextInput } from '@patternfly/react-core';
 import { useState } from 'react';
 import type { ComparisonOperator, Group, MetricName, Policy } from '@asg-ui/shared';
 import { useApi } from '../../app/auth';
 import { keys, useApiMutation, useInfo, usePolicies } from '../../app/data';
 import { Tag } from '../../components/Bits';
 import { ConfirmRemove, FormModal } from '../../components/Dialogs';
+import { FormGroup } from '../../components/Help';
 import { ResourceList, type Column } from '../../components/ResourceList';
 import { useT, type T } from '../../i18n';
 import type { MessageKey } from '../../i18n/en';
-import { digits, fieldError, fieldHelp, isInt, Narrow } from './fields';
+import { digits, fieldError, isInt, Narrow } from './fields';
 
 const METRICS: MetricName[] = ['cpu', 'ram'];
 const OPERATORS: ComparisonOperator[] = ['>', '>=', '<', '<='];
@@ -129,7 +130,7 @@ function PolicyDialog({ group, policy, onClose }: { group: Group; policy?: Polic
   const n = Number(adjust) || 0;
   return (
     <FormModal id="policy" title={t(isNew ? 'policy.newTitle' : 'policy.editTitle')} isOpen onClose={onClose} onSubmit={() => save.mutateAsync(undefined)} canSubmit={valid}>
-      <FormGroup label={t('policy.metric')} fieldId="policy-metric" isRequired>
+      <FormGroup label={t('policy.metric')} help={t('policy.usageHelp')} fieldId="policy-metric" isRequired>
         <Narrow width={320}>
           <FormSelect id="policy-metric" value={metric} onChange={(_e, v) => setMetric(v as MetricName)}>
             {METRICS.map((m) => (
@@ -137,7 +138,6 @@ function PolicyDialog({ group, policy, onClose }: { group: Group; policy?: Polic
             ))}
           </FormSelect>
         </Narrow>
-        {fieldHelp(t('policy.usageHelp'))}
       </FormGroup>
       <FormGroup label={t('policy.operator')} fieldId="policy-op" isRequired>
         <Narrow width={320}>
@@ -154,11 +154,11 @@ function PolicyDialog({ group, policy, onClose }: { group: Group; policy?: Polic
         </Narrow>
         {errors.threshold && fieldError(errors.threshold, 'threshold')}
       </FormGroup>
-      <FormGroup label={t('policy.periodLabel')} fieldId="policy-period" isRequired>
+      <FormGroup label={t('policy.periodLabel')} help={info.data && t('policy.periodHelp', { n: info.data.min_evaluation_period, source: info.data.metrics_source })} fieldId="policy-period" isRequired>
         <Narrow>
           <TextInput id="policy-period" value={period} onChange={(_e, v) => setPeriod(digits(v))} validated={errors.period ? 'error' : 'default'} />
         </Narrow>
-        {errors.period ? fieldError(errors.period, 'period') : info.data ? fieldHelp(t('policy.periodHelp', { n: info.data.min_evaluation_period, source: info.data.metrics_source })) : null}
+        {errors.period && fieldError(errors.period, 'period')}
       </FormGroup>
       <FormGroup label={t('policy.adjustment')} fieldId="policy-adjust" isRequired>
         <Narrow>

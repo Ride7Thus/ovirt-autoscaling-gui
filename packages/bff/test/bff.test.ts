@@ -74,7 +74,10 @@ describe('bff', () => {
       expect.objectContaining({ external: false, dataCenter: 'Default' }),
       expect.objectContaining({ external: false, dataCenter: 'Edge' }),
     ]);
-    expect(c.affinityGroups.find((x: { name: string }) => x.name === 'k8s-spread')).toMatchObject({ cluster: 'Staging' });
+    // with the rule between their VMs, and whether the service keeps them for a group
+    expect(c.affinityGroups.find((x: { name: string }) => x.name === 'k8s-spread')).toMatchObject({ cluster: 'Staging', rule: 'spread', enforcing: false, managed: false });
+    expect(c.affinityGroups.find((x: { name: string }) => x.name === 'web-spread')).toMatchObject({ cluster: 'Production', rule: 'spread', enforcing: true });
+    expect(c.affinityGroups.find((x: { name: string }) => x.name === 'batch-pack')).toMatchObject({ rule: 'together', enforcing: false });
     expect(c.affinityLabels.map((x: { name: string }) => x.name)).toEqual(['gpu', 'rack-a', 'ssd']);
     const templates = (await bff.inject({ method: 'GET', url: '/api/engine/templates', headers: auth })).json().templates;
     expect(templates.find((x: { name: string }) => x.name === 'win2022-iis')).toMatchObject({ os: 'windows_2022' });

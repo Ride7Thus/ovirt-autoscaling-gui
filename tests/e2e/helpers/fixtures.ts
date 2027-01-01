@@ -104,11 +104,18 @@ export async function shot(page: Page, section: string, name: string, opts: { fu
   if (resized) await page.setViewportSize({ width: size!.width, height });
   const hide = hasDialog ? await page.addStyleTag({ content: '[data-testid="toasts"] { display: none !important; }' }) : null;
   await settle(page);
+  const take = () => expect(page).toHaveScreenshot([section, `${name}.png`], { fullPage: opts.fullPage ?? true });
   if (opts.hover) {
-    await opts.hover.hover();
-    await expect(page.getByRole('tooltip')).toBeVisible();
+    // a late answer may move the row from under the mouse, and the tooltip goes: hover again
+    await expect(async () => {
+      await page.mouse.move(0, 0);
+      await opts.hover!.hover();
+      await expect(page.getByRole('tooltip')).toBeVisible();
+      await take();
+    }).toPass({ timeout: 20_000 });
+  } else {
+    await take();
   }
-  await expect(page).toHaveScreenshot([section, `${name}.png`], { fullPage: opts.fullPage ?? true });
   await hide?.evaluate((el) => (el as Element).remove());
   if (resized) await page.setViewportSize(size!);
 }
@@ -128,6 +135,15 @@ export async function selectRow(page: Page, listId: string, text: string | RegEx
 /** A dialog by id (PF puts data-testid on the modal body, so match the whole dialog containing it). */
 export function dialog(page: Page, id: string) {
   return page.getByRole('dialog').filter({ has: page.getByTestId(`dialog-${id}`) });
+}
+
+/** The hint of a field (by its id) has the text: hovers its question mark, then leaves it. */
+export async function expectHelp(page: Page, id: string, text: string | RegExp) {
+  const hint = page.getByTestId(`help-text-${id}`);
+  await page.getByTestId(`help-${id}`).hover();
+  await expect(hint).toContainText(text);
+  await page.mouse.move(0, 0);
+  await expect(hint).toHaveCount(0);
 }
 
 /** Selects the first <option> whose text contains `text`. */

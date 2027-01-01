@@ -1,4 +1,4 @@
-import { dialog, expect, selectRow, shot, test } from '../helpers/fixtures';
+import { dialog, expect, expectHelp, selectRow, shot, test } from '../helpers/fixtures';
 
 const S = '10-locale-ru';
 
@@ -54,7 +54,7 @@ test.describe('Russian', () => {
     await page.getByTestId('action-new-version').click();
     const v = dialog(page, 'version');
     await v.getByTestId('vtab-init').click();
-    await expect(v).toContainText('Подстановки: {{ vm_name }}');
+    await expectHelp(page, 'version-script', 'Подстановки: {{ vm_name }}');
     await shot(page, S, '07-version-dialog-init');
   });
 });

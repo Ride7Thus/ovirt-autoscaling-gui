@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { dialog, expect, selectByText, selectRow, shot, test } from '../helpers/fixtures';
+import { dialog, expect, expectHelp, selectByText, selectRow, shot, test } from '../helpers/fixtures';
 import { mockState } from '../helpers/mock';
 
 const S = '14-instance-refresh';
@@ -67,18 +67,20 @@ test.describe('Instance refresh', () => {
     await expect(d.locator('#refresh-min-healthy')).toHaveValue('90');
     await expect(d.locator('#refresh-max-healthy')).toHaveValue('100');
     await expect(d.locator('#refresh-warmup')).toHaveValue('300');
-    await expect(d.getByTestId('refresh-healthy-preview')).toHaveText(
+    await expectHelp(
+      page,
+      'refresh-max-healthy',
       'Old instances leave first, keeping 90 % of the desired capacity in service. Proposed: 90 / 100 (the group has no instance maintenance policy).',
     );
     await expect(d.locator('#refresh-auto-rollback')).toBeDisabled();
-    await expect(d).toContainText('The instances are replaced with what the group launches now: batch-workers · Version 1.');
+    await expectHelp(page, 'refresh-change', 'The instances are replaced with what the group launches now: batch-workers · Version 1.');
     await expect(d.locator('#refresh-delay')).toHaveCount(0);
 
     await d.locator('#refresh-min-healthy').fill('100');
     await expect(d).toContainText('Min and max cannot both be 100: nothing could be replaced');
     await expect(d.getByTestId('dialog-ok')).toBeDisabled();
     await d.locator('#refresh-max-healthy').fill('150');
-    await expect(d.getByTestId('refresh-healthy-preview')).toContainText('New instances are launched first, up to 150 % of the desired capacity.');
+    await expectHelp(page, 'refresh-max-healthy', 'New instances are launched first, up to 150 % of the desired capacity.');
     await d.locator('#refresh-warmup').fill('9000');
     await expect(d).toContainText('From 0 to 7200');
     await d.locator('#refresh-warmup').fill('120');
@@ -87,7 +89,7 @@ test.describe('Instance refresh', () => {
     await expect(d.getByTestId('dialog-ok')).toBeDisabled();
     await d.locator('#refresh-checkpoints').fill('50, 100');
     await d.locator('#refresh-delay').fill('600');
-    await expect(d).toContainText('The refresh waits 10 min at each checkpoint');
+    await expectHelp(page, 'refresh-delay', 'The refresh waits 10 min at each checkpoint');
 
     await d.locator('#refresh-change').check();
     await selectByText(d.locator('#refresh-version'), 'Version 2');

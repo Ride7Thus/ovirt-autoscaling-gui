@@ -66,6 +66,10 @@ export interface EngineObjectRec {
   dataCenter?: string;
   cpus?: number;
   memoryMiB?: number;
+  /** rule between the VMs of an affinity group: on different hosts, or on one */
+  rule?: 'spread' | 'together';
+  /** the rule is hard (affinity groups) */
+  enforcing?: boolean;
 }
 
 export type EngineKind = 'clusters' | 'hosts' | 'instanceTypes' | 'networks' | 'vnicProfiles' | 'cpuProfiles' | 'affinityGroups' | 'affinityLabels';
@@ -99,6 +103,16 @@ export interface GroupProfileRec {
   name: string;
   security_group_ids: string[] | null;
   ports_security_group_ids: string[] | null;
+  current: boolean;
+}
+
+/** An affinity group the service made for a group (affinity_crud). */
+export interface GroupAffinityGroupRec {
+  id: string;
+  group: string;
+  cluster_id: string;
+  affinity_group_id: string;
+  name: string;
   current: boolean;
 }
 
@@ -174,6 +188,8 @@ export class Session {
   provider: ProviderRecs = { loadbalancers: [], listeners: [], pools: [], subnets: [], networks: [], security_groups: [] };
   /** vNIC profiles of the groups, in the order they were made */
   groupProfiles: GroupProfileRec[] = [];
+  /** affinity groups the service made for the groups */
+  groupAffinityGroups: GroupAffinityGroupRec[] = [];
   /** data centers of the engine (the networks name theirs) */
   dataCenters: { id: string; name: string }[] = [];
   /** [LOAD_BALANCING] of the service is configured: otherwise attaching a pool answers 502 */
@@ -197,6 +213,8 @@ export class Session {
   private rnd4: () => number;
   /** ids of group networks (2.1), for the same reason */
   private rnd5: () => number;
+  /** ids of the affinity of groups (2.3), for the same reason */
+  private rnd6: () => number;
   private clock: number;
 
   constructor(token: string, scenario: string, seed = 20261225) {
@@ -207,7 +225,12 @@ export class Session {
     this.rnd3 = prng(seed + 9);
     this.rnd4 = prng(seed + 11);
     this.rnd5 = prng(seed + 13);
+    this.rnd6 = prng(seed + 15);
     this.clock = Date.parse('2026-12-20T09:00:00Z');
+  }
+
+  uuid6(): string {
+    return uuidFrom(this.rnd6);
   }
 
   uuid5(): string {

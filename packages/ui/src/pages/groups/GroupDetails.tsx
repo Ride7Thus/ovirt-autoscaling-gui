@@ -2,7 +2,7 @@ import { Alert, Button, Stack, StackItem } from '@patternfly/react-core';
 import { useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { instanceName } from '@asg-ui/shared';
-import { useGroup, useGroupInstances, useGroupNotifications, useGroupVnicProfiles, useHooks, useLaunchVersion, useLoadBalancers, usePolicies, useRefreshes } from '../../app/data';
+import { useGroup, useGroupAffinityGroups, useGroupInstances, useGroupNotifications, useGroupVnicProfiles, useHooks, useLaunchVersion, useLoadBalancers, usePolicies, useRefreshes } from '../../app/data';
 import { DEFAULT_VERSION, formatTime, isRefreshActive, lifetimeText, profileLabel, refLabel, sizeSummary } from '../../app/format';
 import { Capacity, ModeLabel, Mono, Muted, NameLink, TagChips, YesNo } from '../../components/Bits';
 import { DetailsPage, Fields } from '../../components/Details';
@@ -17,6 +17,7 @@ import { CapacityDialog } from './CapacityDialog';
 import { NotificationsTab } from './GroupNotifications';
 import { duration, HooksTab } from './Hooks';
 import { GroupDialog, maintenanceText } from './GroupDialog';
+import { GroupAffinityView } from './GroupAffinity';
 import { GroupNics, GroupProfiles } from './GroupNetworks';
 import { countByState, useGroupContext } from './groupCtx';
 import { GroupState, RemoveGroupDialog } from './Groups';
@@ -39,6 +40,7 @@ export function GroupDetails() {
   const loadBalancers = useLoadBalancers(id);
   const refreshes = useRefreshes(id);
   const activeRefresh = refreshes.data?.find(isRefreshActive);
+  const affinityGroups = useGroupAffinityGroups(id);
   const vnicProfiles = useGroupVnicProfiles(id);
   const former = new Set((vnicProfiles.data ?? []).filter((p) => !p.current && p.vnic_profile_id).map((p) => p.vnic_profile_id!));
 
@@ -96,6 +98,7 @@ export function GroupDetails() {
             [t('lt.template'), v ? <TemplateLink key="tpl" templates={vctx.templates} id={v.template_id} /> : <Muted key="tpl">—</Muted>],
             [t('group.networks'), <GroupNics key="nets" group={g} />],
             ...(g.network_interfaces?.length || vnicProfiles.data?.length ? [[t('group.vnicProfiles'), <GroupProfiles key="vp" profiles={vnicProfiles.data} />] as [string, ReactNode]] : []),
+            [t('group.affinity'), <GroupAffinityView key="aff" group={g} kept={affinityGroups.data} />],
             [t('group.profile'), profile ? profileLabel(profile, t) : <Mono key="p">{g.cluster_configuration_profile_id}</Mono>],
             [t('group.naming'), <span key="n">
               <Mono>{g.naming_template}</Mono> <Muted>{t('group.namingExample', { example: instanceName(g.naming_template, '000000-3f9a2c') })}</Muted>

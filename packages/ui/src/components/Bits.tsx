@@ -155,11 +155,25 @@ export function UnhealthyLabel({ reason }: { reason: string | null | undefined }
   );
 }
 
+/** The VM is not started: no host is suitable under its hard affinity rule (the answer of the engine as tooltip). */
+export function WaitsForHostLabel({ reason }: { reason: string }) {
+  const { t } = useT();
+  return (
+    <Tooltip content={t('instance.waitsForHostHelp', { reason })}>
+      <span data-testid="instance-waits-for-host">
+        <Tag color="orange" icon={<OutlinedClockIcon />}>
+          {t('instance.waitsForHost')}
+        </Tag>
+      </span>
+    </Tooltip>
+  );
+}
+
 /** Lifecycle state with the countdown of a termination notice, the health and the scale-in protection. */
 export function InstanceState({
   instance,
 }: {
-  instance: Pick<Instance, 'status' | 'provisioned' | 'lifecycle_state' | 'termination_time' | 'protected_from_scale_in' | 'health_status' | 'health_status_reason'>;
+  instance: Pick<Instance, 'status' | 'provisioned' | 'lifecycle_state' | 'termination_time' | 'protected_from_scale_in' | 'health_status' | 'health_status_reason' | 'placement_reason'>;
 }) {
   const { t } = useT();
   const state = lifecycleState(instance);
@@ -167,6 +181,7 @@ export function InstanceState({
     <span className="asg-state">
       <LifecycleLabel state={state} />
       {state === TERMINATION_NOTICE && <TerminationCountdown time={instance.termination_time} />}
+      {instance.placement_reason && <WaitsForHostLabel reason={instance.placement_reason} />}
       {instance.health_status === 'Unhealthy' && <UnhealthyLabel reason={instance.health_status_reason} />}
       {instance.protected_from_scale_in && (
         <Tooltip content={t('instance.protectedHelp')}>

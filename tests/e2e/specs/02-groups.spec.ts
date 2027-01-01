@@ -1,4 +1,4 @@
-import { dialog, expect, selectByText, selectRow, shot, test } from '../helpers/fixtures';
+import { dialog, expect, expectHelp, selectByText, selectRow, shot, test } from '../helpers/fixtures';
 import { injectFault, mockState, newSession } from '../helpers/mock';
 
 const S = '02-groups';
@@ -68,7 +68,7 @@ test.describe('Autoscaling groups', () => {
     await d.getByTestId('tag-remove-1').click();
     await expect(d.getByTestId('tag-editor').locator('input')).toHaveCount(4);
     await expect(d.locator('#tag-key-1')).toHaveValue('env');
-    await expect(d).toContainText('VM names: api-3f9a2c');
+    await expectHelp(page, 'group-naming', 'VM names: api-3f9a2c');
     await expect(d.getByTestId('dialog-ok')).toBeEnabled();
     await shot(page, S, '06-new-dialog-tags-filled');
     await d.getByTestId('dialog-ok').click();

@@ -15,6 +15,7 @@ import {
   type EngineTemplate,
   type EngineVm,
   type Group,
+  type GroupAffinityGroup,
   type GroupVnicProfile,
   type Instance,
   type InstanceRefresh,
@@ -241,6 +242,16 @@ export function useGroupVnicProfiles(groupId: string | undefined) {
   return useList<GroupVnicProfile>(
     [...keys.groups, 'vnic-profiles', groupId],
     async () => (await api.asg.GET('/v2/groups/{group_id}/vnic-profiles', { params: { path: { group_id: groupId! } } })).data!,
+    !!groupId,
+  );
+}
+
+/** The affinity groups the service keeps for a group (affinity with a rule), current and former. */
+export function useGroupAffinityGroups(groupId: string | undefined) {
+  const api = useApi();
+  return useList<GroupAffinityGroup>(
+    [...keys.groups, 'affinity-groups', groupId],
+    async () => (await api.asg.GET('/v2/groups/{group_id}/affinity-groups', { params: { path: { group_id: groupId! } } })).data!,
     !!groupId,
   );
 }

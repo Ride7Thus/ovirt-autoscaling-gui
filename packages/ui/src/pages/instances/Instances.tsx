@@ -5,6 +5,7 @@ import type { Instance } from '@asg-ui/shared';
 import { indexBy, nameOf, useGroups, useInstance, useInstances, useLaunchTemplates, useVms } from '../../app/data';
 import { formatTime } from '../../app/format';
 import { InstanceState, Mono, Muted, NameLink, Tag, TerminationCountdown, UnhealthyLabel, VmStatus } from '../../components/Bits';
+import { InstanceAffinity } from '../groups/GroupAffinity';
 import { InstanceProfiles } from '../groups/GroupNetworks';
 import { InstanceMembersTab } from '../groups/LoadBalancing';
 import { DetailsPage, Fields } from '../../components/Details';
@@ -97,6 +98,9 @@ function InstanceDetails() {
         ],
         [t('instance.vmId'), <Mono key="vm">{i.instance_id}</Mono>],
         [t('instance.state'), <InstanceState key="st" instance={i} />],
+        ...(i.placement_reason
+          ? [[t('instance.placementReason'), <span key="pr" style={{ overflowWrap: 'anywhere' }} data-testid="instance-placement-reason">{i.placement_reason}</span>] as [string, ReactNode]]
+          : []),
         [t('instance.group'), group ? <NameLink to={`/groups/${group.id}`}>{group.name}</NameLink> : <Muted>{t('instance.noGroup')}</Muted>],
         [t('instance.removal'), i.termination_requested ? <Tag color="orange">{t(i.termination_requested === 'drain' ? 'instance.removalDrain' : 'instance.removalNow')}</Tag> : <Muted>—</Muted>],
         [t('instance.terminationTime'), i.termination_time ? <span data-testid="instance-termination-time">{formatTime(i.termination_time)} <TerminationCountdown time={i.termination_time} /></span> : <Muted>—</Muted>],
@@ -124,6 +128,9 @@ function InstanceDetails() {
         [t('instance.launchVersion'), <InstanceVersion key="lt" instance={i} ctx={ctx} t={t} />],
         ...(i.vnic_profile_ids && Object.keys(i.vnic_profile_ids).length
           ? [[t('instance.vnicProfiles'), <InstanceProfiles key="vp" groupId={i.autoscaling_group_id} profileIds={i.vnic_profile_ids} />] as [string, ReactNode]]
+          : []),
+        ...(i.affinity_group_ids?.length
+          ? [[t('instance.affinityGroups'), <InstanceAffinity key="ag" groupId={i.autoscaling_group_id} ids={i.affinity_group_ids} />] as [string, ReactNode]]
           : []),
         [t('instance.created'), formatTime(i.created_at)],
         [t('instance.inServiceSince'), i.provisioned_at ? formatTime(i.provisioned_at) : <Muted>—</Muted>],
