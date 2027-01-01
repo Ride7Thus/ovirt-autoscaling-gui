@@ -1,6 +1,6 @@
 {
   "name": "@asg-ui/bff",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "type": "module",
   "description": "Backend for frontend: serves the SPA and proxies the autoscaling API and the engine API; reads the load balancers of ovirt-provider-ovn",

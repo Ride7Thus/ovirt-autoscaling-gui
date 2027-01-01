@@ -38,7 +38,7 @@ export const en = {
   'common.no': 'No',
   'common.up': 'Up',
   'common.down': 'Down',
-  'common.unknown': 'Unknown',
+  'common.notConfigured': 'Not configured',
   'common.items': '{n} items',
   'common.resizeColumn': 'Resize column {name} (double click: automatic widths)',
   'common.noMatch': 'Nothing matches the search',
