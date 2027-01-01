@@ -276,7 +276,7 @@ test.describe('Notification targets', () => {
     await selectRow(page, 'targets', 'ops-webhook');
     await page.getByTestId('action-test').click();
     await expect(page.getByTestId('toasts')).toContainText('A test notification was delivered to ops-webhook');
-    await shot(page, S, '14-targets-tested');
+    await shot(page, S, '14-targets-tested', { toasts: true });
 
     // a target in use cannot be removed
     await page.getByTestId('action-remove').click();

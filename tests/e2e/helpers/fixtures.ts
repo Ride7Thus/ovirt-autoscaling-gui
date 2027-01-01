@@ -1,8 +1,8 @@
 // Playwright fixtures: open the UI or the fake WebAdmin with a fresh mock
 // session; contractGuard fails every test whose traffic (requests or mock
 // answers) is outside the contract. shot() takes the review screenshots:
-// windows grow for scrolling dialogs and pages, toasts are hidden over
-// dialogs. A tooltip to show is hovered last (opts.hover): resizing the
+// windows grow for scrolling dialogs and pages, toasts are hidden unless
+// they are what is shown (opts.toasts). A tooltip to show is hovered last (opts.hover): resizing the
 // window may drop it. settle() waits for network idle at most 10 s: Firefox
 // sometimes never reports it; the tests' own expectations wait anyway.
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
@@ -86,7 +86,7 @@ export { expect, settle };
  * Screenshot for visual review, stored as screenshots/<section>/<name>.png and
  * compared with the committed file (`make screenshots` re-takes them).
  */
-export async function shot(page: Page, section: string, name: string, opts: { fullPage?: boolean; tall?: boolean; hover?: Locator } = {}) {
+export async function shot(page: Page, section: string, name: string, opts: { fullPage?: boolean; tall?: boolean; hover?: Locator; toasts?: boolean } = {}) {
   const hasDialog = (await page.getByRole('dialog').count()) > 0;
   const scrolls = await page.evaluate(() =>
     [...document.querySelectorAll('.pf-v5-c-modal-box__body')].some((e) => e.scrollHeight > e.clientHeight + 1),
@@ -102,12 +102,11 @@ export async function shot(page: Page, section: string, name: string, opts: { fu
   if (!hasDialog && mainOverflow > 0) height = Math.min(3000, height + mainOverflow);
   const resized = !!size && height !== size.height;
   if (resized) await page.setViewportSize({ width: size!.width, height });
-  const hide = hasDialog ? await page.addStyleTag({ content: '[data-testid="toasts"] { display: none !important; }' }) : null;
+  // a toast goes after 6 s: how many are left depends on the speed of the run
+  const hide = opts.toasts ? null : await page.addStyleTag({ content: '[data-testid="toasts"] { display: none !important; }' });
   await settle(page);
   const take = () => expect(page).toHaveScreenshot([section, `${name}.png`], { fullPage: opts.fullPage ?? true });
   if (opts.hover) {
-    // the toasts go after 6 s, perhaps in the middle of the screenshot
-    await expect(page.getByTestId('toasts').getByRole('button')).toHaveCount(0, { timeout: 15_000 });
     // a late answer may move the row from under the mouse, and the tooltip goes: hover again. Checked after the
     // screenshot too: with --update-snapshots one without the tooltip would be saved
     // PatternFly fades the tooltip in, and an element of opacity 0 is "visible" for Playwright
