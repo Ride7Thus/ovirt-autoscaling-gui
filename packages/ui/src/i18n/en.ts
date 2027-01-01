@@ -409,7 +409,7 @@ export const en = {
   'instance.rebalanceHelp': 'Scheduled to be replaced since {time}: an instance refresh or the maximum instance lifetime of the group.',
   'instance.rebalanceSince': 'To be replaced since',
   'instance.waitsForHost': 'Waits for a host',
-  'instance.waitsForHostHelp': 'No host satisfies the affinity rule of the VM. The start is tried again every 30 seconds. The engine says: {reason}',
+  'instance.waitsForHostHelp': 'No host satisfies the affinity rule of the VM. It starts by itself when a host is free. The engine says: {reason}',
   'instance.placementReason': 'Why it waits for a host',
   'instance.affinityGroups': 'Affinity groups of the group',
 

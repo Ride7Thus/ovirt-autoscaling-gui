@@ -399,7 +399,7 @@ export const ru: Partial<Record<MessageKey, string>> = {
   'instance.rebalanceHelp': 'Запланирован к замене с {time}: обновление инстансов или максимальный срок жизни в группе.',
   'instance.rebalanceSince': 'Будет заменён с',
   'instance.waitsForHost': 'Ждёт хост',
-  'instance.waitsForHostHelp': 'Ни один хост не удовлетворяет правилу привязки ВМ. Запуск повторяется каждые 30 секунд. Ответ oVirt: {reason}',
+  'instance.waitsForHostHelp': 'Ни один хост не удовлетворяет правилу привязки ВМ. Она запустится сама, когда хост освободится. Ответ oVirt: {reason}',
   'instance.placementReason': 'Почему ждёт хост',
   'instance.affinityGroups': 'Группы привязки группы',
 
