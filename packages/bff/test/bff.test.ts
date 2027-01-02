@@ -108,6 +108,23 @@ describe('bff', () => {
     expect(c.securityGroups.map((x: { name: string }) => x.name)).toEqual(['db-clients', 'Default', 'ssh-admin', 'web-http']);
     expect(c.securityGroups.find((x: { name: string }) => x.name === 'web-http')).toMatchObject({ description: 'HTTP and HTTPS from anywhere' });
   });
+  it('gives the certificates when application load balancers can be made', async () => {
+    const plain = (await bff.inject({ method: 'GET', url: '/api/provider/catalog', headers: auth })).json();
+    expect(plain).toMatchObject({ applicationLoadBalancers: false, certificates: [] });
+    const session = async () => (await mock.inject({ method: 'POST', url: '/__mock/sessions', payload: { scenario: 'balancers' } })).json().token as string;
+    const c = (await bff.inject({ method: 'GET', url: '/api/provider/catalog', headers: { 'x-auth-token': await session() } })).json();
+    expect(c).toMatchObject({ applicationLoadBalancers: true, unavailable: [] });
+    expect(c.certificates.map((x: { name: string; operator?: string }) => [x.name, x.operator])).toEqual([['prod-ingress', 'Kubernetes'], ['shop-tls', undefined], ['wildcard', undefined]]);
+    expect(c.loadBalancers.find((x: { name: string }) => x.name === 'asg-shop')).toMatchObject({ provider: 'envoy', operator: 'Autoscaling' });
+    const answering = async (status: number) => {
+      const token = await session();
+      await mock.inject({ method: 'POST', url: `/__mock/sessions/${token}/faults`, payload: { op: 'provider:listCertificates', status } });
+      return (await bff.inject({ method: 'GET', url: '/api/provider/catalog', headers: { 'x-auth-token': token } })).json();
+    };
+    expect(await answering(500)).toMatchObject({ applicationLoadBalancers: true, httpsListeners: true, certificates: [], unavailable: ['certificates'] });
+    // a version of ovirt-loadbalancing-provider without certificates
+    expect(await answering(404)).toMatchObject({ applicationLoadBalancers: true, httpsListeners: false, certificates: [], unavailable: [] });
+  });
   it('passes the refusal of the provider Keystone on', async () => {
     const r = await bff.inject({ method: 'GET', url: '/api/provider/catalog', headers: { 'x-auth-token': 'not-a-session' } });
     expect(r.statusCode).toBe(403);

@@ -1,4 +1,4 @@
-import { Button, PageSection } from '@patternfly/react-core';
+import { Alert, Button, PageSection } from '@patternfly/react-core';
 import { useState } from 'react';
 import { Route, Routes, useNavigate } from 'react-router-dom';
 import type { Group } from '@asg-ui/shared';
@@ -60,7 +60,9 @@ export function RemoveGroupDialog({ group, instances, onClose, onDone }: { group
       items={[group.name]}
       blocked={group.marked_for_deletion ? t('group.alreadyDeleting') : undefined}
       warning={t('group.removeWarning', { n: instances })}
-    />
+    >
+      {group.load_balancer && <Alert variant="warning" isInline isPlain title={t('group.removeBalancer', { name: `asg-${group.name}` })} style={{ marginTop: 8 }} data-testid="remove-balancer" />}
+    </ConfirmRemove>
   );
 }
 

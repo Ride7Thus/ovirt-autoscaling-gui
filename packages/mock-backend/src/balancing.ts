@@ -11,6 +11,7 @@
 // lists) is served by server.ts from Session.provider with the builders below.
 import type { Group, Instance, LoadBalancerAttachment, LoadBalancerMember } from '@asg-ui/shared';
 import type { Handler } from './autoscaling';
+import { refuseOwn } from './groupBalancers';
 import { DEFAULT_VERSION, resolveVersion } from './launch';
 import { addActivity } from './lifecycle';
 import { HttpError, notFound, type AttachmentRec, type Session } from './state';
@@ -42,7 +43,7 @@ function attachment(s: Session, id: string): AttachmentRec {
 const vmName = (s: Session, i: Instance) => s.vms.get(i.instance_id)?.name ?? i.instance_id;
 const inService = (i: Instance) => i.lifecycle_state === 'InService' && !NOT_SERVING.includes(i.status);
 /** What has members: in service, also under the termination notice (it still serves). */
-const registered = (i: Instance) => i.lifecycle_state === 'InService' || i.lifecycle_state === 'InService:TerminationNotice';
+export const registered = (i: Instance) => i.lifecycle_state === 'InService' || i.lifecycle_state === 'InService:TerminationNotice';
 
 export function attachmentOut(s: Session, a: AttachmentRec, warnings?: string[]): LoadBalancerAttachment {
   const members: Record<string, number> = {};
@@ -81,14 +82,14 @@ export function addMember(s: Session, a: AttachmentRec, i: Instance, operating?:
 }
 
 /** admin_state_up=false: the member takes no new connections until the delay of its attachment ends. */
-function drain(s: Session, m: LoadBalancerMember, now: string) {
+export function drain(s: Session, m: LoadBalancerMember, now: string) {
   if (m.state === 'Draining') return;
   const a = s.lbAttachments.get(m.attachment_id);
   Object.assign(m, { state: 'Draining', drain_until: isoPlus(now, a?.deregistration_delay ?? 300), updated_at: now });
 }
 
 /** Networks of the NICs of the version a group launches (the vNIC profiles of the version). */
-function nicWarnings(s: Session, g: Group, network: string | undefined): string[] {
+export function nicWarnings(s: Session, g: Group, network: string | undefined): string[] {
   const v = resolveVersion(s, g.launch_template_id, g.launch_template_version ?? DEFAULT_VERSION);
   if (!v) return [];
   const names = [...new Set((v.vnic_profiles ?? []).map((p) => s.engine.vnicProfiles.get(p.vnic_profile_id)?.network).filter((x): x is string => !!x))];
@@ -131,6 +132,8 @@ export const balancingHandlers: Record<string, Handler> = {
       warnings.push('Neither the request nor the load balancer names a subnet: members get the first address of the VM');
     }
     if (g.health_check_type === 'lb' && !pool.healthmonitor_id) warnings.push('The pool has no health monitor: the lb health check of the group only sees the VMs');
+    const operator = s.provider.loadbalancers.find((x) => x.id === loadbalancerId)?.operator;
+    if (operator) throw new HttpError(403, `Load balancer ${s.provider.loadbalancers.find((x) => x.id === loadbalancerId)!.name} is managed by ${operator.name}: only its user may attach groups to its pools`, 'managed');
     const taken = [...s.lbAttachments.values()].some((a) => a.autoscaling_group_id === g.id && a.pool_id === pool.id && a.protocol_port === b.protocol_port);
     if (taken) throw new HttpError(409, `The group uses port ${b.protocol_port} of pool ${pool.id} already`);
     const at = s.now();
@@ -153,12 +156,14 @@ export const balancingHandlers: Record<string, Handler> = {
   },
   update_load_balancer_attachment: (s, r) => {
     const a = attachment(s, r.params.attachment_id);
+    refuseOwn(a);
     if (a.state === 'Removing') throw new HttpError(409, 'The pool is being removed from the group');
     Object.assign(a, { deregistration_delay: r.body.deregistration_delay, updated_at: s.now() });
     return ok(attachmentOut(s, a));
   },
   detach_load_balancer: (s, r) => {
     const a = attachment(s, r.params.attachment_id);
+    refuseOwn(a);
     const now = s.now();
     Object.assign(a, { state: 'Removing', updated_at: now });
     for (const m of s.lbMembers) if (m.attachment_id === a.id) drain(s, m, now);

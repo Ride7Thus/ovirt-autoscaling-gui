@@ -10,7 +10,8 @@
 //   /api/engine/templates   -> templates (not Blank) with cluster, vCPUs, memory and OS type
 //   /api/engine/catalog     -> what a launch template version may name: clusters, hosts,
 //                              instance types, networks, vNIC profiles, CPU profiles, affinity groups / labels
-//   /api/provider/catalog   -> load balancers, listeners, pools, subnets and security groups of ovirt-provider-ovn
+//   /api/provider/catalog   -> load balancers, listeners, pools, subnets and security groups of ovirt-provider-ovn,
+//                              certificates of ovirt-loadbalancing-provider when it is the one behind the Keystone
 //                              (read only: the autoscaling service registers the members)
 //   /api/capabilities, /healthz
 //
@@ -24,7 +25,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { Agent, request } from 'undici';
-import type { ProviderCatalog, ProviderSecurityGroup, ProviderSubnet } from '@asg-ui/shared';
+import type { ProviderCatalog, ProviderCertificate, ProviderSecurityGroup, ProviderSubnet } from '@asg-ui/shared';
 import type { Config } from './config';
 
 const HOP_BY_HOP = new Set(['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'content-length', 'content-encoding']);
@@ -319,6 +320,28 @@ export function buildApp(cfg: Config): FastifyInstance {
       req.log.warn({ err: e }, 'provider security groups not available');
       unavailable.push('securityGroups');
     }
+    // What load balancers can be made for a group: application ones (envoy) and their
+    // certificates are of ovirt-loadbalancing-provider, whose Keystone may be the one here.
+    let applicationLoadBalancers = false;
+    let httpsListeners = false;
+    let certificates: ProviderCertificate[] = [];
+    try {
+      const providers = await providerSend(`${lbaas}/providers`, ptoken);
+      applicationLoadBalancers = (providers.providers ?? []).some((x: { name?: string }) => x.name === 'envoy');
+      if (applicationLoadBalancers) {
+        httpsListeners = true;
+        const base = versioned(lbUrl, 'v2').replace(/\/v2$/, '');
+        const list = (await providerSend(`${base}/v1/certificates`, ptoken)) as unknown as any[];
+        certificates = list.map((x) => ({ id: x.id, name: x.name ?? '', hostnames: x.hostnames ?? [], notAfter: x.not_after ?? undefined, operator: x.operator?.name ?? undefined }));
+      }
+    } catch (e) {
+      // its first versions have application load balancers without certificates and HTTPS
+      if (applicationLoadBalancers && e instanceof UpstreamError && e.status === 404) httpsListeners = false;
+      else {
+        req.log.warn({ err: e }, 'provider certificates not available');
+        unavailable.push('certificates');
+      }
+    }
     const first = (xs: { id?: string }[] | undefined) => xs?.find((x) => x.id)?.id;
     const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
     return {
@@ -330,6 +353,8 @@ export function buildApp(cfg: Config): FastifyInstance {
           vipSubnetId: x.vip_subnet_id ?? undefined,
           provisioningStatus: x.provisioning_status ?? undefined,
           operatingStatus: x.operating_status ?? undefined,
+          provider: x.provider ?? undefined,
+          operator: x.operator?.name ?? undefined,
         }))
         .sort(byName),
       listeners: (listeners.listeners ?? [])
@@ -356,6 +381,9 @@ export function buildApp(cfg: Config): FastifyInstance {
         .sort(byName),
       subnets: subnets.sort(byName),
       securityGroups: securityGroups.sort(byName),
+      applicationLoadBalancers,
+      httpsListeners,
+      certificates: certificates.sort(byName),
       unavailable,
     } satisfies ProviderCatalog;
   });

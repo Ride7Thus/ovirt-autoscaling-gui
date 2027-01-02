@@ -42,7 +42,7 @@ the changed images before committing.
 
 ## Mock backend
 
-`packages/mock-backend` answers like ovirt-autoscaling 2.3: the same 404, 409
+`packages/mock-backend` answers like ovirt-autoscaling 2.4: the same 404, 409
 and 422 messages, the cooldown of `set-desired-capacity`, profiles in use,
 groups being deleted, unique group names, the launch template rules (immutable versions,
 `$Default`/`$Latest`, versions in use cannot be removed, engine IDs checked
@@ -56,7 +56,9 @@ rollback, the launch template of the group locked, the maximum instance
 lifetime) and the metadata of an instance (the tree of
 `GET /v2/instances/{vm_id}/metadata`, without instance token and cloud-init
 part) and the affinity of groups (the affinity groups of the service in the
-fake engine, existing ones, the warning about too few hosts). Without a
+fake engine, existing ones, the warning about too few hosts) and the load
+balancers of groups (network ones are there at once, application ones stay
+Creating). Without a
 controller a refresh stays where the API leaves it (Pending, Cancelling,
 RollbackInProgress); the seed has one in progress on
 `web-frontend` (its VM of version 1 to be replaced) and history on
@@ -72,8 +74,10 @@ e2e run on a fixed clock (`NOW` of `tests/e2e/helpers/fixtures.ts`): the
 termination notice of the seed then counts down from 1:35; the mock itself
 uses real time for what it creates. Each test gets its own session
 (`POST /__mock/sessions` with a scenario: `default`, `empty`, `dwh`,
-`standby`, `admin-user`, `affinity` with a VM that waits for a host, or
-`managed` with the groups of other services); faults are injected per operation (`asg:<operationId>`,
+`standby`, `admin-user`, `affinity` with a VM that waits for a host,
+`managed` with the groups of other services, or `balancers` with
+ovirt-loadbalancing-provider and groups with load balancers of their own);
+faults are injected per operation (`asg:<operationId>`,
 `engine:listVms`, `engine:listTemplates`, `engine:listClusters`,
 `engine:listHosts`, `engine:listInstanceTypes`, `engine:listNetworks`,
 `engine:listVnicProfiles`, `engine:listCpuProfiles`,

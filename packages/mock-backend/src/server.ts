@@ -196,6 +196,8 @@ export function buildMock(opts: MockOptions = {}): FastifyInstance {
   provider('octavia/v2/lbaas/loadbalancers', 'listLoadBalancers', (s) => ({ loadbalancers: s.provider.loadbalancers }));
   provider('octavia/v2/lbaas/listeners', 'listListeners', (s) => ({ listeners: s.provider.listeners }));
   provider('octavia/v2/lbaas/pools', 'listPools', (s) => ({ pools: s.provider.pools }));
+  provider('octavia/v2/lbaas/providers', 'listProviders', (s) => ({ providers: s.provider.providers }));
+  provider('octavia/v1/certificates', 'listCertificates', (s) => s.provider.certificates);
   provider('neutron/v2.0/subnets', 'listSubnets', (s) => ({ subnets: s.provider.subnets }));
   provider('neutron/v2.0/networks', 'listNetworks', (s) => ({ networks: s.provider.networks }));
   provider('neutron/v2.0/security-groups', 'listSecurityGroups', (s) => ({ security_groups: s.provider.security_groups }));
@@ -233,6 +235,7 @@ export function buildMock(opts: MockOptions = {}): FastifyInstance {
       lbAttachments: dump(s.lbAttachments),
       lbMembers: s.lbMembers,
       provider: s.provider,
+      groupBalancers: s.groupBalancers,
       instanceRefreshes: dump(s.instanceRefreshes),
       engineNetworks: dump(s.engine.networks),
       engineVnicProfiles: dump(s.engine.vnicProfiles),

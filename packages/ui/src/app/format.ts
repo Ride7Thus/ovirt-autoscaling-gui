@@ -73,6 +73,14 @@ export function formatTime(iso: string | null | undefined): string {
   return time.format(d);
 }
 
+const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+
+/** "Dec 20, 2026" as the browser writes it: for the day something ends. */
+export function formatDate(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : date.format(d);
+}
+
 /** A text cut at the ids in it, which are parts of their own. */
 export function splitIds(text: string): string[] {
   return text.split(/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/).filter(Boolean);

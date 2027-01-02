@@ -37,9 +37,11 @@ WebAdmin ──iframe──> /ovirt-autoscaling-ui/ (Apache ProxyPass) ──> B
 ## Links out of the UI
 
 A name of a VM, cluster, host, template, network or vNIC profile opens it in
-WebAdmin, one of a load balancer, pool, subnet or security group in the UI of
-ovirt-provider-ovn (plain text when `/ovirt-provider-ovn-ui/healthz` does not
-answer). Embedded, the UI posts `autoscaling-ui:open` with the history token of
+WebAdmin, one of a subnet or security group in the UI of ovirt-provider-ovn
+(plain text when `/ovirt-provider-ovn-ui/healthz` does not answer). One of a
+load balancer or pool opens it in the UI of ovirt-loadbalancing-provider
+(`/ovirt-loadbalancing-ui/`) when that is installed, else in the one of
+ovirt-provider-ovn. Embedded, the UI posts `autoscaling-ui:open` with the history token of
 the place and, for another UI, its path and the address in it; the plugin opens
 the place, waits for the page and sets the address. With Ctrl, Cmd or Shift and
 standalone it is an ordinary link (`packages/ui/src/components/External.tsx`).
@@ -104,6 +106,19 @@ Standalone (no `embedded=1`) the UI shows a login form and calls
   catalog answers 503, the tab shows the IDs and the attach dialog takes a
   pool ID. The BFF only reads the provider: changes go through the service,
   which checks the pool, the subnet and the NICs of the launch template.
+- Load balancer of a group. It is the setting `load_balancer` of the group:
+  the UI only PATCHes the group (`null` removes it), and the service makes
+  the load balancer, its listeners and pools. `/v2/groups/{id}/load-balancer`
+  gives what there is: the current one and former ones being deleted, each
+  with its state and error. The pools it attaches are among the attachments of
+  the group, where they cannot be edited or detached. Type and address subnet
+  are fixed once it exists. Application load balancers are offered when the
+  provider lists `envoy` in `<endpoint>/v2/lbaas/providers`
+  (`applicationLoadBalancers` of the catalog): then the catalog has the
+  certificates too, from `/v1/certificates` of ovirt-loadbalancing-provider.
+  A version of it that answers 404 there has no HTTPS: `httpsListeners` is
+  false and the dialog offers HTTP only.
+  Load balancers with an `operator` are left out of the attach dialog.
 - Health. `lifecycle_state` adds `EnteringStandby`, `Standby` (phase
   Standby: it neither serves nor counts) and `Detaching` (counted as
   terminating), while the members drain. `health_status` `Unhealthy` with

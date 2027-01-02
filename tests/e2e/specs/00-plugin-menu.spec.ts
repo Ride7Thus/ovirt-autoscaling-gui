@@ -58,6 +58,24 @@ test.describe('WebAdmin integration: Compute -> Autoscaling', () => {
     await expect(page.frameLocator('[data-testid="place-ovn"]').locator('body')).toHaveAttribute('data-hash', hash);
   });
 
+  test('opens load balancers in the UI of ovirt-loadbalancing-provider when it is installed', async ({ page, openWebAdmin }) => {
+    await page.route('**/ovirt-loadbalancing-ui/healthz', (r) => r.fulfill({ json: { ok: true } }));
+    await openWebAdmin({ place: 'autoscaling', scenario: 'balancers' });
+    const frame = page.frameLocator('[data-testid="place-autoscaling"]');
+    await frame.getByTestId('asg-nav').getByRole('link', { name: 'Autoscaling groups' }).click();
+    await frame.getByTestId('list-groups').getByRole('link', { name: 'shop' }).first().click();
+    await frame.getByTestId('tab-load-balancing').click();
+    const list = frame.getByTestId('list-load-balancers');
+    await expect(list.getByRole('link', { name: 'HTTP-8080' })).toHaveAttribute('href', /^\/ovirt-loadbalancing-ui\/#\/load-balancers\/[0-9a-f-]{36}\/members$/);
+    // the networks stay with ovirt-provider-ovn
+    await expect(list.getByRole('link', { name: 'backend-v4' })).toHaveAttribute('href', /^\/ovirt-provider-ovn-ui\/#\/subnets\//);
+    const lb = list.getByRole('link', { name: 'asg-shop' });
+    const hash = (await lb.getAttribute('href'))!.replace('/ovirt-loadbalancing-ui/', '');
+    await lb.click();
+    await expect(page).toHaveURL(/#load-balancing$/);
+    await expect(page.frameLocator('[data-testid="place-load-balancing"]').locator('body')).toHaveAttribute('data-hash', hash);
+  });
+
   test('uses the WebAdmin locale', async ({ page, openWebAdmin }) => {
     await openWebAdmin({ place: 'autoscaling', locale: 'ru_RU' });
     const frame = page.frameLocator('[data-testid="place-autoscaling"]');

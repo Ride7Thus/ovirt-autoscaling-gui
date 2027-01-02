@@ -1,7 +1,7 @@
 // Control of the mock backend from the tests.
 export const MOCK_URL = 'http://127.0.0.1:9000';
 
-export type Scenario = 'default' | 'empty' | 'dwh' | 'standby' | 'admin-user' | 'affinity' | 'managed';
+export type Scenario = 'default' | 'empty' | 'dwh' | 'standby' | 'admin-user' | 'affinity' | 'managed' | 'balancers';
 
 export async function newSession(scenario: Scenario = 'default'): Promise<string> {
   const r = await fetch(`${MOCK_URL}/__mock/sessions`, {
@@ -50,7 +50,10 @@ export interface MockState {
     max_instance_lifetime: number | null;
     network_interfaces: { nic: string; network_id: string; security_group_ids: string[] | null }[];
     affinity: { rule: string | null; enforcing: boolean; affinity_group_ids: string[] } | null;
+    load_balancer: (Record<string, unknown> & { listeners: { protocol: string; port: number; target_port: number; certificate_id: string | null }[] }) | null;
   }[];
+  /** load balancers the service made for the groups (the service's group_lb_crud rows) */
+  groupBalancers: { group: string; current: boolean; name: string; state: string }[];
   launchTemplates: { id: string; name: string; description: string | null; default_version: number; latest_version: number }[];
   launchVersions: (Record<string, unknown> & { launch_template_id: string; version_number: number })[];
   policies: { id: string; autoscaling_group_id: string; metric_name: string; threshold: number }[];
@@ -78,7 +81,7 @@ export interface MockState {
   lbAttachments: { id: string; autoscaling_group_id: string; pool_id: string; protocol_port: number; subnet_id: string | null; deregistration_delay: number; state: string }[];
   lbMembers: { attachment_id: string; instance_id: string; state: string }[];
   /** the fake ovirt-provider-ovn */
-  provider: { pools: { id: string; name: string }[]; subnets: { id: string; name: string }[]; security_groups: { id: string; name: string }[] };
+  provider: { pools: { id: string; name: string }[]; subnets: { id: string; name: string }[]; security_groups: { id: string; name: string }[]; certificates: { id: string; name: string }[] };
   engineNetworks: { id: string; name: string; external?: boolean }[];
   engineVnicProfiles: { id: string; name: string; network?: string }[];
   engineAffinityGroups: { id: string; name: string; cluster?: string; rule?: string; enforcing?: boolean }[];

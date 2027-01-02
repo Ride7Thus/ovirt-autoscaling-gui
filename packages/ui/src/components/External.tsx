@@ -1,5 +1,5 @@
-// Links to objects outside of this UI: in WebAdmin and in the UI of
-// ovirt-provider-ovn. Embedded, a click asks the plugin to open the page in
+// Links to objects outside of this UI: in WebAdmin and in the UIs of
+// ovirt-provider-ovn and ovirt-loadbalancing-provider. Embedded, a click asks the plugin to open the page in
 // WebAdmin; a new tab, or this UI on its own, takes the href. ids in the texts
 // of the service are replaced by such links (NamedText).
 import { ExternalLinkAltIcon } from '@patternfly/react-icons';
@@ -16,10 +16,21 @@ export interface Target {
   place: string;
   /** the UI behind this place, with the address in it */
   ui?: { path: string; hash: string };
+  /** where to go when that UI is not installed */
+  otherwise?: Target;
 }
 
 const q = encodeURIComponent;
 const ovn = (hash: string): Target => ({ place: 'ovn', ui: { path: '/ovirt-provider-ovn-ui/', hash } });
+/**
+ * Load balancers are in the UI of ovirt-loadbalancing-provider; without it in the one of
+ * ovirt-provider-ovn, at the same address. That one has no application load balancers (envoy).
+ */
+const balancing = (hash: string, provider?: string): Target => ({
+  place: 'load-balancing',
+  ui: { path: '/ovirt-loadbalancing-ui/', hash },
+  otherwise: provider === 'envoy' ? undefined : ovn(hash),
+});
 type InDataCenter = Pick<EngineItem, 'name' | 'dataCenter'>;
 const dc = (x: InDataCenter) => (x.dataCenter ? `;dataCenter=${q(x.dataCenter)}` : '');
 
@@ -36,15 +47,15 @@ export const target = {
   vnicProfile: (x: InDataCenter & Pick<EngineItem, 'network'>): Target => ({
     place: `vnicProfiles-virtual_machines;name=${q(x.name)}${dc(x)}${x.network ? `;network=${q(x.network)}` : ''}`,
   }),
-  loadBalancer: (id: string) => ovn(`#/load-balancers/${q(id)}`),
+  loadBalancer: (id: string, provider?: string) => balancing(`#/load-balancers/${q(id)}`, provider),
   // pools have no page of their own: their members are a tab of the load balancer
-  pool: (loadBalancerId: string) => ovn(`#/load-balancers/${q(loadBalancerId)}/members`),
+  pool: (loadBalancerId: string, provider?: string) => balancing(`#/load-balancers/${q(loadBalancerId)}/members`, provider),
   subnet: (id: string) => ovn(`#/subnets/${q(id)}`),
   securityGroup: (id: string) => ovn(`#/security-groups/${q(id)}`),
 };
 
-/** Whether the UI is installed next to this one; asked once. */
-function useInstalled(path: string | undefined): boolean {
+/** Whether the UI is installed next to this one, undefined until that is known; asked once. */
+function useInstalled(path: string | undefined): boolean | undefined {
   const r = useQuery({
     queryKey: ['installed', path],
     queryFn: async () => (await fetch(`${path}healthz`)).ok,
@@ -52,15 +63,23 @@ function useInstalled(path: string | undefined): boolean {
     staleTime: Infinity,
     retry: false,
   });
-  return !path || r.data === true;
+  return !path || (r.isError ? false : r.data);
+}
+
+/** The target, or the other one when its UI is not installed; undefined when there is none. */
+function useTarget(wanted: Target): Target | undefined {
+  const installed = useInstalled(wanted.ui?.path);
+  const other = installed === false ? wanted.otherwise : undefined;
+  const otherInstalled = useInstalled(other?.ui?.path);
+  return installed ? wanted : otherInstalled ? other : undefined;
 }
 
 /** The name of an object as a link to it, its id in the tooltip; plain text when its UI is not installed. */
-export function ExternalLink({ to, id, label, children, testId }: { to: Target; id?: string; label?: string; children: ReactNode; testId?: string }) {
+export function ExternalLink({ to: wanted, id, label, children, testId }: { to: Target; id?: string; label?: string; children: ReactNode; testId?: string }) {
   const { embedded } = useAuth();
-  const installed = useInstalled(to.ui?.path);
+  const to = useTarget(wanted);
   const title = label ?? id;
-  if (!installed) {
+  if (!to) {
     return (
       <span title={title} data-testid={testId}>
         {children}
@@ -101,7 +120,7 @@ export function NamedText({ text, plain }: { text: string; plain?: boolean }) {
       {splitIds(text).map((part, i) => {
         const x = names.get(part);
         if (!x) return <Fragment key={i}>{part}</Fragment>;
-        const to = plain ? undefined : x.kind === 'vm' ? target.vm(x.name) : x.kind === 'pool' ? x.loadBalancerId && target.pool(x.loadBalancerId) : target.loadBalancer(part);
+        const to = plain ? undefined : x.kind === 'vm' ? target.vm(x.name) : x.kind === 'pool' ? x.loadBalancerId && target.pool(x.loadBalancerId, x.provider) : target.loadBalancer(part, x.provider);
         return to ? (
           <ExternalLink key={i} to={to} id={part}>
             {x.name}

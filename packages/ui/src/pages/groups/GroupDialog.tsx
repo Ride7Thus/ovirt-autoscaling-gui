@@ -4,7 +4,8 @@
 // While an instance refresh is active the launch template cannot change.
 // Network: NICs of the VMs on networks of the group, each with security groups
 // of ovirt-provider-ovn (only on an external network); none: as the launch template.
-// Hosts: the affinity group of the VMs (GroupAffinity.tsx).
+// Hosts: the affinity group of the VMs (GroupAffinity.tsx). Load balancing: a load
+// balancer made for a new group (GroupBalancer.tsx).
 import { FlexItem, FormSection, FormSelect, FormSelectOption, TextInput } from '@patternfly/react-core';
 import { useState } from 'react';
 import { instanceName, type EngineItem, type Group, type GroupCreate, type GroupUpdate, type HealthCheckType, type LaunchTemplate, type NetworkInterface, type ScalingMode } from '@asg-ui/shared';
@@ -20,6 +21,7 @@ import { RowsEditor, rowId } from '../../components/RowsEditor';
 import { rowsToTags, tagRows, TagsEditor, type TagRow } from '../../components/TagsEditor';
 import { useT, type T } from '../../i18n';
 import { affinityError, AffinitySection, affinitySetting, affinityState, type AffinityState } from './GroupAffinity';
+import { balancerErrors, BalancerSection, balancerSetting, balancerState, type BalancerState } from './GroupBalancer';
 import { digits, fieldError, fieldWarning, isInt, Narrow, UUID_RE } from './fields';
 import { REASON_MAX } from './Processes';
 
@@ -75,6 +77,8 @@ interface State {
   tags: TagRow[];
   nics: NicRow[];
   affinity: AffinityState;
+  /** only for a new group: later it is changed on the Load balancing tab */
+  balancer: BalancerState;
 }
 
 interface NicRow {
@@ -120,6 +124,7 @@ function fromGroup(g?: Group): State {
     tags: tagRows(g?.tags),
     nics: nicRows(g),
     affinity: affinityState(g?.affinity),
+    balancer: balancerState(),
   };
 }
 
@@ -210,7 +215,8 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
     nics: nicsError(s.nics, networks, t),
     affinity: affinityError(s.affinity, t),
   };
-  const valid = !Object.values(errors).some(Boolean);
+  const balancer = balancerErrors(s.balancer, t);
+  const valid = ![...Object.values(errors), ...Object.values(balancer)].some(Boolean);
   const policy = s.maintenance ? { min_healthy_percentage: Number(s.minHealthy), max_healthy_percentage: Number(s.maxHealthy) } : null;
   const lifetime = s.lifetime ? Number(s.lifetimeDays) * DAY : null;
 
@@ -240,11 +246,11 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
       if (isNew) {
         // suspended from the start: between two requests the group could replace instances already
         const suspended = s.keepUnhealthy ? { suspended_processes: [{ process: 'ReplaceUnhealthy' as const, reason: s.keepReason.trim() || null }] } : {};
-        return (await api.asg.POST('/v2/groups', { body: { ...full, ...suspended } })).data!;
+        return (await api.asg.POST('/v2/groups', { body: { ...full, ...suspended, load_balancer: balancerSetting(s.balancer) } })).data!;
       }
       const before = fromGroup(group);
       const changed: GroupUpdate = {};
-      const diff = <K extends keyof GroupUpdate>(k: K, f: Exclude<keyof State, 'tags' | 'nics' | 'affinity' | 'keepUnhealthy' | 'keepReason' | 'maintenance' | 'minHealthy' | 'maxHealthy' | 'lifetime' | 'lifetimeDays'>) => {
+      const diff = <K extends keyof GroupUpdate>(k: K, f: Exclude<keyof State, 'tags' | 'nics' | 'affinity' | 'balancer' | 'keepUnhealthy' | 'keepReason' | 'maintenance' | 'minHealthy' | 'maxHealthy' | 'lifetime' | 'lifetimeDays'>) => {
         if (s[f] !== before[f]) changed[k] = full[k as keyof GroupCreate] as GroupUpdate[K];
       };
       diff('name', 'name');
@@ -273,7 +279,8 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
       return (await api.asg.PATCH('/v2/groups/{group_id}', { params: { path: { group_id: group.id } }, body: changed })).data!;
     },
     {
-      invalidate: [keys.groups],
+      // the load balancer of the group has its name
+      invalidate: [keys.groups, keys.loadBalancers, keys.provider],
       success: (_a, g) => t(isNew ? 'common.created' : 'common.updated', { kind: t('kind.group'), name: g.name }),
     },
   );
@@ -394,6 +401,8 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
         max={isInt(s.max) ? max : undefined}
         error={errors.affinity}
       />
+
+      {isNew && <BalancerSection value={s.balancer} onChange={(v) => set('balancer', v)} errors={balancer} catalog={provider} lbHealthCheck={s.healthCheck === 'lb'} />}
 
       <FormSection title={t('group.sectionSize')}>
         <FormGroup label={t('group.min')} fieldId="group-min" isRequired>

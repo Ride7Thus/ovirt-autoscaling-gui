@@ -3,6 +3,7 @@ import type {
   Activity,
   ClusterProfile,
   Group,
+  GroupBalancer,
   GroupNotification,
   Instance,
   InstanceRefresh,
@@ -78,7 +79,7 @@ export type EngineKind = 'clusters' | 'hosts' | 'instanceTypes' | 'networks' | '
 
 /** Objects of ovirt-provider-ovn as its Octavia and networking APIs give them (the fields the BFF reads). */
 export interface ProviderRecs {
-  loadbalancers: { id: string; name: string; vip_address: string; vip_subnet_id: string; provisioning_status: string; operating_status: string }[];
+  loadbalancers: { id: string; name: string; vip_address: string; vip_subnet_id: string; provisioning_status: string; operating_status: string; provider?: string; operator?: { name: string } | null }[];
   listeners: { id: string; name: string; protocol: string; protocol_port: number; default_pool_id: string | null; loadbalancers: { id: string }[] }[];
   pools: {
     id: string;
@@ -93,7 +94,14 @@ export interface ProviderRecs {
   subnets: { id: string; name: string; cidr: string; network_id: string; ip_version: 4 }[];
   networks: { id: string; name: string; port_security_enabled?: boolean }[];
   security_groups: { id: string; name: string; description: string }[];
+  /** ovirt-loadbalancing-provider has ovn and envoy, ovirt-provider-ovn only ovn */
+  providers: { name: string; description: string }[];
+  /** /v1/certificates of ovirt-loadbalancing-provider */
+  certificates: { id: string; name: string; hostnames: string[]; not_after: string; operator: { name: string } | null }[];
 }
+
+/** A load balancer the service made for a group (group_lb_crud). */
+export type GroupBalancerRec = GroupBalancer & { group: string };
 
 /** A vNIC profile the service keeps for a NIC of a group (network_crud), with the engine profile it made. */
 export interface GroupProfileRec {
@@ -187,7 +195,9 @@ export class Session {
   /** messages the service "sent": [target name, event] */
   sent: [string, string][] = [];
   /** load balancers of ovirt-provider-ovn (read by the BFF at /provider/...) */
-  provider: ProviderRecs = { loadbalancers: [], listeners: [], pools: [], subnets: [], networks: [], security_groups: [] };
+  provider: ProviderRecs = { loadbalancers: [], listeners: [], pools: [], subnets: [], networks: [], security_groups: [], providers: [{ name: 'ovn', description: 'OVN' }], certificates: [] };
+  /** load balancers the service made for the groups */
+  groupBalancers: GroupBalancerRec[] = [];
   /** vNIC profiles of the groups, in the order they were made */
   groupProfiles: GroupProfileRec[] = [];
   /** affinity groups the service made for the groups */
@@ -217,6 +227,8 @@ export class Session {
   private rnd5: () => number;
   /** ids of the affinity of groups (2.3), for the same reason */
   private rnd6: () => number;
+  /** ids of the load balancers of groups (2.4), for the same reason */
+  private rnd7: () => number;
   private clock: number;
 
   constructor(token: string, scenario: string, seed = 20261225) {
@@ -228,7 +240,12 @@ export class Session {
     this.rnd4 = prng(seed + 11);
     this.rnd5 = prng(seed + 13);
     this.rnd6 = prng(seed + 15);
+    this.rnd7 = prng(seed + 17);
     this.clock = Date.parse('2026-12-20T09:00:00Z');
+  }
+
+  uuid7(): string {
+    return uuidFrom(this.rnd7);
   }
 
   uuid6(): string {

@@ -807,8 +807,33 @@ export interface paths {
          * @description Like AWS AttachLoadBalancerTargetGroups: every instance in service of the group becomes a
          *     member of the pool (ovirt-provider-ovn, Octavia API), new instances before they are in
          *     service. 422 when the pool or subnet does not exist.
+         *
+         *     The pools of a load balancer with an operator are only for the engine user who manages it: 403
+         *     with the code managed for others. Its member_users have to name the account of this service
+         *     (422 otherwise).
          */
         post: operations["attach_load_balancer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/groups/{group_id}/load-balancer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Group Balancers
+         * @description The load balancer the service makes for the group (load_balancer), with its address and state,
+         *     and former ones that are being deleted. Its pools are in /groups/{group_id}/load-balancers
+         */
+        get: operations["list_group_balancers"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1333,6 +1358,8 @@ export interface components {
             network_interfaces?: components["schemas"]["NetworkInterface"][];
             /** @description The affinity group of the VMs; a change applies to the running VMs at once. null: none (those of the launch template stay) */
             affinity?: components["schemas"]["GroupAffinity"] | null;
+            /** @description A load balancer the service makes for the group (ovirt-loadbalancing-provider). The group does not wait for it: GET /v2/groups/{group_id}/load-balancer has its address and its state. null: none (pools attached to the group stay) */
+            load_balancer?: components["schemas"]["GroupLoadBalancer"] | null;
             /**
              * Suspended Processes
              * @description The processes that are suspended (suspend-processes)
@@ -1421,6 +1448,58 @@ export interface components {
              */
             instances?: number;
         };
+        /**
+         * GroupBalancer
+         * @description A load balancer the service made for a group
+         */
+        GroupBalancer: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Current
+             * @description False: the group has it no more, it is being deleted
+             */
+            current: boolean;
+            /**
+             * Loadbalancer Id
+             * @description null until the provider has made it
+             */
+            loadbalancer_id?: string | null;
+            /**
+             * Name
+             * @description asg-<group>
+             */
+            name?: string | null;
+            /**
+             * Vip Address
+             * @description Its address in subnet_id
+             */
+            vip_address?: string | null;
+            /**
+             * Vip Port Id
+             * @description Its port at ovirt-provider-ovn, for a floating IP
+             */
+            vip_port_id?: string | null;
+            /**
+             * State
+             * @description Error does not end it: the service goes on trying
+             * @enum {string}
+             */
+            state: "Creating" | "Active" | "Error" | "Deleting";
+            /**
+             * State Reason
+             * @description Why it is not as load_balancer says
+             */
+            state_reason?: string | null;
+            /**
+             * Security Group Id
+             * @description Lets the nodes of an application load balancer in to the VMs: the NICs of the group that have security groups get it too
+             */
+            security_group_id?: string | null;
+        };
         /** GroupCreate */
         GroupCreate: {
             /**
@@ -1503,6 +1582,8 @@ export interface components {
             network_interfaces?: components["schemas"]["NetworkInterface"][];
             /** @description The affinity group of the VMs; a change applies to the running VMs at once. null: none (those of the launch template stay) */
             affinity?: components["schemas"]["GroupAffinity"] | null;
+            /** @description A load balancer the service makes for the group (ovirt-loadbalancing-provider). The group does not wait for it: GET /v2/groups/{group_id}/load-balancer has its address and its state. null: none (pools attached to the group stay) */
+            load_balancer?: components["schemas"]["GroupLoadBalancer"] | null;
             /**
              * Suspended Processes
              * @description Processes suspended from the start, like suspend-processes right after the creation but without a moment in between
@@ -1510,6 +1591,45 @@ export interface components {
             suspended_processes?: components["schemas"]["SuspendProcess"][];
             /** @description For a service that makes the object for itself: only the user of this request may change it */
             operator?: components["schemas"]["OperatorInput"] | null;
+        };
+        /**
+         * GroupLoadBalancer
+         * @description The load balancer the service makes for the group and deletes with it, like "Attach to a new
+         *     load balancer" of AWS. All its traffic goes to the VMs of the group
+         */
+        GroupLoadBalancer: {
+            /**
+             * Type
+             * @description application: HTTP and HTTPS, served by nodes of its own (provider envoy); network: TCP and UDP in OVN. Cannot be changed
+             * @enum {string}
+             */
+            type: "application" | "network";
+            /**
+             * Subnet Id
+             * Format: uuid
+             * @description The subnet of ovirt-provider-ovn the address of the load balancer is in. Cannot be changed
+             */
+            subnet_id: string;
+            /**
+             * Member Subnet Id
+             * @description The subnet of the addresses of the VMs, when it is another one behind the same router
+             */
+            member_subnet_id?: string | null;
+            /** Listeners */
+            listeners: components["schemas"]["LoadBalancerListener"][];
+            /**
+             * Algorithm
+             * @description application: ROUND_ROBIN by default; network: none, by the addresses and ports
+             */
+            algorithm?: ("ROUND_ROBIN" | "LEAST_CONNECTIONS") | null;
+            /** @description null: every VM gets traffic */
+            health_check?: components["schemas"]["LoadBalancerHealthCheck"] | null;
+            /**
+             * Deregistration Delay
+             * @description Seconds a leaving VM takes no new connections before it goes on
+             * @default 300
+             */
+            deregistration_delay?: number;
         };
         /** GroupNotification */
         GroupNotification: {
@@ -1598,6 +1718,8 @@ export interface components {
             network_interfaces?: components["schemas"]["NetworkInterface"][] | null;
             /** @description null: the VMs leave the affinity groups of this setting, and the one the service made is removed */
             affinity?: components["schemas"]["GroupAffinity"] | null;
+            /** @description All of it; its type and subnet_id cannot change. null: the load balancer and its address are deleted once the VMs have left it */
+            load_balancer?: components["schemas"]["GroupLoadBalancer"] | null;
             /** @description The user of this request manages the object from now on; null: nobody does any more. Of a managed one only its user may change this */
             operator?: components["schemas"]["OperatorInput"] | null;
         };
@@ -2418,6 +2540,11 @@ export interface components {
              */
             state: "Added" | "Removing";
             /**
+             * Group Balancer Id
+             * @description Of the load balancer the service makes for the group: it is changed with load_balancer of the group. null: attached to the group
+             */
+            group_balancer_id?: string | null;
+            /**
              * Members
              * @description Members by state (InService, Draining)
              */
@@ -2472,6 +2599,80 @@ export interface components {
         LoadBalancerAttachmentUpdate: {
             /** Deregistration Delay */
             deregistration_delay: number;
+        };
+        /**
+         * LoadBalancerHealthCheck
+         * @description How the load balancer finds VMs that do not answer; it sends them no traffic
+         */
+        LoadBalancerHealthCheck: {
+            /**
+             * Type
+             * @description HTTP: of an application load balancer only
+             * @default TCP
+             * @enum {string}
+             */
+            type?: "TCP" | "HTTP";
+            /**
+             * Path
+             * @description With HTTP; / by default
+             */
+            path?: string | null;
+            /**
+             * Expected Codes
+             * @description With HTTP: 200, 200,204 or 200-299; 200 by default
+             */
+            expected_codes?: string | null;
+            /**
+             * Interval
+             * @description Seconds between two checks of a VM
+             * @default 10
+             */
+            interval?: number;
+            /**
+             * Timeout
+             * @description Seconds; not more than interval
+             * @default 5
+             */
+            timeout?: number;
+            /**
+             * Healthy Threshold
+             * @description Checks that succeed until it gets traffic
+             * @default 3
+             */
+            healthy_threshold?: number;
+            /**
+             * Unhealthy Threshold
+             * @description Checks that fail until it gets none
+             * @default 3
+             */
+            unhealthy_threshold?: number;
+        };
+        /**
+         * LoadBalancerListener
+         * @description A port of the load balancer and the port of the VMs behind it
+         */
+        LoadBalancerListener: {
+            /**
+             * Protocol
+             * @description application: HTTP, or HTTPS, which ends at the load balancer; network: TCP or UDP
+             * @enum {string}
+             */
+            protocol: "HTTP" | "HTTPS" | "TCP" | "UDP";
+            /**
+             * Port
+             * @description The port of the load balancer clients connect to
+             */
+            port: number;
+            /**
+             * Target Port
+             * @description The port of the VMs
+             */
+            target_port: number;
+            /**
+             * Certificate Id
+             * @description With HTTPS: a certificate of ovirt-loadbalancing-provider
+             */
+            certificate_id?: string | null;
         };
         /**
          * LoadBalancerMember
@@ -7277,6 +7478,82 @@ export interface operations {
             };
         };
     };
+    list_group_balancers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupBalancer"][];
+                };
+            };
+            /** @description No token, or the engine does not accept it */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such object */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is outside the schema (detail: the list of problems), or a value is not allowed (detail: the message) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine is not reachable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The engine did not answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     detach_load_balancer: {
         parameters: {
             query?: never;
@@ -7317,6 +7594,15 @@ export interface operations {
             };
             /** @description No such object */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The pool is of the load balancer of the group */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7404,7 +7690,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The pool is being removed */
+            /** @description The pool is being removed, or is of the load balancer of the group */
             409: {
                 headers: {
                     [name: string]: unknown;

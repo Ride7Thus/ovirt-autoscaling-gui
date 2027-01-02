@@ -26,7 +26,11 @@ oVirt WebAdmin UI for [ovirt-autoscaling](https://github.com/Ride7Thus/ovirt-aut
 - Load balancing: pools of the load balancers of ovirt-provider-ovn attached
   to a group (load balancer → listener → pool, member port, subnet,
   deregistration delay), the members of the instances with their operating
-  status; detach drains them first.
+  status; detach drains them first. A load balancer of the group itself:
+  application (HTTP, HTTPS with a certificate; needs
+  ovirt-loadbalancing-provider) or network (TCP, UDP), with its listeners and
+  health check, made with the group or later and deleted with it; its address,
+  state and the last error.
 - Launch templates: what the VMs of a group start with (oVirt template,
   size or instance type, vNIC profiles, placement, cloud-init / ignition /
   sysprep, custom properties, the lifecycle helper that cloud-init installs
