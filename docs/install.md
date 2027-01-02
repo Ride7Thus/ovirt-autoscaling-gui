@@ -1,8 +1,8 @@
 # Installation on the engine host
 
-Requirements: oVirt Engine 4.5 on EL9 (CentOS Stream 9, AlmaLinux, Rocky),
-podman 4.4 or newer **or** docker (20.10 or newer), and ovirt-autoscaling
-2.1 installed and set up on the same host (`ovirt-autoscaling` or its
+Requirements: oVirt Engine 4.5 on EL8, EL9 or EL10 (CentOS Stream, AlmaLinux,
+Rocky), podman 4.4 or newer **or** docker (20.10 or newer), and ovirt-autoscaling
+2.4 installed and set up on the same host (`ovirt-autoscaling` or its
 `-podman`/`-docker` packages, `ovirt-autoscaling-setup db` and `sso`).
 
 ## Packages
@@ -14,7 +14,9 @@ podman 4.4 or newer **or** docker (20.10 or newer), and ovirt-autoscaling
 | `ovirt-autoscaling-ui-image` (x86_64, aarch64) | optional: the container image, loaded into podman or docker |
 
 The `-podman` and `-docker` packages conflict with each other; install the
-one for the container engine of the host.
+one for the container engine of the host. They are built for el8, el9 and el10:
+take the files with the `.el` of the host (the examples are for el9). The
+`-image` package is the same for all of them.
 
 ```sh
 dnf install ./ovirt-autoscaling-ui-plugin-podman-<version>-1.el9.noarch.rpm
@@ -22,7 +24,7 @@ dnf install ./ovirt-autoscaling-ui-plugin-podman-<version>-1.el9.noarch.rpm
 dnf install ./ovirt-autoscaling-ui-plugin-docker-<version>-1.el9.noarch.rpm
 # switching: dnf swap ovirt-autoscaling-ui-plugin-podman ./ovirt-autoscaling-ui-plugin-docker-<version>-1.el9.noarch.rpm
 # the image: from the RPM ...
-dnf install ./ovirt-autoscaling-ui-image-<version>-1.el9.x86_64.rpm
+dnf install ./ovirt-autoscaling-ui-image-<version>-1.x86_64.rpm
 # ... or built or pulled by hand, see "The image" below
 ```
 
@@ -103,7 +105,7 @@ of these ways:
 
 ```sh
 # the -image RPM (podman load / docker load)
-dnf install ./ovirt-autoscaling-ui-image-<version>-1.el9.x86_64.rpm
+dnf install ./ovirt-autoscaling-ui-image-<version>-1.x86_64.rpm
 # built on the host from the sources (tags :<version> and :latest)
 make image ENGINE=podman            # or ENGINE=docker
 # pulled from GitHub Container Registry and tagged with the local name
@@ -163,5 +165,9 @@ the user to be allowed by the auth plugin of the provider.
 ```sh
 make image            # production image ovirt-autoscaling-ui:<version> and :latest
 make image-tar PLATFORM=linux/amd64   # image tarball for the -image RPM
-make rpm              # dist/rpmbuild/RPMS/...: -podman and -docker (the -image RPM too when the tarball exists)
+make rpm              # dist/rpmbuild/el9/RPMS/...: -podman and -docker (the -image RPM too when the tarball exists)
+make rpm EL=8         # the same for el8 (or EL=10), without the -image RPM
 ```
+
+The RPMs are built on AlmaLinux of the same version, the image on AlmaLinux 9
+only.

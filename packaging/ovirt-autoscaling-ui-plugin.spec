@@ -26,7 +26,11 @@ URL:            https://github.com/Ride7Thus/ovirt-autoscaling-gui
 Source0:        %{name}-%{version}.tar.gz
 BuildArch:      noarch
 
+%if 0%{?rhel} == 8
+BuildRequires:  systemd
+%else
 BuildRequires:  systemd-rpm-macros
+%endif
 
 %global common_requires \
 Provides:       %{name} = %{version}-%{release} \
@@ -166,6 +170,14 @@ systemctl enable %{service}.service >/dev/null 2>&1 || :
 %{_unitdir}/%{service}.service
 
 %changelog
+* Sat Jan 02 2027 Ride7Thus <dred924@gmail.com> - 0.9.0-1
+- Groups, instances, launch templates and notification targets that another
+  service, such as Kubernetes, made for itself (needs ovirt-autoscaling 2.4):
+  the lists leave them out until "Show managed" is on, they are read only and
+  their pages lead to that service
+- Dashboard: managed groups are counted apart, their events stay
+- Built for el8, el9 and el10
+
 * Fri Jan 01 2027 Ride7Thus <dred924@gmail.com> - 0.8.1-1
 - Every VM status has its own icon; the question mark is only for an unknown one
 

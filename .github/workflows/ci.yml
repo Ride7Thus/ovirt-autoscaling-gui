@@ -30,21 +30,27 @@ jobs:
             playwright-report/
             test-results/
 
+  # the RPMs of each EL, built on AlmaLinux; the image, of AlmaLinux 9 only, goes with el9
   package:
+    name: package (el${{ matrix.el }})
     runs-on: ubuntu-24.04
     needs: checks
+    strategy:
+      fail-fast: false
+      matrix:
+        el: [8, 9, 10]
     steps:
       - uses: actions/checkout@v4
-      - name: Production image
-        run: make image
       - name: Image tarball (x86_64) for the -image RPM
+        if: matrix.el == 9
         run: make image-tar
       - name: RPMs
-        run: make rpm
+        run: make rpm EL=${{ matrix.el }}
       - uses: actions/upload-artifact@v4
         with:
-          name: rpms
-          path: dist/rpmbuild/RPMS/**/*.rpm
+          name: rpms-el${{ matrix.el }}
+          path: dist/rpmbuild/el*/RPMS/**/*.rpm
+          if-no-files-found: error
 
   # A tag v<version> gets a GitHub release with the RPMs built above and
   # SHA256SUMS. A second run of the same tag replaces the files of the
@@ -66,7 +72,7 @@ jobs:
           fi
       - uses: actions/download-artifact@v4
         with:
-          name: rpms
+          pattern: rpms-el*
           path: artifacts
       - name: Collect release files
         run: |
@@ -83,5 +89,5 @@ jobs:
           else
             IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ovirt-autoscaling-ui:${TAG#v}"
             gh release create "$TAG" release/* --verify-tag --title "$TAG" \
-              --notes "RPMs built by CI for el9. Container image: \`$IMAGE\`."
+              --notes "RPMs built by CI for el8, el9 and el10. Container image: \`$IMAGE\`."
           fi

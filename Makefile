@@ -113,8 +113,11 @@ image-tar: ## Image tarball for the offline -image RPM (PLATFORM=linux/amd64 to 
 		-t $(LOCAL_IMAGE) -f container/Containerfile .
 	$(ENGINE) save -o dist/ovirt-autoscaling-ui-image.tar $(LOCAL_IMAGE)
 
-srpm rpm: ## Build the (s)rpm in an EL9 container
-	./packaging/build-rpm.sh $@ $(VERSION) $(IMAGE)
+# the EL version the RPMs are built for: 8, 9 or 10
+EL ?= 9
+
+srpm rpm: ## Build the (s)rpm for EL=8, 9 (default) or 10 on AlmaLinux
+	./packaging/build-rpm.sh $@ $(VERSION) $(IMAGE) $(EL)
 
 clean: ## Remove build output and the node_modules volume
 	rm -rf dist packages/*/dist test-results playwright-report
