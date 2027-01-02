@@ -873,6 +873,15 @@ export const en = {
   'profile.updated': 'Cluster profile {name} updated',
   'profile.removed': 'Cluster profile {name} removed',
 
+  'managed.show': 'Show managed ({n})',
+  'managed.showHelp': 'Objects that another service, such as Kubernetes, made for itself. Only that service can change or remove them.',
+  'managed.help': 'Managed by {name}, user {user}: read only here.',
+  'managed.title': 'Managed by {name}',
+  'managed.body': '{name} made this for itself and changes it as it needs (user {user}). It is read only here.',
+  'managed.open': 'Open in {name}',
+
+  'dash.managed': 'Managed by other services',
+  'dash.managedAttention': 'Managed groups with problems: {n}',
   'dash.controller': 'Controller',
   'dash.controllerDown': 'The controller is not healthy: groups are not scaled.',
   'dash.belowDesired': '{n} of {desired} in service ({pending} pending)',

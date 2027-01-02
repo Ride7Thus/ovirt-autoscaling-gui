@@ -8,6 +8,7 @@ import type { Group, LaunchTemplate, LaunchTemplateVersion } from '@asg-ui/share
 import { useApi } from '../../app/auth';
 import { keys, useApiMutation, useLaunchTemplate, useLaunchVersions } from '../../app/data';
 import { DEFAULT_VERSION, formatTime, refLabel, resolveRef, sizeSummary } from '../../app/format';
+import { isManaged } from '../../app/managed';
 import { Mono, Muted, NameLink, Tag } from '../../components/Bits';
 import { DetailsPage, Fields } from '../../components/Details';
 import { ConfirmRemove, FormModal } from '../../components/Dialogs';
@@ -157,10 +158,10 @@ export function LaunchTemplateDetails() {
       defaultSort={{ key: 'version', dir: 'desc' }}
       actions={(sel) => (
         <>
-          <Button variant="secondary" onClick={() => setDialog({ kind: 'version', source: sel ?? defaultVersion })} data-testid="action-new-version">
+          <Button variant="secondary" isDisabled={isManaged(x)} onClick={() => setDialog({ kind: 'version', source: sel ?? defaultVersion })} data-testid="action-new-version">
             {sel ? t('lt.newVersionFromN', { n: sel.version_number }) : t('lt.newVersion')}
           </Button>
-          <Button variant="secondary" isDisabled={!sel || sel.version_number === x.default_version} onClick={() => sel && setDialog({ kind: 'default', version: sel })} data-testid="action-set-default">
+          <Button variant="secondary" isDisabled={!sel || sel.version_number === x.default_version || isManaged(x)} onClick={() => sel && setDialog({ kind: 'default', version: sel })} data-testid="action-set-default">
             {t('lt.setDefault')}
           </Button>
           <Button variant="secondary" isDisabled={!sel} onClick={() => sel && setDialog({ kind: 'view', version: sel })} data-testid="action-view">
@@ -174,7 +175,7 @@ export function LaunchTemplateDetails() {
           >
             {t('lt.compare')}
           </Button>
-          <Button variant="secondary" isDisabled={!sel} onClick={() => sel && setDialog({ kind: 'removeVersion', version: sel })} data-testid="action-remove-version">
+          <Button variant="secondary" isDisabled={!sel || isManaged(x)} onClick={() => sel && setDialog({ kind: 'removeVersion', version: sel })} data-testid="action-remove-version">
             {t('common.remove')}
           </Button>
         </>
@@ -235,15 +236,16 @@ export function LaunchTemplateDetails() {
         isLoading={lt.isLoading}
         error={lt.error && (lt.error as { status?: number }).status !== 404 ? lt.error : undefined}
         notFound={!x}
+        operator={x?.operator}
         actions={
           <>
-            <Button variant="secondary" isDisabled={!x} onClick={() => setDialog({ kind: 'edit' })} data-testid="action-edit">
+            <Button variant="secondary" isDisabled={!x || isManaged(x)} onClick={() => setDialog({ kind: 'edit' })} data-testid="action-edit">
               {t('common.edit')}
             </Button>{' '}
-            <Button variant="secondary" isDisabled={!x || !defaultVersion} onClick={() => setDialog({ kind: 'version', source: defaultVersion })} data-testid="action-new-version-header">
+            <Button variant="secondary" isDisabled={!x || !defaultVersion || isManaged(x)} onClick={() => setDialog({ kind: 'version', source: defaultVersion })} data-testid="action-new-version-header">
               {t('lt.newVersion')}
             </Button>{' '}
-            <Button variant="secondary" isDisabled={!x} onClick={() => setDialog({ kind: 'remove' })} data-testid="action-remove">
+            <Button variant="secondary" isDisabled={!x || isManaged(x)} onClick={() => setDialog({ kind: 'remove' })} data-testid="action-remove">
               {t('common.remove')}
             </Button>
           </>

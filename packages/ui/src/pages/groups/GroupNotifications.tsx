@@ -7,6 +7,7 @@ import type { Group, GroupNotification, NotificationEvent } from '@asg-ui/shared
 import { useApi } from '../../app/auth';
 import { indexBy, keys, useApiMutation, useGroupNotifications, useTargets } from '../../app/data';
 import { formatTime } from '../../app/format';
+import { isManaged, usable } from '../../app/managed';
 import { NameLink, Tag } from '../../components/Bits';
 import { ConfirmRemove, FormModal } from '../../components/Dialogs';
 import { Checkbox, FormGroup } from '../../components/Help';
@@ -56,6 +57,7 @@ export function NotificationsTab({ group }: { group: Group }) {
   const { t } = useT();
   const api = useApi();
   const notifications = useGroupNotifications(group.id);
+  const managed = isManaged(group);
   const targets = useTargets();
   const byId = indexBy(targets.data);
   const [dialog, setDialog] = useState<{ kind: 'new' } | { kind: 'edit' | 'remove'; n: GroupNotification } | null>(null);
@@ -103,13 +105,13 @@ export function NotificationsTab({ group }: { group: Group }) {
         defaultSort={{ key: 'target', dir: 'asc' }}
         actions={(sel) => (
           <>
-            <Button variant="secondary" isDisabled={group.marked_for_deletion} onClick={() => setDialog({ kind: 'new' })} data-testid="notification-new">
+            <Button variant="secondary" isDisabled={group.marked_for_deletion || managed} onClick={() => setDialog({ kind: 'new' })} data-testid="notification-new">
               {t('common.new')}
             </Button>
-            <Button variant="secondary" isDisabled={!sel} onClick={() => sel && setDialog({ kind: 'edit', n: sel })} data-testid="notification-edit">
+            <Button variant="secondary" isDisabled={!sel || managed} onClick={() => sel && setDialog({ kind: 'edit', n: sel })} data-testid="notification-edit">
               {t('common.edit')}
             </Button>
-            <Button variant="secondary" isDisabled={!sel} onClick={() => sel && setDialog({ kind: 'remove', n: sel })} data-testid="notification-remove">
+            <Button variant="secondary" isDisabled={!sel || managed} onClick={() => sel && setDialog({ kind: 'remove', n: sel })} data-testid="notification-remove">
               {t('common.remove')}
             </Button>
           </>
@@ -129,7 +131,7 @@ function NotificationDialog({ group, notification, taken, onClose }: { group: Gr
   const api = useApi();
   const targets = useTargets();
   const isNew = !notification;
-  const free = (targets.data ?? []).filter((x) => !taken.includes(x.id));
+  const free = usable(targets.data).filter((x) => !taken.includes(x.id));
   const [target, setTarget] = useState(notification?.notification_target_id ?? '');
   const [events, setEvents] = useState<NotificationEvent[]>(notification?.events ?? EVENTS);
   const toggle = (e: NotificationEvent, on: boolean) => setEvents((xs) => (on ? EVENTS.filter((x) => x === e || xs.includes(x)) : xs.filter((x) => x !== e)));

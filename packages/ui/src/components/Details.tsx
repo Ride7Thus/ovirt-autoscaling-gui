@@ -1,7 +1,9 @@
 import { DescriptionList, DescriptionListDescription, DescriptionListGroup, DescriptionListTerm, PageSection, Tab, TabTitleText, Tabs } from '@patternfly/react-core';
 import type { ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import type { Operator } from '@asg-ui/shared';
 import { useT } from '../i18n';
+import { ManagedNotice } from './Managed';
 import { PageHeader, type Crumb } from './PageHeader';
 import { ErrorAlert, Loading } from './States';
 
@@ -21,6 +23,7 @@ export function DetailsPage({
   isLoading,
   error,
   notFound,
+  operator,
 }: {
   basePath: string;
   title: ReactNode;
@@ -30,6 +33,8 @@ export function DetailsPage({
   isLoading?: boolean;
   error?: unknown;
   notFound?: boolean;
+  /** the service that manages the resource: said above the tabs */
+  operator?: Operator | null;
 }) {
   const { t } = useT();
   const { tab } = useParams();
@@ -50,6 +55,11 @@ export function DetailsPage({
         </PageSection>
       ) : (
         <>
+          {operator && (
+            <PageSection variant="light" padding={{ default: 'noPadding' }} style={{ padding: '12px 20px 4px' }}>
+              <ManagedNotice operator={operator} />
+            </PageSection>
+          )}
           <PageSection variant="light" padding={{ default: 'noPadding' }} style={{ paddingLeft: 20, borderBottom: '1px solid var(--ovirt-border)' }}>
             <Tabs className="asg-tabs" activeKey={active} onSelect={(_e, k) => navigate(`${basePath}/${k}`)} mountOnEnter unmountOnExit data-testid="detail-tabs">
               {tabs.map((x) => (

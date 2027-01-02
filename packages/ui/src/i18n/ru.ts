@@ -860,6 +860,15 @@ export const ru: Partial<Record<MessageKey, string>> = {
   'profile.updated': 'Профиль кластера {name} изменён',
   'profile.removed': 'Профиль кластера {name} удалён',
 
+  'managed.show': 'Показать управляемые ({n})',
+  'managed.showHelp': 'Объекты, которые создал для себя другой сервис, например Kubernetes. Изменить или удалить их может только он.',
+  'managed.help': 'Управляет {name}, пользователь {user}: здесь только просмотр.',
+  'managed.title': 'Управляет {name}',
+  'managed.body': '{name} создаёт и меняет этот объект сам (пользователь {user}). Здесь он доступен только для просмотра.',
+  'managed.open': 'Открыть в {name}',
+
+  'dash.managed': 'Управляют другие сервисы',
+  'dash.managedAttention': 'Управляемых групп с проблемами: {n}',
   'dash.controller': 'Контроллер',
   'dash.controllerDown': 'Контроллер неисправен: группы не масштабируются.',
   'dash.belowDesired': 'в работе {n} из {desired} (запускаются: {pending})',

@@ -1,11 +1,13 @@
 # Production image of the autoscaling UI: the SPA and the BFF (one bundled file).
 # Runs on the engine host as the unit ovirt-autoscaling-ui (podman or docker).
+# It is built on AlmaLinux 9 only, whatever EL the host has.
 
 # ---- build
 # on the platform of the builder: its output (the SPA and the bundled BFF) is plain
-# JavaScript, so an image for another platform (PLATFORM=linux/amd64 on arm64) needs
-# no emulation (the runtime stage runs nothing)
-FROM --platform=$BUILDPLATFORM docker.io/library/node:22-bookworm AS build
+# JavaScript. For another platform (PLATFORM=linux/amd64 on arm64) only the
+# installation of node in the runtime stage is emulated
+FROM --platform=$BUILDPLATFORM quay.io/almalinuxorg/almalinux:9 AS build
+RUN dnf -q -y module enable nodejs:22 && dnf -q -y install nodejs npm && dnf clean all
 WORKDIR /src
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
@@ -20,7 +22,11 @@ ARG APP_VERSION=0.0.0
 RUN npm -w @asg-ui/ui run build && npm -w @asg-ui/bff run build
 
 # ---- runtime
-FROM registry.access.redhat.com/ubi9/nodejs-22-minimal:latest
+FROM quay.io/almalinuxorg/9-minimal:9
+# curl of the health check: curl-minimal, already in the image
+RUN microdnf -y module enable nodejs:22 \
+ && microdnf -y install --nodocs --setopt=install_weak_deps=0 nodejs \
+ && microdnf clean all
 ARG APP_VERSION=0.0.0
 # commit (-dirty with uncommitted changes) and UTC build date, shown in Service info
 ARG APP_COMMIT=unknown

@@ -9,6 +9,7 @@
 import type { Activity, Group, Instance, InstanceMetadata, LifecycleAction, LifecycleHook, NotificationTarget, Transition } from '@asg-ui/shared';
 import type { Handler } from './autoscaling';
 import { drainForDetach } from './balancing';
+import { managedFilter } from './managed';
 import { HttpError, notFound, type Session } from './state';
 
 const ok = (body: unknown, status = 200) => ({ status, body });
@@ -87,6 +88,7 @@ export function addTarget(s: Session, body: Record<string, any>): NotificationTa
     type: body.type,
     ...Object.fromEntries(TARGET_FIELDS.map((k) => [k, body[k] ?? null])),
     verify_tls: body.verify_tls ?? true,
+    operator: body.operator ?? null,
     id: s.uuid2(),
     secret_set: false,
     used_by: [],
@@ -357,7 +359,7 @@ export const lifecycleHandlers: Record<string, Handler> = {
   },
 
   // ---- notification targets
-  list_notification_targets: (s) => ok([...s.targets.values()].map((t) => targetOut(s, t))),
+  list_notification_targets: (s, r) => ok([...s.targets.values()].filter(managedFilter(r.query, (t) => t)).map((t) => targetOut(s, t))),
   create_notification_target: (s, r) => ok(targetOut(s, addTarget(s, r.body)), 201),
   get_notification_target: (s, r) => ok(targetOut(s, target(s, r.params.target_id))),
   update_notification_target: (s, r) => {
@@ -365,7 +367,7 @@ export const lifecycleHandlers: Record<string, Handler> = {
     const b = r.body as Record<string, any>;
     if (b.name && b.name !== t.name && [...s.targets.values()].some((x) => x.name === b.name)) throw new HttpError(409, `A notification target named ${b.name} exists`);
     const { secret, ...fields } = b;
-    const next = { ...t, ...Object.fromEntries(Object.entries(fields).filter(([k, v]) => v !== null || (TARGET_FIELDS as readonly string[]).includes(k))) };
+    const next = { ...t, ...Object.fromEntries(Object.entries(fields).filter(([k, v]) => v !== null || k === 'operator' || (TARGET_FIELDS as readonly string[]).includes(k))) };
     checkTarget(next);
     Object.assign(t, next, { updated_at: s.now() });
     if (secret === '') s.secrets.delete(t.id);

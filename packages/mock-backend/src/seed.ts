@@ -17,6 +17,9 @@
 //   admin-user  default with the service working in the engine as admin@internal
 //   affinity    default and k8s-masters: a hard "on different hosts" rule in a cluster of one
 //            host, so its second VM waits for a host
+//   managed  default and what other services made for themselves: two groups of a Kubernetes
+//            cluster (one below its desired capacity) with their launch template and
+//            notification target, and the group of a load balancer
 import {
   instanceName,
   type ClusterProfile,
@@ -28,6 +31,7 @@ import {
   type LaunchTemplateData,
   type LifecycleHook,
   type NotificationTarget,
+  type Operator,
   type Policy,
 } from '@asg-ui/shared';
 import { reconcileAffinity } from './affinity';
@@ -37,7 +41,7 @@ import { addActivity, addTarget, LAUNCHING, startAction, TERMINATING } from './l
 import { reconcileNetworks } from './networks';
 import type { EngineTemplateRec, EngineVmRec, Session } from './state';
 
-export const SCENARIOS = ['default', 'empty', 'dwh', 'standby', 'admin-user', 'affinity'] as const;
+export const SCENARIOS = ['default', 'empty', 'dwh', 'standby', 'admin-user', 'affinity', 'managed'] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
 type TemplateExtra = Pick<EngineTemplateRec, 'os' | 'diskGb' | 'init'>;
@@ -610,6 +614,86 @@ export function seed(s: Session, scenario: string) {
   refreshSeed(s, webGroup, batch);
   networksSeed(s, webGroup);
   if (scenario === 'affinity') affinitySeed(s, k8sLt, small);
+  if (scenario === 'managed') managedSeed(s, { node: k8s2, lb: web }, large);
+}
+
+/** 2.4: groups, launch templates and a notification target with an operator. Only in the scenario managed. */
+function managedSeed(s: Session, templates: { node: string; lb: string }, profileId: string) {
+  const id = () => s.uuid6();
+  const kubernetes: Operator = {
+    name: 'Kubernetes',
+    url: '/ovirt-k8s-service-ui/#/clusters/prod',
+    webadmin_place: 'kubernetes',
+    user_id: id(),
+    user_name: 'ovirt-k8s-service@internal-authz',
+  };
+  // a UI on another host: it opens in a new tab
+  const balancing: Operator = {
+    name: 'Load Balancing',
+    url: 'https://balancing.example.com/#/load-balancers/shop',
+    webadmin_place: null,
+    user_id: id(),
+    user_name: 'ovirt-loadbalancing@internal-authz',
+  };
+  const launch = (name: string, description: string, template_id: string, operator: Operator) =>
+    Object.assign(addLaunchTemplate(s, name, description, { template_id }, '2026-12-20T09:00:00Z'), { operator });
+  const nodeLt = launch('ovks-prod', 'Nodes of the cluster prod', templates.node, kubernetes);
+  const lbLt = launch('alb-shop', 'VMs of the load balancer shop', templates.lb, balancing);
+  const target = addTarget(s, { name: 'ovks-prod', type: 'webhook', url: 'https://ovirt-engine.test/ovirt-k8s-service/hooks/prod', secret: 'hmac-key', operator: kubernetes });
+  const add = (name: string, desired: number, lt: LaunchTemplate, operator: Operator) =>
+    group(
+      s,
+      {
+        name,
+        launch_template_id: lt.id,
+        launch_template_version: '$Default',
+        cluster_configuration_profile_id: profileId,
+        min_size: 1,
+        max_size: 5,
+        desired_capacity: desired,
+        naming_template: name,
+        scaling_mode: 'manual',
+        operator,
+      },
+      { id: id(), at: '2026-12-20T09:05:00Z' },
+    );
+  const masters = add('ovks-prod-masters', 3, nodeLt, kubernetes);
+  const nodes = add('ovks-prod-nodes', 3, nodeLt, kubernetes);
+  const alb = add('alb-shop', 2, lbLt, balancing);
+  const hosts = ['host-01', 'host-02', 'host-03'];
+  const launched = [masters, masters, masters, nodes, nodes, alb, alb].map((g, i) => instance(s, g, 1, 'in-service', g === alb ? 'Production' : 'Staging', hosts[i % 3], id));
+  const failed = instance(s, nodes, 1, 'failed', 'Staging', undefined, id);
+  for (const i of [...launched, failed]) {
+    addActivity(s, s.groups.get(i.autoscaling_group_id!)!, {
+      activity: 'launch',
+      instance_id: i.instance_id,
+      description: `Launching a new VM: ${s.vms.get(i.instance_id)!.name}`,
+      cause: 'The desired capacity was raised',
+      status: i === failed ? 'Failed' : 'Successful',
+      status_message: i === failed ? 'The VM got no IP address within 600 s' : null,
+    }, i.created_at);
+  }
+  const at = s.now();
+  const hook: LifecycleHook = {
+    name: 'drain-node',
+    transition: TERMINATING,
+    default_result: 'CONTINUE',
+    heartbeat_timeout: 900,
+    notification_target_id: target.id,
+    notification_metadata: null,
+    id: id(),
+    autoscaling_group_id: nodes.id,
+    created_at: at,
+    updated_at: at,
+  };
+  s.hooks.set(hook.id, hook);
+  s.groupNotifications.set(`${nodes.id}/${target.id}`, {
+    autoscaling_group_id: nodes.id,
+    notification_target_id: target.id,
+    events: [LAUNCH, TERMINATE],
+    created_at: at,
+    updated_at: at,
+  });
 }
 
 /** How the engine refuses to start a VM for which a hard affinity rule leaves no host. */

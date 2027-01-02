@@ -16,7 +16,8 @@
 
 Name:           ovirt-autoscaling-ui-image
 Version:        %{ui_version}
-Release:        1%{?dist}
+# one package for every EL: the image is the same
+Release:        1
 Summary:        Container image of the oVirt Autoscaling UI, for hosts without registry access
 License:        GPLv2
 URL:            https://github.com/Ride7Thus/ovirt-autoscaling-gui
@@ -63,6 +64,10 @@ fi
 %{_datadir}/%{service}/image.tar
 
 %changelog
+* Sat Jan 02 2027 Ride7Thus <dred924@gmail.com> - 0.9.0-1
+- Image of ovirt-autoscaling-ui 0.9.0: what other services manage; built on
+  AlmaLinux 9, one package for el8, el9 and el10
+
 * Fri Jan 01 2027 Ride7Thus <dred924@gmail.com> - 0.8.1-1
 - Image of ovirt-autoscaling-ui 0.8.1: icons of the VM statuses
 

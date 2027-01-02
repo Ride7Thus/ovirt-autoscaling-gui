@@ -8,6 +8,7 @@ import { errorMessage, lifecycleState, type Group, type Instance } from '@asg-ui
 import { useCapabilities } from '../app/capabilities';
 import { indexBy, nameOf, useAllActivities, useGroups, useInfo, useInstances, useVms } from '../app/data';
 import { formatTime } from '../app/format';
+import { isManaged } from '../app/managed';
 import { Capacity, ModeLabel, Muted, NameLink, UpDown } from '../components/Bits';
 import { NamedText } from '../components/External';
 import { PageHeader } from '../components/PageHeader';
@@ -74,6 +75,16 @@ function LiveEvents({ groups, instances }: { groups: Map<string, Group>; instanc
   );
 }
 
+/** A managed group with any of the problems the list names for the other groups. */
+function needsAttention(g: Group, instances: Instance[]): boolean {
+  const own = instances.filter((i) => i.autoscaling_group_id === g.id);
+  return (
+    g.marked_for_deletion ||
+    countByState(own, g.id).InService < g.desired_capacity ||
+    own.some((i) => lifecycleState(i) === 'Failed' || i.placement_reason || i.health_status === 'Unhealthy')
+  );
+}
+
 export function Dashboard() {
   const { t } = useT();
   const groups = useGroups();
@@ -83,8 +94,11 @@ export function Dashboard() {
   const caps = useCapabilities();
   const byGroup = indexBy(groups.data);
 
-  const gs = groups.data ?? [];
-  const all = instances.data ?? [];
+  // what other services manage is their business: counted apart, only the live events show it
+  const managed = (groups.data ?? []).filter(isManaged);
+  const gs = (groups.data ?? []).filter((g) => !isManaged(g));
+  const all = (instances.data ?? []).filter((i) => !isManaged(byGroup.get(i.autoscaling_group_id ?? '')));
+  const managedTroubled = managed.filter((g) => needsAttention(g, instances.data ?? [])).length;
   const counts = countByState(all);
   const live = gs.filter((g) => !g.marked_for_deletion);
   const desired = live.reduce((a, g) => a + g.desired_capacity, 0);
@@ -126,6 +140,7 @@ export function Dashboard() {
         <NameLink to={`/groups/${g.id}`}>{g.name}</NameLink>: {t('dash.deleting', { n: all.filter((i) => i.autoscaling_group_id === g.id).length })}
       </>,
     );
+  if (managedTroubled) attention.push(<span data-testid="attention-managed">{t('dash.managedAttention', { n: managedTroubled })}</span>);
 
   const error = groups.error ?? instances.error;
   return (
@@ -148,6 +163,11 @@ export function Dashboard() {
                   <span>
                     {t('group.deleting')}: <b>{gs.length - live.length}</b>
                   </span>
+                  {managed.length > 0 && (
+                    <span data-testid="tile-groups-managed">
+                      {t('dash.managed')}: <b>{managed.length}</b>
+                    </span>
+                  )}
                 </Tile>
                 <Tile title={t('nav.instances')} to="/instances" value={all.length} testId="tile-instances">
                   <span>
@@ -208,7 +228,7 @@ export function Dashboard() {
                   <ResourceList
                     id="dash-groups"
                     compact
-                    rows={groups.data}
+                    rows={groups.data && gs}
                     rowId={(g) => g.id}
                     isLoading={groups.isLoading}
                     emptyTitle={t('group.empty')}
@@ -250,7 +270,7 @@ export function Dashboard() {
                   )}
                 </CardBody>
               </Card>
-              <LiveEvents groups={byGroup} instances={all} />
+              <LiveEvents groups={byGroup} instances={instances.data ?? []} />
               {caps.data && (
                 <div className="asg-app-version asg-muted" data-testid="app-version">
                   {t('service.uiVersion', { version: caps.data.version, commit: caps.data.build.commit, date: formatTime(caps.data.build.date) })}

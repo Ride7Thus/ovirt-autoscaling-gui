@@ -4,6 +4,7 @@ import { Route, Routes, useParams } from 'react-router-dom';
 import type { Instance } from '@asg-ui/shared';
 import { indexBy, nameOf, useGroups, useInstance, useInstances, useLaunchTemplates, useVms } from '../../app/data';
 import { formatTime } from '../../app/format';
+import { isManaged } from '../../app/managed';
 import { InstanceState, Mono, Muted, NameLink, Tag, TerminationCountdown, UnhealthyLabel, VmStatus } from '../../components/Bits';
 import { InstanceAffinity } from '../groups/GroupAffinity';
 import { InstanceProfiles } from '../groups/GroupNetworks';
@@ -56,6 +57,7 @@ function InstancesList() {
             instances.refetch();
             ctx.vmsQuery.refetch();
           }}
+          managed={(i) => isManaged(ctx.groups.get(i.autoscaling_group_id ?? ''))}
           searchText={(i) => instanceSearchText(i, ctx, t)}
           emptyTitle={t('instance.empty')}
           emptyBody={t('instance.emptyBody')}
@@ -151,6 +153,7 @@ function InstanceDetails() {
         isLoading={instance.isLoading}
         error={instance.error && (instance.error as { status?: number }).status !== 404 ? instance.error : undefined}
         notFound={!i}
+        operator={group?.operator}
         actions={
           i && (
             <span className="asg-actions">
@@ -162,7 +165,7 @@ function InstanceDetails() {
           i
             ? [
                 { key: 'general', title: t('common.general'), content: general },
-                { key: 'lifecycle-actions', title: t('instance.tabActions'), content: <InstanceActionsTab instance={i} name={name} /> },
+                { key: 'lifecycle-actions', title: t('instance.tabActions'), content: <InstanceActionsTab instance={i} name={name} managed={isManaged(group)} /> },
                 ...(i.autoscaling_group_id ? [{ key: 'load-balancing', title: t('group.tabLoadBalancing'), content: <InstanceMembersTab instance={i} /> }] : []),
               ]
             : []

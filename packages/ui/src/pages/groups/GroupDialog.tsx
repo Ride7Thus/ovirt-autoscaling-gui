@@ -11,6 +11,7 @@ import { instanceName, type EngineItem, type Group, type GroupCreate, type Group
 import { useApi } from '../../app/auth';
 import { keys, useApiMutation, useCatalog, useGroups, useLaunchTemplates, useLaunchVersions, useProfiles, useProviderCatalog, useRefreshes } from '../../app/data';
 import { DAY, DEFAULT_VERSION, isRefreshActive, LATEST_VERSION, profileLabel } from '../../app/format';
+import { usable } from '../../app/managed';
 import { FormModal } from '../../components/Dialogs';
 import { CheckList, EngineSelect } from '../../components/EngineFields';
 import { Checkbox, FormGroup, Radio } from '../../components/Help';
@@ -277,7 +278,8 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
     },
   );
 
-  const noTemplates = launchTemplates.data?.length === 0;
+  const templates = usable(launchTemplates.data, group?.launch_template_id);
+  const noTemplates = !!launchTemplates.data && templates.length === 0;
 
   return (
     <FormModal
@@ -306,7 +308,7 @@ export function GroupDialog({ group, onClose, onCreated }: { group?: Group; onCl
           isDisabled={refreshing}
         >
           <FormSelectOption value="" label={launchTemplates.isLoading ? t('common.loading') : noTemplates ? t('group.noLaunchTemplates') : t('group.chooseLaunchTemplate')} isPlaceholder isDisabled />
-          {(launchTemplates.data ?? []).map((x) => (
+          {templates.map((x) => (
             <FormSelectOption key={x.id} value={x.id} label={x.description ? `${x.name} — ${x.description}` : x.name} />
           ))}
         </FormSelect>

@@ -38,7 +38,7 @@ make e2e                        # Playwright against the mock backend, compared 
 make e2e-browsers               # @browsers tests in Firefox and WebKit
 make screenshots                # re-take screenshots/ and rebuild screenshots/index.html
 make coverage                   # every operationId of the contract used by e2e
-make rpm                        # RPMs in a CentOS Stream 9 container
+make rpm EL=9                   # RPMs for el8, el9 or el10 in an AlmaLinux container
 ```
 
 ## Tests and screenshots
@@ -71,6 +71,8 @@ make rpm                        # RPMs in a CentOS Stream 9 container
   `ovirt-autoscaling-ui-plugin-podman` (quadlet file) and
   `ovirt-autoscaling-ui-plugin-docker` (systemd unit running `docker run`).
 - `ovirt-autoscaling-ui-image` (arch): image tarball, loaded into podman or docker.
+- RPMs are built for el8, el9 and el10; the image on AlmaLinux 9 only, so there
+  is one `-image` RPM without the dist tag.
 - Ports: BFF 127.0.0.1:8097, the backend API 127.0.0.1:8098.
 
 ## UI conventions
@@ -80,5 +82,9 @@ make rpm                        # RPMs in a CentOS Stream 9 container
 - Every user-visible text goes through `useT()` with keys in
   `packages/ui/src/i18n/en.ts`, plus a Russian translation in `ru.ts`
   (a `Partial`: typecheck does not catch a missing key, compare the keys).
+- What has an `operator` (another service made it) is read only: every button
+  that changes a group, launch template, target or instance is disabled with
+  `isManaged()` of `app/managed.tsx`, lists hide it (`managed` of
+  `ResourceList`), selects offer only `usable()` ones.
 - Instance states use the AWS names (InService, Pending, Terminating,
   Standby, Failed, ...), untranslated.

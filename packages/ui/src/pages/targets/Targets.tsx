@@ -11,9 +11,11 @@ import type { NotificationTarget, NotificationTargetCreate, NotificationTargetUp
 import { useApi } from '../../app/auth';
 import { keys, useApiMutation, useTargets } from '../../app/data';
 import { formatTime } from '../../app/format';
+import { isManaged } from '../../app/managed';
 import { Mono, Muted, Tag } from '../../components/Bits';
 import { ConfirmRemove, FormModal } from '../../components/Dialogs';
 import { Checkbox, FormGroup } from '../../components/Help';
+import { ManagedLabel } from '../../components/Managed';
 import { useNotify } from '../../components/Notifications';
 import { PageHeader } from '../../components/PageHeader';
 import { ResourceList, type Column } from '../../components/ResourceList';
@@ -62,7 +64,7 @@ export function Targets() {
   };
 
   const columns: Column<NotificationTarget>[] = [
-    { key: 'name', title: t('common.name'), render: (x) => <b>{x.name}</b>, sort: (x) => x.name, nowrap: true },
+    { key: 'name', title: t('common.name'), render: (x) => [<b key="name">{x.name}</b>, <ManagedLabel key="managed" operator={x.operator} />], sort: (x) => x.name, nowrap: true },
     { key: 'type', title: t('target.type'), render: (x) => <Tag color="blue">{targetTypeLabel(x.type, t)}</Tag>, sort: (x) => x.type, nowrap: true },
     { key: 'destination', title: t('target.destination'), render: (x) => <Mono>{destination(x)}</Mono>, sort: (x) => destination(x) },
     { key: 'secret', title: t('target.secret'), render: (x) => (x.secret_set ? t('target.secretStored') : <Muted>—</Muted>), sort: (x) => (x.secret_set ? 1 : 0), nowrap: true },
@@ -97,7 +99,8 @@ export function Targets() {
           error={targets.error}
           onRetry={() => targets.refetch()}
           onRefresh={() => targets.refetch()}
-          searchText={(x) => `${x.name} ${x.type} ${destination(x)} ${(x.used_by ?? []).join(' ')}`}
+          managed={isManaged}
+          searchText={(x) => `${x.name} ${x.type} ${x.operator?.name ?? ''} ${destination(x)} ${(x.used_by ?? []).join(' ')}`}
           emptyTitle={t('target.empty')}
           emptyBody={t('target.emptyBody')}
           defaultSort={{ key: 'name', dir: 'asc' }}
@@ -106,13 +109,13 @@ export function Targets() {
               <Button variant="secondary" onClick={() => setDialog({ kind: 'new' })} data-testid="action-new">
                 {t('common.new')}
               </Button>
-              <Button variant="secondary" isDisabled={!sel} onClick={() => sel && setDialog({ kind: 'edit', target: sel })} data-testid="action-edit">
+              <Button variant="secondary" isDisabled={!sel || isManaged(sel)} onClick={() => sel && setDialog({ kind: 'edit', target: sel })} data-testid="action-edit">
                 {t('common.edit')}
               </Button>
-              <Button variant="secondary" isDisabled={!sel} onClick={() => sel && setDialog({ kind: 'remove', target: sel })} data-testid="action-remove">
+              <Button variant="secondary" isDisabled={!sel || isManaged(sel)} onClick={() => sel && setDialog({ kind: 'remove', target: sel })} data-testid="action-remove">
                 {t('common.remove')}
               </Button>
-              <Button variant="secondary" isDisabled={!sel || !!testing} isLoading={!!sel && testing === sel.id} onClick={() => sel && test(sel)} data-testid="action-test">
+              <Button variant="secondary" isDisabled={!sel || !!testing || isManaged(sel)} isLoading={!!sel && testing === sel.id} onClick={() => sel && test(sel)} data-testid="action-test">
                 {t('target.test')}
               </Button>
             </>

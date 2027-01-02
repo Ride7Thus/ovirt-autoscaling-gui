@@ -9,6 +9,7 @@ import { useState } from 'react';
 import type { Group, LifecycleHook, LifecycleResult, Transition } from '@asg-ui/shared';
 import { useApi } from '../../app/auth';
 import { indexBy, keys, useApiMutation, useHooks, useTargets } from '../../app/data';
+import { isManaged, usable } from '../../app/managed';
 import { Muted, NameLink, Tag } from '../../components/Bits';
 import { ConfirmRemove, FormModal } from '../../components/Dialogs';
 import { FormGroup, Radio } from '../../components/Help';
@@ -34,6 +35,7 @@ export function HooksTab({ group }: { group: Group }) {
   const { t } = useT();
   const api = useApi();
   const hooks = useHooks(group.id);
+  const managed = isManaged(group);
   const targets = useTargets();
   const byId = indexBy(targets.data);
   const [dialog, setDialog] = useState<{ kind: 'new' } | { kind: 'edit' | 'remove'; hook: LifecycleHook } | null>(null);
@@ -88,13 +90,13 @@ export function HooksTab({ group }: { group: Group }) {
         defaultSort={{ key: 'transition', dir: 'asc' }}
         actions={(sel) => (
           <>
-            <Button variant="secondary" isDisabled={group.marked_for_deletion} onClick={() => setDialog({ kind: 'new' })} data-testid="hook-new">
+            <Button variant="secondary" isDisabled={group.marked_for_deletion || managed} onClick={() => setDialog({ kind: 'new' })} data-testid="hook-new">
               {t('common.new')}
             </Button>
-            <Button variant="secondary" isDisabled={!sel} onClick={() => sel && setDialog({ kind: 'edit', hook: sel })} data-testid="hook-edit">
+            <Button variant="secondary" isDisabled={!sel || managed} onClick={() => sel && setDialog({ kind: 'edit', hook: sel })} data-testid="hook-edit">
               {t('common.edit')}
             </Button>
-            <Button variant="secondary" isDisabled={!sel} onClick={() => sel && setDialog({ kind: 'remove', hook: sel })} data-testid="hook-remove">
+            <Button variant="secondary" isDisabled={!sel || managed} onClick={() => sel && setDialog({ kind: 'remove', hook: sel })} data-testid="hook-remove">
               {t('common.remove')}
             </Button>
           </>
@@ -180,7 +182,7 @@ function HookDialog({ group, hook, onClose }: { group: Group; hook?: LifecycleHo
         <Narrow width={420}>
           <FormSelect id="hook-target" value={target} onChange={(_e, v) => setTarget(v)}>
             <FormSelectOption value="" label={t('hook.noTarget')} />
-            {(targets.data ?? []).map((x) => (
+            {usable(targets.data, hook?.notification_target_id).map((x) => (
               <FormSelectOption key={x.id} value={x.id} label={`${x.name} (${targetTypeLabel(x.type, t)})`} />
             ))}
           </FormSelect>

@@ -173,8 +173,9 @@
       plugin.handlers.MessageReceived(ev.data, ev.source);
     });
 
-    // the place of the plugin of ovirt-provider-ovn, and WebAdmin's own ones by their history token
+    // the places of the plugins of ovirt-provider-ovn and ovirt-k8s-service, and WebAdmin's own ones by their history token
     places.ovn = { url: '/ovirt-provider-ovn-ui/', label: 'OVN', primary: 'network' };
+    places.kubernetes = { url: '/ovirt-k8s-service-ui/', label: 'Kubernetes', primary: 'compute' };
     window.addEventListener('hashchange', function () {
       var token = decodeURIComponent(location.hash.slice(1));
       if (!showPlace(token)) showBuiltin(token, token);

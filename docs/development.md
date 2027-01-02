@@ -72,8 +72,8 @@ e2e run on a fixed clock (`NOW` of `tests/e2e/helpers/fixtures.ts`): the
 termination notice of the seed then counts down from 1:35; the mock itself
 uses real time for what it creates. Each test gets its own session
 (`POST /__mock/sessions` with a scenario: `default`, `empty`, `dwh`,
-`standby`, `admin-user`, or `affinity` with a VM that waits for a host);
-faults are injected per operation (`asg:<operationId>`,
+`standby`, `admin-user`, `affinity` with a VM that waits for a host, or
+`managed` with the groups of other services); faults are injected per operation (`asg:<operationId>`,
 `engine:listVms`, `engine:listTemplates`, `engine:listClusters`,
 `engine:listHosts`, `engine:listInstanceTypes`, `engine:listNetworks`,
 `engine:listVnicProfiles`, `engine:listCpuProfiles`,
@@ -90,15 +90,16 @@ When the service changes, change the mock too.
 ```sh
 make image                       # ovirt-autoscaling-ui:<version> and :latest
 make image-tar PLATFORM=linux/amd64
-make rpm                         # dist/rpmbuild/RPMS
+make rpm                         # dist/rpmbuild/el9/RPMS, with the -image RPM
+make rpm EL=8                    # dist/rpmbuild/el8/RPMS (or EL=10)
 ```
 
 CI (`.github/workflows`):
 
 | Workflow | What |
 |---|---|
-| `ci.yml` | checks, the image and the RPMs; for a tag `v<version>` also the GitHub release with the RPMs and `SHA256SUMS` |
-| `image.yml` | publishes the image to `ghcr.io/ride7thus/ovirt-autoscaling-ui` (amd64, arm64); pull requests only build it |
+| `ci.yml` | checks, the RPMs for el8, el9 and el10 and the image (AlmaLinux 9); for a tag `v<version>` also the GitHub release with the RPMs and `SHA256SUMS` |
+| `image.yml` | publishes the image to `ghcr.io/ride7thus/ovirt-autoscaling-ui` (amd64, arm64); not for pull requests |
 
 The image workflow runs on a push of the tag `v<version>` (tags
 `<version>`, `<major>.<minor>`, `latest`; the tag must match the version

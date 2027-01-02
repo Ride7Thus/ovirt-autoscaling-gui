@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type { ComparisonOperator, Group, MetricName, Policy } from '@asg-ui/shared';
 import { useApi } from '../../app/auth';
 import { keys, useApiMutation, useInfo, usePolicies } from '../../app/data';
+import { isManaged } from '../../app/managed';
 import { Tag } from '../../components/Bits';
 import { ConfirmRemove, FormModal } from '../../components/Dialogs';
 import { FormGroup } from '../../components/Help';
@@ -31,6 +32,7 @@ export function PoliciesTab({ group }: { group: Group }) {
   const { t } = useT();
   const api = useApi();
   const policies = usePolicies(group.id);
+  const managed = isManaged(group);
   const [dialog, setDialog] = useState<{ kind: 'new' } | { kind: 'edit' | 'remove'; policy: Policy } | null>(null);
   const remove = useApiMutation(
     async (p: Policy) => {
@@ -76,13 +78,13 @@ export function PoliciesTab({ group }: { group: Group }) {
           defaultSort={{ key: 'action', dir: 'asc' }}
           actions={(sel) => (
             <>
-              <Button variant="secondary" isDisabled={group.marked_for_deletion} onClick={() => setDialog({ kind: 'new' })} data-testid="policy-new">
+              <Button variant="secondary" isDisabled={group.marked_for_deletion || managed} onClick={() => setDialog({ kind: 'new' })} data-testid="policy-new">
                 {t('common.new')}
               </Button>
-              <Button variant="secondary" isDisabled={!sel} onClick={() => sel && setDialog({ kind: 'edit', policy: sel })} data-testid="policy-edit">
+              <Button variant="secondary" isDisabled={!sel || managed} onClick={() => sel && setDialog({ kind: 'edit', policy: sel })} data-testid="policy-edit">
                 {t('common.edit')}
               </Button>
-              <Button variant="secondary" isDisabled={!sel} onClick={() => sel && setDialog({ kind: 'remove', policy: sel })} data-testid="policy-remove">
+              <Button variant="secondary" isDisabled={!sel || managed} onClick={() => sel && setDialog({ kind: 'remove', policy: sel })} data-testid="policy-remove">
                 {t('common.remove')}
               </Button>
             </>

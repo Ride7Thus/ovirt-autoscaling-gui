@@ -5,6 +5,7 @@ import { nameOf } from '../../app/data';
 import { formatTime, resolveRef } from '../../app/format';
 import { InstanceState, Muted, NameLink, Tag, VmStatus } from '../../components/Bits';
 import { ExternalLink, OpenVm, target } from '../../components/External';
+import { ManagedLabel } from '../../components/Managed';
 import type { Column } from '../../components/ResourceList';
 import { useT, type T } from '../../i18n';
 import type { MessageKey } from '../../i18n/en';
@@ -126,7 +127,14 @@ export function instanceColumns(ctx: InstanceCtx, t: T, which: ('state' | 'name'
       title: t('instance.group'),
       render: (i) => {
         const g = i.autoscaling_group_id ? ctx.groups.get(i.autoscaling_group_id) : undefined;
-        return g ? <NameLink to={`/groups/${g.id}`}>{g.name}</NameLink> : <Muted>{t('instance.noGroup')}</Muted>;
+        return g ? (
+          <>
+            <NameLink to={`/groups/${g.id}`}>{g.name}</NameLink>
+            <ManagedLabel operator={g.operator} />
+          </>
+        ) : (
+          <Muted>{t('instance.noGroup')}</Muted>
+        );
       },
       sort: (i) => (i.autoscaling_group_id ? ctx.groups.get(i.autoscaling_group_id)?.name : null),
     },

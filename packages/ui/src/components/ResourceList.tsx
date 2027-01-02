@@ -10,8 +10,10 @@ import { Button, EmptyState, EmptyStateBody, EmptyStateHeader, EmptyStateIcon, S
 import { ArrowsAltVIcon, LongArrowAltDownIcon, LongArrowAltUpIcon, SearchIcon, SyncAltIcon } from '@patternfly/react-icons';
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import { useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useShowManaged } from '../app/managed';
 import { useAutoRefresh } from '../app/refresh';
 import { useT } from '../i18n';
+import { Help } from './Help';
 import { ErrorAlert, Loading } from './States';
 
 export interface Column<T> {
@@ -44,6 +46,8 @@ export interface ResourceListProps<T> {
   defaultSort?: { key: string; dir: 'asc' | 'desc' };
   /** Hide the toolbar's auto refresh switch (sub-tables in details). */
   compact?: boolean;
+  /** What another service manages: left out until "Show managed" is on. */
+  managed?: (row: T) => boolean;
 }
 
 const WIDTHS_KEY = 'asg-ui.columns.';
@@ -82,12 +86,15 @@ function cmp(a: unknown, b: unknown): number {
 export function ResourceList<T>(props: ResourceListProps<T>) {
   const { t } = useT();
   const auto = useAutoRefresh();
+  const showManaged = useShowManaged();
+  const managedCount = props.managed ? (props.rows ?? []).filter(props.managed).length : 0;
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState(props.defaultSort ?? { key: props.columns[0].key, dir: 'asc' as const });
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const rows = useMemo(() => {
     let r = props.rows ?? [];
+    if (props.managed && !showManaged.show) r = r.filter((row) => !props.managed!(row));
     const q = search.trim().toLowerCase();
     if (q && props.searchText) r = r.filter((row) => props.searchText!(row).toLowerCase().includes(q));
     const col = props.columns.find((c) => c.key === sort.key);
@@ -96,7 +103,7 @@ export function ResourceList<T>(props: ResourceListProps<T>) {
       r = [...r].sort((a, b) => cmp(s(a), s(b)) * (sort.dir === 'asc' ? 1 : -1));
     }
     return r;
-  }, [props.rows, props.searchText, props.columns, search, sort]);
+  }, [props.rows, props.searchText, props.columns, props.managed, showManaged.show, search, sort]);
 
   const selected = rows.find((r) => props.rowId(r) === selectedId);
 
@@ -198,6 +205,14 @@ export function ResourceList<T>(props: ResourceListProps<T>) {
           )}
           {props.actions && <ToolbarGroup variant="button-group">{props.actions(selected)}</ToolbarGroup>}
           <ToolbarGroup align={{ default: 'alignRight' }} variant="icon-button-group">
+            {managedCount > 0 && (
+              <ToolbarItem alignSelf="center">
+                <div className="asg-choice" style={{ marginRight: 12 }}>
+                  <Switch id={`managed-${props.id}`} label={t('managed.show', { n: managedCount })} isChecked={showManaged.show} onChange={(_e, v) => showManaged.setShow(v)} isReversed />
+                  <Help id="managed">{t('managed.showHelp')}</Help>
+                </div>
+              </ToolbarItem>
+            )}
             {!props.compact && (
               <ToolbarItem alignSelf="center">
                 <Switch id={`auto-${props.id}`} label={t('common.autoRefresh')} isChecked={auto.enabled} onChange={(_e, v) => auto.setEnabled(v)} isReversed />
