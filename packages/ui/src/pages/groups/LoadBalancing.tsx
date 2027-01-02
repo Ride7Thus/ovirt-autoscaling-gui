@@ -64,16 +64,13 @@ export function poolLabel(c: Catalog, poolId: string, loadBalancerId?: string | 
   return `${named(pool, poolId)} (${named(lb, loadBalancerId ?? pool?.loadBalancerId)})`;
 }
 
-/** An application load balancer (envoy) has no page in the UI of ovirt-provider-ovn. */
-const inOvn = (c: Catalog, loadBalancerId: string) => c.loadBalancers.get(loadBalancerId)?.provider !== 'envoy';
-
 /** A pool as a link to its members in the UI of the provider; unknown to the provider: the id. */
 function PoolLink({ c, id }: { c: Catalog; id: string }) {
   const pool = c.pools.get(id);
   if (!pool) return <Mono>{id}</Mono>;
-  if (!pool.loadBalancerId || !inOvn(c, pool.loadBalancerId)) return <span title={id}>{named(pool, id)}</span>;
+  if (!pool.loadBalancerId) return <span title={id}>{named(pool, id)}</span>;
   return (
-    <ExternalLink to={target.pool(pool.loadBalancerId)} id={id}>
+    <ExternalLink to={target.pool(pool.loadBalancerId, c.loadBalancers.get(pool.loadBalancerId)?.provider)} id={id}>
       {named(pool, id)}
     </ExternalLink>
   );
@@ -82,9 +79,8 @@ function PoolLink({ c, id }: { c: Catalog; id: string }) {
 function LoadBalancerLink({ c, id }: { c: Catalog; id: string | null | undefined }) {
   const lb = c.loadBalancers.get(id ?? '');
   if (!lb) return <Mono>{id ?? '—'}</Mono>;
-  if (!inOvn(c, lb.id)) return <span title={lb.id}>{named(lb, lb.id)}</span>;
   return (
-    <ExternalLink to={target.loadBalancer(lb.id)} id={lb.id}>
+    <ExternalLink to={target.loadBalancer(lb.id, lb.provider)} id={lb.id}>
       {named(lb, lb.id)}
     </ExternalLink>
   );

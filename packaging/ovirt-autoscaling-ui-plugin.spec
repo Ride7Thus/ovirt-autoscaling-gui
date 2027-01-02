@@ -178,6 +178,8 @@ systemctl enable %{service}.service >/dev/null 2>&1 || :
 - Dashboard: managed groups are counted apart, their events stay
 - Load balancers of groups: an application one (HTTP, HTTPS, needs
   ovirt-loadbalancing-provider) or a network one, made with the group or later
+- Load balancers and pools open in the UI of ovirt-loadbalancing-provider when it
+  is installed
 - Built for el8, el9 and el10
 
 * Fri Jan 01 2027 Ride7Thus <dred924@gmail.com> - 0.8.1-1

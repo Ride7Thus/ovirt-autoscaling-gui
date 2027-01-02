@@ -387,6 +387,8 @@ export interface KnownName {
   name: string;
   /** of a pool */
   loadBalancerId?: string;
+  /** of the load balancer: ovn or envoy */
+  provider?: string;
 }
 
 /** Names of the objects that texts of the service name by id. */
@@ -395,8 +397,9 @@ export function useKnownNames(): Map<string, KnownName> {
   const provider = useProviderCatalog();
   const names = new Map<string, KnownName>();
   for (const x of vms.data ?? []) names.set(x.id, { kind: 'vm', name: x.name });
-  for (const x of provider.data?.loadBalancers ?? []) if (x.name) names.set(x.id, { kind: 'loadBalancer', name: x.name });
-  for (const x of provider.data?.pools ?? []) if (x.name) names.set(x.id, { kind: 'pool', name: x.name, loadBalancerId: x.loadBalancerId });
+  for (const x of provider.data?.loadBalancers ?? []) if (x.name) names.set(x.id, { kind: 'loadBalancer', name: x.name, provider: x.provider });
+  for (const x of provider.data?.pools ?? [])
+    if (x.name) names.set(x.id, { kind: 'pool', name: x.name, loadBalancerId: x.loadBalancerId, provider: provider.loadBalancers.get(x.loadBalancerId ?? '')?.provider });
   return names;
 }
 

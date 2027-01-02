@@ -3,6 +3,8 @@
 //   /ovirt-engine/webadmin/plugin/AutoscalingPlugin/*      plugin/autoscaling-resources/* (the real plugin)
 //   /ovirt-engine/webadmin/harness/autoscaling.json        plugin/autoscaling.json (descriptor + config)
 //   /ovirt-provider-ovn-ui/                                a stand-in for the UI of ovirt-provider-ovn
+//   /ovirt-loadbalancing-ui/                               one for the UI of ovirt-loadbalancing-provider; its
+//                                                          healthz is 404 (not installed) unless a test answers
 //   /ovirt-k8s-service-ui/                                 and for the one of ovirt-k8s-service
 //   /ovirt-autoscaling-ui/*                                -> BFF (ProxyPass, prefix stripped)
 import { createReadStream, existsSync, readFileSync } from 'node:fs';
@@ -54,7 +56,7 @@ createServer((req, res) => {
     return;
   }
   // a page that tells its address
-  if (p === '/ovirt-provider-ovn-ui/' || p === '/ovirt-k8s-service-ui/') {
+  if (p === '/ovirt-provider-ovn-ui/' || p === '/ovirt-k8s-service-ui/' || p === '/ovirt-loadbalancing-ui/') {
     res.writeHead(200, { 'content-type': TYPES['.html'] });
     res.end(`<h1>${p.slice(1, -1)}</h1><script>const show = () => (document.body.dataset.hash = location.hash); onhashchange = show; show();</script>`);
     return;

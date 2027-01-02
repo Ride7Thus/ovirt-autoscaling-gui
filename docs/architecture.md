@@ -37,9 +37,11 @@ WebAdmin ──iframe──> /ovirt-autoscaling-ui/ (Apache ProxyPass) ──> B
 ## Links out of the UI
 
 A name of a VM, cluster, host, template, network or vNIC profile opens it in
-WebAdmin, one of a load balancer, pool, subnet or security group in the UI of
-ovirt-provider-ovn (plain text when `/ovirt-provider-ovn-ui/healthz` does not
-answer). Embedded, the UI posts `autoscaling-ui:open` with the history token of
+WebAdmin, one of a subnet or security group in the UI of ovirt-provider-ovn
+(plain text when `/ovirt-provider-ovn-ui/healthz` does not answer). One of a
+load balancer or pool opens it in the UI of ovirt-loadbalancing-provider
+(`/ovirt-loadbalancing-ui/`) when that is installed, else in the one of
+ovirt-provider-ovn. Embedded, the UI posts `autoscaling-ui:open` with the history token of
 the place and, for another UI, its path and the address in it; the plugin opens
 the place, waits for the page and sets the address. With Ctrl, Cmd or Shift and
 standalone it is an ordinary link (`packages/ui/src/components/External.tsx`).
