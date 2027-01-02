@@ -157,6 +157,7 @@ export function balancerErrors(s: BalancerState, t: T): BalancerErrors {
 
 /** Certificates and application load balancers need ovirt-loadbalancing-provider. */
 const canApplication = (c: Catalog) => !c.data || c.data.applicationLoadBalancers;
+const canHttps = (c: Catalog) => !c.data || c.data.httpsListeners;
 
 /** Turning it on proposes what can be made here. */
 export function switchedOn(s: BalancerState, c: Catalog): BalancerState {
@@ -263,7 +264,7 @@ export function BalancerFields({
         />
         {errors.memberSubnet && fieldError(errors.memberSubnet, 'balancer-member-subnet')}
       </FormGroup>
-      <FormGroup label={t('lb.listeners')} help={t(application ? 'balancer.listenersHelp' : 'balancer.listenersNetworkHelp')} fieldId="balancer-listeners" role="group" isRequired>
+      <FormGroup label={t('lb.listeners')} help={t(!application ? 'balancer.listenersNetworkHelp' : canHttps(catalog) ? 'balancer.listenersHelp' : 'balancer.listenersHttpHelp')} fieldId="balancer-listeners" role="group" isRequired>
         <RowsEditor<ListenerRow>
           id="balancer-listener"
           rows={s.listeners}
@@ -276,7 +277,7 @@ export function BalancerFields({
               <FlexItem style={{ width: 110 }}>
                 <FormSelect id={`balancer-protocol-${i}`} aria-label={t('balancer.protocol')} value={r.protocol} onChange={(_e, v) => update({ protocol: v as Protocol, certificateId: v === 'HTTPS' ? r.certificateId : '' })}>
                   {PROTOCOLS[s.type].map((p) => (
-                    <FormSelectOption key={p} value={p} label={p} />
+                    <FormSelectOption key={p} value={p} label={p} isDisabled={p === 'HTTPS' && !canHttps(catalog)} />
                   ))}
                 </FormSelect>
               </FlexItem>

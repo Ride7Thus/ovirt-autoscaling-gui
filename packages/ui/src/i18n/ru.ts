@@ -582,6 +582,7 @@ export const ru: Partial<Record<MessageKey, string>> = {
   'balancer.memberSubnetHelp': 'Другая подсеть должна быть за тем же маршрутизатором. У ВМ должна быть NIC в её сети.',
   'balancer.sameSubnet': 'та же',
   'balancer.listenersHelp': 'Порт балансировщика и порт ВМ, на который он ведёт. Для HTTPS нужен сертификат; ВМ получают HTTP.',
+  'balancer.listenersHttpHelp': 'Порт балансировщика и порт ВМ, на который он ведёт. Эта версия ovirt-loadbalancing-provider ещё не умеет HTTPS.',
   'balancer.listenersNetworkHelp': 'Порт балансировщика и порт ВМ, на который он ведёт. У TCP и UDP может быть один и тот же порт.',
   'balancer.listenerAdd': 'Добавить listener',
   'balancer.listenerRemove': 'Удалить listener',

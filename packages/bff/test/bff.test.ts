@@ -116,10 +116,14 @@ describe('bff', () => {
     expect(c).toMatchObject({ applicationLoadBalancers: true, unavailable: [] });
     expect(c.certificates.map((x: { name: string; operator?: string }) => [x.name, x.operator])).toEqual([['prod-ingress', 'Kubernetes'], ['shop-tls', undefined], ['wildcard', undefined]]);
     expect(c.loadBalancers.find((x: { name: string }) => x.name === 'asg-shop')).toMatchObject({ provider: 'envoy', operator: 'Autoscaling' });
-    const token = await session();
-    await mock.inject({ method: 'POST', url: `/__mock/sessions/${token}/faults`, payload: { op: 'provider:listCertificates', status: 500 } });
-    const failed = (await bff.inject({ method: 'GET', url: '/api/provider/catalog', headers: { 'x-auth-token': token } })).json();
-    expect(failed).toMatchObject({ applicationLoadBalancers: true, certificates: [], unavailable: ['certificates'] });
+    const answering = async (status: number) => {
+      const token = await session();
+      await mock.inject({ method: 'POST', url: `/__mock/sessions/${token}/faults`, payload: { op: 'provider:listCertificates', status } });
+      return (await bff.inject({ method: 'GET', url: '/api/provider/catalog', headers: { 'x-auth-token': token } })).json();
+    };
+    expect(await answering(500)).toMatchObject({ applicationLoadBalancers: true, httpsListeners: true, certificates: [], unavailable: ['certificates'] });
+    // a version of ovirt-loadbalancing-provider without certificates
+    expect(await answering(404)).toMatchObject({ applicationLoadBalancers: true, httpsListeners: false, certificates: [], unavailable: [] });
   });
   it('passes the refusal of the provider Keystone on', async () => {
     const r = await bff.inject({ method: 'GET', url: '/api/provider/catalog', headers: { 'x-auth-token': 'not-a-session' } });

@@ -114,6 +114,8 @@ Standalone (no `embedded=1`) the UI shows a login form and calls
   provider lists `envoy` in `<endpoint>/v2/lbaas/providers`
   (`applicationLoadBalancers` of the catalog): then the catalog has the
   certificates too, from `/v1/certificates` of ovirt-loadbalancing-provider.
+  A version of it that answers 404 there has no HTTPS: `httpsListeners` is
+  false and the dialog offers HTTP only.
   Load balancers with an `operator` are left out of the attach dialog.
 - Health. `lifecycle_state` adds `EnteringStandby`, `Standby` (phase
   Standby: it neither serves nor counts) and `Detaching` (counted as

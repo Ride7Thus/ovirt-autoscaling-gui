@@ -323,18 +323,24 @@ export function buildApp(cfg: Config): FastifyInstance {
     // What load balancers can be made for a group: application ones (envoy) and their
     // certificates are of ovirt-loadbalancing-provider, whose Keystone may be the one here.
     let applicationLoadBalancers = false;
+    let httpsListeners = false;
     let certificates: ProviderCertificate[] = [];
     try {
       const providers = await providerSend(`${lbaas}/providers`, ptoken);
       applicationLoadBalancers = (providers.providers ?? []).some((x: { name?: string }) => x.name === 'envoy');
       if (applicationLoadBalancers) {
+        httpsListeners = true;
         const base = versioned(lbUrl, 'v2').replace(/\/v2$/, '');
         const list = (await providerSend(`${base}/v1/certificates`, ptoken)) as unknown as any[];
         certificates = list.map((x) => ({ id: x.id, name: x.name ?? '', hostnames: x.hostnames ?? [], notAfter: x.not_after ?? undefined, operator: x.operator?.name ?? undefined }));
       }
     } catch (e) {
-      req.log.warn({ err: e }, 'provider certificates not available');
-      unavailable.push('certificates');
+      // its first versions have application load balancers without certificates and HTTPS
+      if (applicationLoadBalancers && e instanceof UpstreamError && e.status === 404) httpsListeners = false;
+      else {
+        req.log.warn({ err: e }, 'provider certificates not available');
+        unavailable.push('certificates');
+      }
     }
     const first = (xs: { id?: string }[] | undefined) => xs?.find((x) => x.id)?.id;
     const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
@@ -376,6 +382,7 @@ export function buildApp(cfg: Config): FastifyInstance {
       subnets: subnets.sort(byName),
       securityGroups: securityGroups.sort(byName),
       applicationLoadBalancers,
+      httpsListeners,
       certificates: certificates.sort(byName),
       unavailable,
     } satisfies ProviderCatalog;

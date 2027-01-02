@@ -194,6 +194,18 @@ test.describe('Load balancers of groups', () => {
     await other.close();
   });
 
+  test('only HTTP while ovirt-loadbalancing-provider has no certificates', async ({ page, openApp }) => {
+    const token = await newSession('balancers');
+    await injectFault(token, 'provider:listCertificates', 404, 'Incorrect path: /v1/certificates', 20);
+    await openApp('/groups', { token });
+    await tab(page, 'batch-workers');
+    await page.getByTestId('balancer-new').click();
+    const d = dialog(page, 'balancer');
+    await expect(d.locator('#balancer-application')).toBeChecked();
+    await expect(d.locator('#balancer-protocol-0 option', { hasText: 'HTTPS' })).toBeDisabled();
+    await expectHelp(page, 'balancer-listeners', 'has no HTTPS yet');
+  });
+
   test('in Russian', async ({ page, openApp }) => {
     await openApp('/groups', { scenario: 'balancers', locale: 'ru_RU' });
     await tab(page, 'shop');

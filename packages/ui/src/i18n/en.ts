@@ -592,6 +592,7 @@ export const en = {
   'balancer.memberSubnetHelp': 'Another one has to be behind the same router. The VMs need a NIC on its network.',
   'balancer.sameSubnet': 'the same',
   'balancer.listenersHelp': 'The port of the load balancer and the port of the VMs it goes to. HTTPS needs a certificate; the VMs get HTTP.',
+  'balancer.listenersHttpHelp': 'The port of the load balancer and the port of the VMs it goes to. This version of ovirt-loadbalancing-provider has no HTTPS yet.',
   'balancer.listenersNetworkHelp': 'The port of the load balancer and the port of the VMs it goes to. TCP and UDP may have the same port.',
   'balancer.listenerAdd': 'Add listener',
   'balancer.listenerRemove': 'Remove listener',

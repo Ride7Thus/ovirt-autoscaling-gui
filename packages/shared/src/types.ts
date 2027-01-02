@@ -228,6 +228,8 @@ export interface ProviderCatalog {
   securityGroups: ProviderSecurityGroup[];
   /** application load balancers can be made: ovirt-loadbalancing-provider only */
   applicationLoadBalancers: boolean;
+  /** false while that service has no certificates, and so no HTTPS either */
+  httpsListeners: boolean;
   /** empty when application load balancers cannot be made; optional, like subnets */
   certificates: ProviderCertificate[];
   unavailable: string[];
