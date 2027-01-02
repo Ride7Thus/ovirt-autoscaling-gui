@@ -24,6 +24,7 @@ import type { DesiredConfiguration, Group, InstanceRefresh, InstanceRefreshCreat
 import { useApi } from '../../app/auth';
 import { keys, useApiMutation, useLaunchTemplates, useRefreshes } from '../../app/data';
 import { formatTime, isRefreshActive, LATEST_VERSION, refLabel } from '../../app/format';
+import { isManaged, usable } from '../../app/managed';
 import { Mono, Muted, Tag, YesNo } from '../../components/Bits';
 import { Fields } from '../../components/Details';
 import { FormModal } from '../../components/Dialogs';
@@ -132,6 +133,7 @@ export function RefreshTab({ group }: { group: Group }) {
   const { t } = useT();
   const api = useApi();
   const refreshes = useRefreshes(group.id);
+  const managed = isManaged(group);
   const { launchTemplateById } = useGroupContext();
   const [selectedId, setSelectedId] = useState<string>();
   const [dialog, setDialog] = useState<{ kind: 'start' } | { kind: 'cancel' | 'rollback'; refresh: InstanceRefresh } | null>(null);
@@ -191,15 +193,15 @@ export function RefreshTab({ group }: { group: Group }) {
             defaultSort={{ key: 'created', dir: 'desc' }}
             actions={() => (
               <>
-                <Button variant="secondary" isDisabled={!!active || group.marked_for_deletion} onClick={() => setDialog({ kind: 'start' })} data-testid="refresh-start">
+                <Button variant="secondary" isDisabled={!!active || group.marked_for_deletion || managed} onClick={() => setDialog({ kind: 'start' })} data-testid="refresh-start">
                   {t('refresh.start')}
                 </Button>
-                <Button variant="secondary" isDisabled={!changeable(target)} onClick={() => target && setDialog({ kind: 'cancel', refresh: target })} data-testid="refresh-cancel">
+                <Button variant="secondary" isDisabled={!changeable(target) || managed} onClick={() => target && setDialog({ kind: 'cancel', refresh: target })} data-testid="refresh-cancel">
                   {t('refresh.cancel')}
                 </Button>
                 <Button
                   variant="secondary"
-                  isDisabled={!changeable(target) || !target?.rollback_configuration}
+                  isDisabled={!changeable(target) || !target?.rollback_configuration || managed}
                   onClick={() => target && setDialog({ kind: 'rollback', refresh: target })}
                   data-testid="refresh-rollback"
                 >
@@ -328,7 +330,7 @@ function StartRefreshDialog({ group, onClose }: { group: Group; onClose: () => v
                   setLtVersion(LATEST_VERSION);
                 }}
               >
-                {(launchTemplates.data ?? []).map((x) => (
+                {usable(launchTemplates.data, group.launch_template_id).map((x) => (
                   <FormSelectOption key={x.id} value={x.id} label={x.description ? `${x.name} — ${x.description}` : x.name} />
                 ))}
               </FormSelect>

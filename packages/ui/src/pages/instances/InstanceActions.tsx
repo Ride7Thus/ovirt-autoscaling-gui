@@ -15,6 +15,7 @@ import { isLeaving, isServing, lifecycleState, type Group, type HealthStatus, ty
 import { useApi } from '../../app/auth';
 import { keys, nameOf, useApiMutation, useInstanceActions } from '../../app/data';
 import { formatTime } from '../../app/format';
+import { isManaged } from '../../app/managed';
 import { Muted, Tag } from '../../components/Bits';
 import { FormModal } from '../../components/Dialogs';
 import { NamedText } from '../../components/External';
@@ -40,23 +41,25 @@ export function InstanceToolbar({ instance, ctx }: { instance: Instance | undefi
   const group = (x: Instance) => (x.autoscaling_group_id ? ctx.groups.get(x.autoscaling_group_id) : undefined);
   const open = (kind: Dialog) => i && setDialog({ kind, instance: i });
   const name = (x: Instance) => nameOf(x, ctx.vms, ctx.groups);
+  // only the service that manages the group changes its instances
+  const managed = !!i && isManaged(group(i));
   // Healthy takes an Unhealthy mark back while the instance is still in service
-  const health = !!i && inGroup && isServing(i);
+  const health = !!i && inGroup && isServing(i) && !managed;
   return (
     <>
-      <Button variant="secondary" isDisabled={!i || isLeaving(i)} onClick={() => open('terminate')} data-testid="action-terminate">
+      <Button variant="secondary" isDisabled={!i || isLeaving(i) || managed} onClick={() => open('terminate')} data-testid="action-terminate">
         {t('instance.terminate')}
       </Button>
-      <Button variant="secondary" isDisabled={!i || state !== 'InService' || !inGroup} onClick={() => open('detach')} data-testid="action-detach">
+      <Button variant="secondary" isDisabled={!i || state !== 'InService' || !inGroup || managed} onClick={() => open('detach')} data-testid="action-detach">
         {t('instance.detach')}
       </Button>
-      <Button variant="secondary" isDisabled={!i || !inGroup || isLeaving(i)} onClick={() => open('protection')} data-testid="action-protection">
+      <Button variant="secondary" isDisabled={!i || !inGroup || isLeaving(i) || managed} onClick={() => open('protection')} data-testid="action-protection">
         {t('instance.protection')}
       </Button>
       <Button variant="secondary" isDisabled={!health} onClick={() => open('health')} data-testid="action-health">
         {t('health.set')}
       </Button>
-      <Button variant="secondary" isDisabled={!i || !inGroup || (state !== 'InService' && state !== 'Standby')} onClick={() => open('standby')} data-testid="action-standby">
+      <Button variant="secondary" isDisabled={!i || !inGroup || (state !== 'InService' && state !== 'Standby') || managed} onClick={() => open('standby')} data-testid="action-standby">
         {state === 'Standby' ? t('standby.exit') : t('standby.enter')}
       </Button>
       {dialog?.kind === 'terminate' && <TerminateDialog instance={dialog.instance} name={name(dialog.instance)} group={group(dialog.instance)} onClose={() => setDialog(null)} />}
@@ -288,7 +291,7 @@ function ActionResult({ a, t }: { a: LifecycleAction; t: T }) {
 }
 
 /** Lifecycle actions of an instance: which hooks it waits for, and how the others ended. */
-export function InstanceActionsTab({ instance, name }: { instance: Instance; name: string }) {
+export function InstanceActionsTab({ instance, name, managed }: { instance: Instance; name: string; managed: boolean }) {
   const { t } = useT();
   const api = useApi();
   const notify = useNotify();
@@ -336,12 +339,12 @@ export function InstanceActionsTab({ instance, name }: { instance: Instance; nam
           const extend = toExtend(selected);
           return (
             <>
-              <Button variant="secondary" isDisabled={!waiting || (state !== 'Pending:Wait' && state !== 'Terminating:Wait')} onClick={() => setComplete(true)} data-testid="action-complete">
+              <Button variant="secondary" isDisabled={!waiting || (state !== 'Pending:Wait' && state !== 'Terminating:Wait') || managed} onClick={() => setComplete(true)} data-testid="action-complete">
                 {t('action.complete')}
               </Button>
               <Button
                 variant="secondary"
-                isDisabled={!extend || heartbeat.isPending}
+                isDisabled={!extend || heartbeat.isPending || managed}
                 onClick={() =>
                   extend &&
                   heartbeat.mutateAsync(extend).catch((e) => notify.error(t('action.extendFailed', { hook: extend.lifecycle_hook_name, error: e instanceof Error ? e.message : String(e) })))

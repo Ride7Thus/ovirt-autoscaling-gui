@@ -28,6 +28,7 @@ import {
   engineVms,
   engineVnicProfiles,
 } from './engine';
+import { authorize, operatorOf } from './managed';
 import { SCENARIOS, seed } from './seed';
 import { HttpError, Session } from './state';
 
@@ -127,12 +128,15 @@ export function buildMock(opts: MockOptions = {}): FastifyInstance {
     try {
       const h = handlers[op.operationId];
       if (!h) throw new HttpError(500, `${op.operationId} is not implemented by the mock`);
-      const res = h(session, { params, query, body: req.body ?? {} });
+      const body = { ...((req.body as Record<string, any> | null) ?? {}) };
+      authorize(session, req.method, op.operationId, params, body);
+      if ('operator' in body) body.operator = operatorOf(body.operator);
+      const res = h(session, { params, query, body });
       return respond(res.status, res.body);
     } catch (e) {
       if (e instanceof HttpError) {
         const detail = (e as HttpError & { detail?: unknown }).detail ?? e.message;
-        return respond(e.status, { detail });
+        return respond(e.status, { detail, ...(e.code ? { code: e.code } : {}) });
       }
       app.log.error(e);
       return respond(500, { detail: String(e) });

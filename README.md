@@ -46,6 +46,11 @@ oVirt WebAdmin UI for [ovirt-autoscaling](https://github.com/Ride7Thus/ovirt-aut
   checks.
 - Notification targets: webhook (signed with HMAC-SHA256), Amazon SNS / SQS
   (or a compatible service), AMQP; write-only secrets, Test.
+- Managed by other services: groups (with their instances), launch templates
+  and notification targets that a service such as Kubernetes or load balancing
+  made for itself. The lists leave them out until "Show managed" is on; they
+  are read only and their pages open the page of that service. The dashboard
+  counts them apart.
 - Cluster profiles and service info. English and Russian.
 
 The WebAdmin plugin only adds the menu item; the UI is a React + PatternFly 5

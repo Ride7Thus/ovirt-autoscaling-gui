@@ -1,7 +1,7 @@
 // Control of the mock backend from the tests.
 export const MOCK_URL = 'http://127.0.0.1:9000';
 
-export type Scenario = 'default' | 'empty' | 'dwh' | 'standby' | 'admin-user' | 'affinity';
+export type Scenario = 'default' | 'empty' | 'dwh' | 'standby' | 'admin-user' | 'affinity' | 'managed';
 
 export async function newSession(scenario: Scenario = 'default'): Promise<string> {
   const r = await fetch(`${MOCK_URL}/__mock/sessions`, {

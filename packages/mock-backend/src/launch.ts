@@ -6,6 +6,7 @@
 import { parse as parseYaml } from 'yaml';
 import type { Group, InitKind, LaunchTemplate, LaunchTemplateData, LaunchTemplateVersion } from '@asg-ui/shared';
 import type { Handler } from './autoscaling';
+import { managedFilter } from './managed';
 import { HttpError, notFound, type EngineKind, type Session } from './state';
 
 export const DEFAULT_VERSION = '$Default';
@@ -217,18 +218,18 @@ export function addLaunchTemplate(s: Session, name: string, description: string 
 const ok = (body: unknown, status = 200) => ({ status, body });
 
 export const launchHandlers: Record<string, Handler> = {
-  list_launch_templates: (s) => ok([...s.launchTemplates.values()]),
+  list_launch_templates: (s, r) => ok([...s.launchTemplates.values()].filter(managedFilter(r.query, (t) => t))),
   create_launch_template: (s, r) => {
     const b = r.body;
     const data = versionData(b.version);
     checkVersion(s, data);
     nameFree(s, b.name);
-    return ok(addLaunchTemplate(s, b.name, b.description ?? null, data, s.now()), 201);
+    return ok(Object.assign(addLaunchTemplate(s, b.name, b.description ?? null, data, s.now()), { operator: b.operator ?? null }), 201);
   },
   get_launch_template: (s, r) => ok(template(s, r.params.launch_template_id)),
   update_launch_template: (s, r) => {
     const t = template(s, r.params.launch_template_id);
-    const b = r.body as { name?: string | null; description?: string | null; default_version?: number | null };
+    const b = r.body as Partial<Pick<LaunchTemplate, 'name' | 'description' | 'default_version' | 'operator'>>;
     if (b.default_version != null) {
       const v = versions(s, t.id).get(b.default_version);
       if (!v) throw unprocessable(`Version ${b.default_version} does not exist`);
@@ -238,6 +239,7 @@ export const launchHandlers: Record<string, Handler> = {
     if (b.name != null) t.name = b.name;
     if ('description' in b) t.description = b.description ?? null;
     if (b.default_version != null) t.default_version = b.default_version;
+    if ('operator' in b) t.operator = b.operator;
     t.updated_at = s.now();
     return ok(t);
   },

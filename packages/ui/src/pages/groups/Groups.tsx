@@ -5,8 +5,10 @@ import type { Group } from '@asg-ui/shared';
 import { useApi } from '../../app/auth';
 import { keys, useApiMutation, useGroups } from '../../app/data';
 import { profileLabel, refLabel } from '../../app/format';
+import { isManaged } from '../../app/managed';
 import { Capacity, ModeLabel, Mono, Muted, NameLink, Tag } from '../../components/Bits';
 import { ConfirmRemove } from '../../components/Dialogs';
+import { ManagedLabel } from '../../components/Managed';
 import { PageHeader } from '../../components/PageHeader';
 import { ResourceList, type Column } from '../../components/ResourceList';
 import { useT } from '../../i18n';
@@ -76,9 +78,12 @@ function GroupsList() {
       key: 'name',
       title: t('common.name'),
       render: (g) => (
-        <NameLink to={`/groups/${g.id}`} testId={`link-${g.name}`}>
-          {g.name}
-        </NameLink>
+        <>
+          <NameLink to={`/groups/${g.id}`} testId={`link-${g.name}`}>
+            {g.name}
+          </NameLink>
+          <ManagedLabel operator={g.operator} />
+        </>
       ),
       sort: (g) => g.name,
       nowrap: true,
@@ -133,12 +138,13 @@ function GroupsList() {
             groups.refetch();
             ctx.instances.refetch();
           }}
-          searchText={(g) => `${g.name} ${g.id} ${g.naming_template} ${Object.entries(g.tags ?? {}).map(([k, v]) => `${k}=${v}`).join(' ')}`}
+          managed={isManaged}
+          searchText={(g) => `${g.name} ${g.id} ${g.naming_template} ${g.operator?.name ?? ''} ${Object.entries(g.tags ?? {}).map(([k, v]) => `${k}=${v}`).join(' ')}`}
           emptyTitle={t('group.empty')}
           emptyBody={t('group.emptyBody')}
           defaultSort={{ key: 'name', dir: 'asc' }}
           actions={(sel) => {
-            const off = !sel || sel.marked_for_deletion;
+            const off = !sel || sel.marked_for_deletion || isManaged(sel);
             return (
               <>
                 <Button variant="secondary" onClick={() => setDialog({ kind: 'new' })} data-testid="action-new">
@@ -153,7 +159,7 @@ function GroupsList() {
                 <Button variant="secondary" isDisabled={off} onClick={() => sel && setDialog({ kind: 'processes', group: sel })} data-testid="action-processes">
                   {t('processes.action')}
                 </Button>
-                <Button variant="secondary" isDisabled={!sel} onClick={() => sel && setDialog({ kind: 'remove', group: sel })} data-testid="action-remove">
+                <Button variant="secondary" isDisabled={!sel || isManaged(sel)} onClick={() => sel && setDialog({ kind: 'remove', group: sel })} data-testid="action-remove">
                   {t('common.remove')}
                 </Button>
               </>

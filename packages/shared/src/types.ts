@@ -15,6 +15,8 @@ type W = { [K in keyof S]: Writable<S[K]> };
 export type Group = R['Group'];
 export type GroupCreate = W['GroupCreate'];
 export type GroupUpdate = W['GroupUpdate'];
+/** The service that manages a group, launch template or notification target, and its engine user */
+export type Operator = R['Operator'];
 export type NetworkInterface = W['NetworkInterface'];
 export type GroupVnicProfile = R['GroupVnicProfile'];
 export type GroupAffinity = W['GroupAffinity'];

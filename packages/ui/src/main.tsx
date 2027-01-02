@@ -13,6 +13,7 @@ import { ApiError } from '@asg-ui/shared';
 import { App } from './app/App';
 import { AuthProvider, useAuth } from './app/auth';
 import { I18nProvider, normalizeLocale } from './i18n';
+import { ManagedProvider } from './app/managed';
 import { AutoRefreshProvider } from './app/refresh';
 import { NotificationsProvider } from './components/Notifications';
 
@@ -44,11 +45,13 @@ createRoot(document.getElementById('root')!).render(
       <AuthProvider>
         <WithLocale>
           <AutoRefreshProvider>
-            <NotificationsProvider>
-              <HashRouter>
-                <App />
-              </HashRouter>
-            </NotificationsProvider>
+            <ManagedProvider>
+              <NotificationsProvider>
+                <HashRouter>
+                  <App />
+                </HashRouter>
+              </NotificationsProvider>
+            </ManagedProvider>
           </AutoRefreshProvider>
         </WithLocale>
       </AuthProvider>

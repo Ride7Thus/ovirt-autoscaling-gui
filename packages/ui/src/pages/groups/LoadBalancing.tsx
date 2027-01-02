@@ -11,6 +11,7 @@ import { errorMessage, type Group, type Instance, type LoadBalancerAttachment, t
 import { useApi } from '../../app/auth';
 import { keys, useApiMutation, useInstanceMembers, useLbMembers, useLoadBalancers, useProviderCatalog } from '../../app/data';
 import { formatTime } from '../../app/format';
+import { isManaged } from '../../app/managed';
 import { Mono, Muted, NameLink, Tag } from '../../components/Bits';
 import { ConfirmRemove, FormModal } from '../../components/Dialogs';
 import { ExternalLink, NamedText, target } from '../../components/External';
@@ -138,6 +139,7 @@ export function LoadBalancingTab({ group }: { group: Group }) {
   const { t } = useT();
   const api = useApi();
   const attachments = useLoadBalancers(group.id);
+  const managed = isManaged(group);
   const catalog = useProviderCatalog();
   const [selected, setSelected] = useState<LoadBalancerAttachment | undefined>();
   const [dialog, setDialog] = useState<{ kind: 'attach' } | { kind: 'edit' | 'detach'; a: LoadBalancerAttachment } | null>(null);
@@ -250,13 +252,13 @@ export function LoadBalancingTab({ group }: { group: Group }) {
           defaultSort={{ key: 'pool', dir: 'asc' }}
           actions={(sel) => (
             <>
-              <Button variant="secondary" isDisabled={group.marked_for_deletion} onClick={() => setDialog({ kind: 'attach' })} data-testid="lb-attach">
+              <Button variant="secondary" isDisabled={group.marked_for_deletion || managed} onClick={() => setDialog({ kind: 'attach' })} data-testid="lb-attach">
                 {t('lb.attach')}
               </Button>
-              <Button variant="secondary" isDisabled={!sel || sel.state === 'Removing'} onClick={() => sel && setDialog({ kind: 'edit', a: sel })} data-testid="lb-edit">
+              <Button variant="secondary" isDisabled={!sel || sel.state === 'Removing' || managed} onClick={() => sel && setDialog({ kind: 'edit', a: sel })} data-testid="lb-edit">
                 {t('common.edit')}
               </Button>
-              <Button variant="secondary" isDisabled={!sel || sel.state === 'Removing'} onClick={() => sel && setDialog({ kind: 'detach', a: sel })} data-testid="lb-detach">
+              <Button variant="secondary" isDisabled={!sel || sel.state === 'Removing' || managed} onClick={() => sel && setDialog({ kind: 'detach', a: sel })} data-testid="lb-detach">
                 {t('lb.detach')}
               </Button>
             </>

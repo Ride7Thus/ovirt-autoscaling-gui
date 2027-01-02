@@ -554,6 +554,79 @@ describe('instance refresh', () => {
   });
 });
 
+describe('managed objects', () => {
+  let tok = '';
+  const call = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, body?: unknown) =>
+    mock.inject({
+      method,
+      url: `/autoscaling${url}`,
+      headers: { 'x-auth-token': tok, ...(body ? { 'content-type': 'application/json' } : {}) },
+      payload: body ? JSON.stringify(body) : undefined,
+    });
+  type Named = { id: string; name: string; operator?: { name: string; user_name: string } | null };
+  const list = async (url: string) => (await call('GET', url)).json() as Named[];
+  const named = async (url: string, name: string) => (await list(url)).find((x) => x.name === name)!;
+
+  beforeAll(async () => {
+    tok = (await mock.inject({ method: 'POST', url: '/__mock/sessions', payload: { scenario: 'managed' } })).json().token;
+  });
+
+  it('filters the lists by ?managed', async () => {
+    const names = async (url: string) => (await list(url)).map((x) => x.name).sort();
+    expect(await names('/v2/groups?managed=true')).toEqual(['alb-shop', 'ovks-prod-masters', 'ovks-prod-nodes']);
+    expect(await names('/v2/groups?managed=false')).not.toContain('alb-shop');
+    expect(await names('/v2/groups')).toHaveLength((await names('/v2/groups?managed=false')).length + 3);
+    expect(await names('/v2/launch-templates?managed=true')).toEqual(['alb-shop', 'ovks-prod']);
+    expect(await names('/v2/notification-targets?managed=true')).toEqual(['ovks-prod']);
+    expect(await list('/v2/instances?managed=true')).toHaveLength(8);
+  });
+
+  it('refuses the changes of everybody but the user of the service', async () => {
+    const nodes = await named('/v2/groups', 'ovks-prod-nodes');
+    const refused = {
+      detail: 'Group ovks-prod-nodes is managed by Kubernetes: only its user ovirt-k8s-service@internal-authz may change it',
+      code: 'managed',
+    };
+    const vm = ((await call('GET', `/v2/groups/${nodes.id}/instances`)).json() as { instance_id: string }[])[0].instance_id;
+    const hook = ((await call('GET', `/v2/groups/${nodes.id}/lifecycle-hooks`)).json() as { id: string }[])[0].id;
+    for (const r of [
+      await call('PATCH', `/v2/groups/${nodes.id}`, { max_size: 9 }),
+      await call('DELETE', `/v2/groups/${nodes.id}`),
+      await call('POST', `/v2/groups/${nodes.id}/set-desired-capacity`, { desired_capacity: 1 }),
+      await call('DELETE', `/v2/lifecycle-hooks/${hook}`),
+      await call('DELETE', `/v2/instances/${vm}`),
+    ]) {
+      expect(r.statusCode).toBe(403);
+      expect(r.json()).toEqual(refused);
+    }
+    const target = await named('/v2/notification-targets', 'ovks-prod');
+    expect((await call('POST', `/v2/notification-targets/${target.id}/test`)).json().code).toBe('managed');
+  });
+
+  it('does not let other groups use a managed launch template', async () => {
+    const batch = await named('/v2/groups', 'batch-workers');
+    const lt = await named('/v2/launch-templates', 'ovks-prod');
+    const r = await call('PATCH', `/v2/groups/${batch.id}`, { launch_template_id: lt.id });
+    expect(r.statusCode).toBe(403);
+    expect(r.json().detail).toContain('may use it');
+  });
+
+  it('a service takes its group and gives it back', async () => {
+    const batch = await named('/v2/groups', 'batch-workers');
+    const taken = await call('PATCH', `/v2/groups/${batch.id}`, { operator: { name: 'Batch' } });
+    expect(taken.json().operator).toMatchObject({ name: 'Batch', url: null, user_name: 'admin@internal-authz' });
+    // the same user, so it may
+    const back = await call('PATCH', `/v2/groups/${batch.id}`, { operator: null });
+    expect(back.statusCode).toBe(200);
+    expect(back.json().operator).toBeNull();
+  });
+
+  it('answers inside the contract', async () => {
+    const v = (await violations()) as { kind: string; token?: string }[];
+    expect(v.filter((x) => x.token === tok)).toEqual([]);
+  });
+});
+
 describe('affinity of groups', () => {
   let tok = '';
   const call = (method: 'GET' | 'POST' | 'PATCH', url: string, body?: unknown) =>

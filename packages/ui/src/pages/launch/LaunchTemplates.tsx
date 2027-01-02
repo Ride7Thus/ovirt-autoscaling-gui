@@ -8,8 +8,10 @@ import type { Group, LaunchTemplate, LaunchTemplateUpdate } from '@asg-ui/shared
 import { useApi } from '../../app/auth';
 import { keys, useApiMutation, useGroups, useLaunchTemplates, useLaunchVersion } from '../../app/data';
 import { formatTime } from '../../app/format';
+import { isManaged } from '../../app/managed';
 import { Muted, NameLink } from '../../components/Bits';
 import { ConfirmRemove, FormModal } from '../../components/Dialogs';
+import { ManagedLabel } from '../../components/Managed';
 import { PageHeader } from '../../components/PageHeader';
 import { ResourceList, type Column } from '../../components/ResourceList';
 import { useT } from '../../i18n';
@@ -128,9 +130,12 @@ function LaunchTemplatesList() {
       key: 'name',
       title: t('common.name'),
       render: (x) => (
-        <NameLink to={`/launch-templates/${x.id}`} testId={`link-${x.name}`}>
-          {x.name}
-        </NameLink>
+        <>
+          <NameLink to={`/launch-templates/${x.id}`} testId={`link-${x.name}`}>
+            {x.name}
+          </NameLink>
+          <ManagedLabel operator={x.operator} />
+        </>
       ),
       sort: (x) => x.name,
       nowrap: true,
@@ -158,7 +163,8 @@ function LaunchTemplatesList() {
             templates.refetch();
             groups.refetch();
           }}
-          searchText={(x) => `${x.name} ${x.id} ${x.description ?? ''} ${(usedBy.get(x.id) ?? []).map((g) => g.name).join(' ')}`}
+          managed={isManaged}
+          searchText={(x) => `${x.name} ${x.id} ${x.operator?.name ?? ''} ${x.description ?? ''} ${(usedBy.get(x.id) ?? []).map((g) => g.name).join(' ')}`}
           emptyTitle={t('lt.empty')}
           emptyBody={t('lt.emptyBody')}
           defaultSort={{ key: 'name', dir: 'asc' }}
@@ -167,13 +173,13 @@ function LaunchTemplatesList() {
               <Button variant="secondary" onClick={() => setDialog({ kind: 'new' })} data-testid="action-new">
                 {t('common.new')}
               </Button>
-              <Button variant="secondary" isDisabled={!sel} onClick={() => sel && setDialog({ kind: 'edit', template: sel })} data-testid="action-edit">
+              <Button variant="secondary" isDisabled={!sel || isManaged(sel)} onClick={() => sel && setDialog({ kind: 'edit', template: sel })} data-testid="action-edit">
                 {t('common.edit')}
               </Button>
-              <Button variant="secondary" isDisabled={!sel} onClick={() => sel && setDialog({ kind: 'version', template: sel })} data-testid="action-new-version">
+              <Button variant="secondary" isDisabled={!sel || isManaged(sel)} onClick={() => sel && setDialog({ kind: 'version', template: sel })} data-testid="action-new-version">
                 {t('lt.newVersion')}
               </Button>
-              <Button variant="secondary" isDisabled={!sel} onClick={() => sel && setDialog({ kind: 'remove', template: sel })} data-testid="action-remove">
+              <Button variant="secondary" isDisabled={!sel || isManaged(sel)} onClick={() => sel && setDialog({ kind: 'remove', template: sel })} data-testid="action-remove">
                 {t('common.remove')}
               </Button>
             </>

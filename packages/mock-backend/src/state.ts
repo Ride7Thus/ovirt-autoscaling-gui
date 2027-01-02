@@ -20,6 +20,8 @@ export class HttpError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** tells the reason to a program, next to detail ("managed") */
+    readonly code?: string,
   ) {
     super(message);
   }

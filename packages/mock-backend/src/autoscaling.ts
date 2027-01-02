@@ -9,6 +9,7 @@ import { affinityHandlers, affinitySetting, checkAffinity, reconcileAffinity } f
 import { balancingHandlers } from './balancing';
 import { checkLaunch, DEFAULT_VERSION, launchHandlers } from './launch';
 import { abandonActions, addActivity, lifecycleHandlers } from './lifecycle';
+import { managedFilter } from './managed';
 import { checkNetworks, networkHandlers, reconcileNetworks } from './networks';
 import { activeRefresh, endRefresh, refreshHandlers } from './refresh';
 import { HttpError, notFound, type Session } from './state';
@@ -122,7 +123,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       }),
 
     // ---- groups
-    list_groups: (s) => ok([...s.groups.values()]),
+    list_groups: (s, r) => ok([...s.groups.values()].filter(managedFilter(r.query, (g) => g))),
     create_group: (s, r) => {
       const b = r.body;
       checkMinMax(b.min_size, b.max_size);
@@ -162,6 +163,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
         network_interfaces: b.network_interfaces ?? [],
         affinity,
         suspended_processes: suspended.map((p) => ({ process: p.process, reason: p.reason || null, suspended_at: at })),
+        operator: b.operator ?? null,
         id: s.uuid(),
         marked_for_deletion: false,
         created_at: at,
@@ -181,10 +183,9 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       checkMaintenance(b.instance_maintenance_policy as Group['instance_maintenance_policy']);
       checkLifetime(b.max_instance_lifetime);
       // like the API: null leaves a field as it is, but removes the maintenance policy, the
-      // maximum instance lifetime (0 too) and the affinity
-      const data = Object.fromEntries(
-        Object.entries(b).filter(([k, v]) => v !== null || k === 'instance_maintenance_policy' || k === 'max_instance_lifetime' || k === 'affinity'),
-      );
+      // maximum instance lifetime (0 too), the affinity and the operator
+      const removable = ['instance_maintenance_policy', 'max_instance_lifetime', 'affinity', 'operator'];
+      const data = Object.fromEntries(Object.entries(b).filter(([k, v]) => v !== null || removable.includes(k)));
       if ('affinity' in data) data.affinity = affinitySetting(data.affinity as GroupAffinity | null);
       if ('max_instance_lifetime' in data) data.max_instance_lifetime = data.max_instance_lifetime || null;
       if (['launch_template_id', 'launch_template_version'].some((k) => k in data) && activeRefresh(s, g.id)) {
@@ -344,7 +345,8 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
     // ---- instances
     list_instances: (s, r) => {
       const gid = r.query.autoscaling_group_id;
-      return ok([...s.instances.values()].filter((i) => !gid || i.autoscaling_group_id === gid));
+      const managed = managedFilter<Instance>(r.query, (i) => s.groups.get(i.autoscaling_group_id ?? ''));
+      return ok([...s.instances.values()].filter((i) => (!gid || i.autoscaling_group_id === gid) && managed(i)));
     },
     get_instance: (s, r) => {
       const i = s.instances.get(r.params.vm_id);

@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { instanceName } from '@asg-ui/shared';
 import { useGroup, useGroupAffinityGroups, useGroupInstances, useGroupNotifications, useGroupVnicProfiles, useHooks, useLaunchVersion, useLoadBalancers, usePolicies, useRefreshes } from '../../app/data';
 import { DEFAULT_VERSION, formatTime, isRefreshActive, lifetimeText, profileLabel, refLabel, sizeSummary } from '../../app/format';
+import { isManaged } from '../../app/managed';
 import { Capacity, ModeLabel, Mono, Muted, NameLink, TagChips, YesNo } from '../../components/Bits';
 import { DetailsPage, Fields } from '../../components/Details';
 import { ResourceList } from '../../components/ResourceList';
@@ -166,7 +167,7 @@ export function GroupDetails() {
     />
   );
 
-  const off = !g || g.marked_for_deletion;
+  const off = !g || g.marked_for_deletion || isManaged(g);
   return (
     <>
       <DetailsPage
@@ -176,6 +177,7 @@ export function GroupDetails() {
         isLoading={group.isLoading}
         error={group.error && (group.error as { status?: number }).status !== 404 ? group.error : undefined}
         notFound={!g}
+        operator={g?.operator}
         actions={
           <>
             <Button variant="secondary" isDisabled={off} onClick={() => setDialog('edit')} data-testid="action-edit">
@@ -187,7 +189,7 @@ export function GroupDetails() {
             <Button variant="secondary" isDisabled={off} onClick={() => setDialog('processes')} data-testid="action-processes">
               {t('processes.action')}
             </Button>{' '}
-            <Button variant="secondary" isDisabled={!g} onClick={() => setDialog('remove')} data-testid="action-remove">
+            <Button variant="secondary" isDisabled={!g || isManaged(g)} onClick={() => setDialog('remove')} data-testid="action-remove">
               {t('common.remove')}
             </Button>
           </>

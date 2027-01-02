@@ -192,12 +192,17 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Groups */
+        /**
+         * List Groups
+         * @description All of them, also those another service manages (operator)
+         */
         get: operations["list_groups"];
         put?: never;
         /**
          * Create Group
-         * @description The name is unique: a repeated request gets 409 instead of making a second group
+         * @description The name is unique: a repeated request gets 409 instead of making a second group. With an
+         *     operator the group is managed: only the user of this request may change it, its policies,
+         *     hooks, notifications, load balancers, refreshes and instances.
          */
         post: operations["create_group"];
         delete?: never;
@@ -225,7 +230,11 @@ export interface paths {
         delete: operations["delete_group"];
         options?: never;
         head?: never;
-        /** Update Group */
+        /**
+         * Update Group
+         * @description operator: a service takes over a group nobody manages (one it made before 2.4.0), changes its
+         *     own one, or releases the group with null
+         */
         patch: operations["update_group"];
         trace?: never;
     };
@@ -445,12 +454,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Launch Templates */
+        /**
+         * List Launch Templates
+         * @description All of them, also those another service manages (operator)
+         */
         get: operations["list_launch_templates"];
         put?: never;
         /**
          * Create Launch Template
-         * @description A launch template with its version 1, which is the default and the latest one
+         * @description A launch template with its version 1, which is the default and the latest one. With an
+         *     operator only the user of this request may change it, add versions and launch groups with it.
          */
         post: operations["create_launch_template"];
         delete?: never;
@@ -476,7 +489,8 @@ export interface paths {
         head?: never;
         /**
          * Update Launch Template
-         * @description default_version: groups with '$Default' launch that version from now on
+         * @description default_version: groups with '$Default' launch that version from now on. operator: as of a
+         *     group; groups that launch the template already keep it
          */
         patch: operations["update_launch_template"];
         trace?: never;
@@ -919,10 +933,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Notification Targets */
+        /**
+         * List Notification Targets
+         * @description All of them, also those another service manages (operator)
+         */
         get: operations["list_notification_targets"];
         put?: never;
-        /** Create Notification Target */
+        /**
+         * Create Notification Target
+         * @description With an operator only the user of this request may change it, test it and send to it
+         */
         post: operations["create_notification_target"];
         delete?: never;
         options?: never;
@@ -945,7 +965,10 @@ export interface paths {
         delete: operations["delete_notification_target"];
         options?: never;
         head?: never;
-        /** Update Notification Target */
+        /**
+         * Update Notification Target
+         * @description operator: as of a group
+         */
         patch: operations["update_notification_target"];
         trace?: never;
     };
@@ -1213,6 +1236,11 @@ export interface components {
              * @description The message; for a request outside the schema (422) the list of its problems
              */
             detail: string | components["schemas"]["ErrorDetail"][];
+            /**
+             * Code
+             * @description managed: the 403 is not about the rights of the user, but another user manages the object (operator). Missing otherwise
+             */
+            code?: "managed" | null;
         };
         /**
          * ErrorDetail
@@ -1310,6 +1338,8 @@ export interface components {
              * @description The processes that are suspended (suspend-processes)
              */
             suspended_processes?: components["schemas"]["SuspendedProcess"][];
+            /** @description The service that manages the group and all that belongs to it; null: nobody */
+            operator?: components["schemas"]["Operator"] | null;
             /**
              * Id
              * Format: uuid
@@ -1478,6 +1508,8 @@ export interface components {
              * @description Processes suspended from the start, like suspend-processes right after the creation but without a moment in between
              */
             suspended_processes?: components["schemas"]["SuspendProcess"][];
+            /** @description For a service that makes the object for itself: only the user of this request may change it */
+            operator?: components["schemas"]["OperatorInput"] | null;
         };
         /** GroupNotification */
         GroupNotification: {
@@ -1566,6 +1598,8 @@ export interface components {
             network_interfaces?: components["schemas"]["NetworkInterface"][] | null;
             /** @description null: the VMs leave the affinity groups of this setting, and the one the service made is removed */
             affinity?: components["schemas"]["GroupAffinity"] | null;
+            /** @description The user of this request manages the object from now on; null: nobody does any more. Of a managed one only its user may change this */
+            operator?: components["schemas"]["OperatorInput"] | null;
         };
         /**
          * GroupVnicProfile
@@ -1943,6 +1977,8 @@ export interface components {
             default_version: number;
             /** Latest Version */
             latest_version: number;
+            /** @description null: nobody manages it */
+            operator?: components["schemas"]["Operator"] | null;
             /**
              * Created At
              * Format: date-time
@@ -1962,6 +1998,8 @@ export interface components {
             description?: string | null;
             /** @description The data of version 1 */
             version: components["schemas"]["LaunchTemplateData"];
+            /** @description For a service that makes the object for itself: only the user of this request may change it */
+            operator?: components["schemas"]["OperatorInput"] | null;
         };
         /**
          * LaunchTemplateData
@@ -2031,6 +2069,8 @@ export interface components {
             description?: string | null;
             /** Default Version */
             default_version?: number | null;
+            /** @description The user of this request manages the object from now on; null: nobody does any more. Of a managed one only its user may change this */
+            operator?: components["schemas"]["OperatorInput"] | null;
         };
         /** LaunchTemplateVersion */
         LaunchTemplateVersion: {
@@ -2673,6 +2713,8 @@ export interface components {
              * @description Lifecycle hooks and groups that send to it
              */
             used_by?: string[];
+            /** @description null: nobody manages it */
+            operator?: components["schemas"]["Operator"] | null;
             /**
              * Created At
              * Format: date-time
@@ -2722,6 +2764,8 @@ export interface components {
              * @description Webhook HMAC key, AWS secret access key or AMQP password; stored encrypted, never read back
              */
             secret?: string | null;
+            /** @description For a service that makes the object for itself: only the user of this request may change it */
+            operator?: components["schemas"]["OperatorInput"] | null;
         };
         /**
          * NotificationTargetUpdate
@@ -2750,6 +2794,8 @@ export interface components {
             ca_file?: string | null;
             /** Secret */
             secret?: string | null;
+            /** @description The user of this request manages the object from now on; null: nobody does any more. Of a managed one only its user may change this */
+            operator?: components["schemas"]["OperatorInput"] | null;
         };
         /** NotificationTestResult */
         NotificationTestResult: {
@@ -2757,6 +2803,59 @@ export interface components {
             delivered: boolean;
             /** Error */
             error?: string | null;
+        };
+        /**
+         * Operator
+         * @description The service that manages the object: only its engine user may change it, the others get 403
+         */
+        Operator: {
+            /**
+             * Name
+             * @description Shown to people as the one who manages it, e.g. 'Kubernetes'
+             */
+            name: string;
+            /**
+             * Url
+             * @description Page of the object it belongs to, in the UI of the service: http(s), or a path of the engine host, e.g. /ovirt-k8s-service-ui/#/clusters/<id>
+             */
+            url?: string | null;
+            /**
+             * Webadmin Place
+             * @description Place of that UI in WebAdmin (of its menu item), e.g. 'kubernetes': inside WebAdmin the url opens there; without it in a new tab
+             */
+            webadmin_place?: string | null;
+            /**
+             * User Id
+             * @description Id of the engine user that may change it
+             */
+            user_id: string;
+            /**
+             * User Name
+             * @description Its name in the engine, e.g. ovirt-k8s-service@internal-authz
+             */
+            user_name: string;
+        };
+        /**
+         * OperatorInput
+         * @description The service that makes the object for itself, like the operator of an AWS Auto Scaling group.
+         *     From then on only its engine user, the one of the token of this request, may change it
+         */
+        OperatorInput: {
+            /**
+             * Name
+             * @description Shown to people as the one who manages it, e.g. 'Kubernetes'
+             */
+            name: string;
+            /**
+             * Url
+             * @description Page of the object it belongs to, in the UI of the service: http(s), or a path of the engine host, e.g. /ovirt-k8s-service-ui/#/clusters/<id>
+             */
+            url?: string | null;
+            /**
+             * Webadmin Place
+             * @description Place of that UI in WebAdmin (of its menu item), e.g. 'kubernetes': inside WebAdmin the url opens there; without it in a new tab
+             */
+            webadmin_place?: string | null;
         };
         /** Placement */
         Placement: {
@@ -3125,7 +3224,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3546,7 +3645,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3586,7 +3685,10 @@ export interface operations {
     };
     list_groups: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description true: only what a service manages (operator), false: only the rest; without it all */
+                managed?: boolean | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3611,7 +3713,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3680,7 +3782,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3756,7 +3858,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3832,7 +3934,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3912,7 +4014,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3997,7 +4099,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4073,7 +4175,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4153,7 +4255,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4242,7 +4344,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4331,7 +4433,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4416,7 +4518,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4492,7 +4594,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4572,7 +4674,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4648,7 +4750,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4722,7 +4824,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4802,7 +4904,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4876,7 +4978,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4945,7 +5047,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5012,7 +5114,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5086,7 +5188,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5175,7 +5277,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5224,7 +5326,10 @@ export interface operations {
     };
     list_launch_templates: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description true: only what a service manages (operator), false: only the rest; without it all */
+                managed?: boolean | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5249,7 +5354,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5318,7 +5423,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5394,7 +5499,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5468,7 +5573,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5557,7 +5662,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5642,7 +5747,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5722,7 +5827,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5800,7 +5905,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5875,7 +5980,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5935,6 +6040,8 @@ export interface operations {
         parameters: {
             query?: {
                 autoscaling_group_id?: string | null;
+                /** @description true: only the instances of managed groups, false: only the others; without it all */
+                managed?: boolean | null;
             };
             header?: never;
             path?: never;
@@ -5960,7 +6067,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6027,7 +6134,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6106,7 +6213,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6195,7 +6302,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6275,7 +6382,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6364,7 +6471,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6453,7 +6560,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6538,7 +6645,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6623,7 +6730,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6703,7 +6810,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6788,7 +6895,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6864,7 +6971,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6949,7 +7056,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7034,7 +7141,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7114,7 +7221,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7199,7 +7306,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7279,7 +7386,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7364,7 +7471,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7440,7 +7547,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7516,7 +7623,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7596,7 +7703,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7681,7 +7788,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7755,7 +7862,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7835,7 +7942,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7893,7 +8000,10 @@ export interface operations {
     };
     list_notification_targets: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description true: only what a service manages (operator), false: only the rest; without it all */
+                managed?: boolean | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -7918,7 +8028,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7987,7 +8097,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8072,7 +8182,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8146,7 +8256,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8235,7 +8345,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8329,7 +8439,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8405,7 +8515,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8486,7 +8596,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8561,7 +8671,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8639,7 +8749,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8715,7 +8825,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user is not allowed to manage autoscaling */
+            /** @description The user is not allowed to manage autoscaling, or the object has an operator (or belongs to a group that has one) and only its user may change or use it */
             403: {
                 headers: {
                     [name: string]: unknown;
