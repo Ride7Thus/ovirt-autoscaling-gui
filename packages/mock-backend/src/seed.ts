@@ -20,6 +20,9 @@
 //   managed  default and what other services made for themselves: two groups of a Kubernetes
 //            cluster (one below its desired capacity) with their launch template and
 //            notification target, and the group of a load balancer
+//   balancers  default with ovirt-loadbalancing-provider: application load balancers can be
+//            made, with three certificates (one managed by Kubernetes), and two groups have a
+//            load balancer of their own: shop an application one, dns a network one in error
 import {
   instanceName,
   type ClusterProfile,
@@ -36,12 +39,13 @@ import {
 } from '@asg-ui/shared';
 import { reconcileAffinity } from './affinity';
 import { addMember } from './balancing';
+import { reconcileBalancer } from './groupBalancers';
 import { addLaunchTemplate, addVersion, initKind } from './launch';
 import { addActivity, addTarget, LAUNCHING, startAction, TERMINATING } from './lifecycle';
 import { reconcileNetworks } from './networks';
 import type { EngineTemplateRec, EngineVmRec, Session } from './state';
 
-export const SCENARIOS = ['default', 'empty', 'dwh', 'standby', 'admin-user', 'affinity', 'managed'] as const;
+export const SCENARIOS = ['default', 'empty', 'dwh', 'standby', 'admin-user', 'affinity', 'managed', 'balancers'] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
 type TemplateExtra = Pick<EngineTemplateRec, 'os' | 'diskGb' | 'init'>;
@@ -615,6 +619,80 @@ export function seed(s: Session, scenario: string) {
   networksSeed(s, webGroup);
   if (scenario === 'affinity') affinitySeed(s, k8sLt, small);
   if (scenario === 'managed') managedSeed(s, { node: k8s2, lb: web }, large);
+  if (scenario === 'balancers') balancersSeed(s, legacyLt, large);
+}
+
+/** 2.4: groups with a load balancer the service made for them. Only in the scenario balancers. */
+function balancersSeed(s: Session, lt: LaunchTemplate, profileId: string) {
+  const id = () => s.uuid7();
+  const p = s.provider;
+  p.providers.push({ name: 'envoy', description: 'Application load balancers' });
+  const certificate = (name: string, hostnames: string[], not_after: string, operator: { name: string } | null = null) => {
+    const x = { id: id(), name, hostnames, not_after, operator };
+    p.certificates.push(x);
+    return x.id;
+  };
+  const tls = certificate('shop-tls', ['shop.example.com', 'www.shop.example.com'], '2027-06-01T00:00:00Z');
+  certificate('wildcard', ['*.example.com'], '2027-11-15T00:00:00Z');
+  certificate('prod-ingress', ['k8s.example.com'], '2027-03-01T00:00:00Z', { name: 'Kubernetes' });
+  const subnet = (name: string) => p.subnets.find((x) => x.name === name)!.id;
+  const add = (name: string, load_balancer: Group['load_balancer'], health_check_type: Group['health_check_type']) => {
+    const g = group(
+      s,
+      {
+        name,
+        launch_template_id: lt.id,
+        launch_template_version: '$Default',
+        cluster_configuration_profile_id: profileId,
+        min_size: 1,
+        max_size: 4,
+        desired_capacity: 2,
+        naming_template: name,
+        scaling_mode: 'manual',
+        health_check_type,
+        load_balancer,
+      },
+      { id: id(), at: '2026-12-20T09:10:00Z' },
+    );
+    for (const host of ['host-01', 'host-02']) instance(s, g, 1, 'in-service', 'Production', host, id);
+    reconcileBalancer(s, g);
+    return s.groupBalancers.find((x) => x.group === g.id)!;
+  };
+  const shop = add(
+    'shop',
+    {
+      type: 'application',
+      subnet_id: subnet('frontend-v4'),
+      member_subnet_id: subnet('backend-v4'),
+      listeners: [
+        { protocol: 'HTTP', port: 80, target_port: 8080, certificate_id: null },
+        { protocol: 'HTTPS', port: 443, target_port: 8080, certificate_id: tls },
+      ],
+      algorithm: 'LEAST_CONNECTIONS',
+      health_check: { type: 'HTTP', path: '/healthz', expected_codes: '200', interval: 10, timeout: 5, healthy_threshold: 3, unhealthy_threshold: 3 },
+      deregistration_delay: 120,
+    },
+    'lb',
+  );
+  Object.assign(shop, { state: 'Active', state_reason: null });
+  Object.assign(p.loadbalancers.find((x) => x.id === shop.loadbalancer_id)!, { provisioning_status: 'ACTIVE', operating_status: 'ONLINE' });
+  const dns = add(
+    'dns',
+    {
+      type: 'network',
+      subnet_id: subnet('backend-v4'),
+      member_subnet_id: null,
+      listeners: [
+        { protocol: 'UDP', port: 53, target_port: 53, certificate_id: null },
+        { protocol: 'TCP', port: 53, target_port: 53, certificate_id: null },
+      ],
+      algorithm: null,
+      health_check: null,
+      deregistration_delay: 0,
+    },
+    'ovirt',
+  );
+  Object.assign(dns, { state: 'Error', state_reason: 'PUT https://ovirt-engine.test/ovirt-loadbalancing-api/v2/lbaas/listeners: HTTP 409 Port 53 is taken' });
 }
 
 /** 2.4: groups, launch templates and a notification target with an operator. Only in the scenario managed. */

@@ -21,6 +21,7 @@ import {
   type InstanceRefresh,
   type LaunchTemplate,
   type LaunchTemplateVersion,
+  type GroupBalancer,
   type LoadBalancerAttachment,
   type LoadBalancerMember,
   type Policy,
@@ -266,6 +267,16 @@ export function useLoadBalancers(groupId: string | undefined) {
   );
 }
 
+/** The load balancer the service makes for a group, and former ones being deleted. */
+export function useGroupBalancers(groupId: string | undefined) {
+  const api = useApi();
+  return useList<GroupBalancer>(
+    [...keys.loadBalancers, 'own', groupId],
+    async () => (await api.asg.GET('/v2/groups/{group_id}/load-balancer', { params: { path: { group_id: groupId! } } })).data!,
+    !!groupId,
+  );
+}
+
 /** Members of the instances of a group in one attached pool. */
 export function useLbMembers(attachmentId: string | undefined) {
   const api = useApi();
@@ -367,6 +378,7 @@ export function useProviderCatalog() {
     pools: new Map((d?.pools ?? []).map((x) => [x.id, x])),
     subnets: new Map((d?.subnets ?? []).map((x) => [x.id, x])),
     securityGroups: new Map((d?.securityGroups ?? []).map((x) => [x.id, x])),
+    certificates: new Map((d?.certificates ?? []).map((x) => [x.id, x])),
   };
 }
 

@@ -627,6 +627,73 @@ describe('managed objects', () => {
   });
 });
 
+describe('load balancers of groups', () => {
+  interface State {
+    groupBalancers: { group: string; current: boolean; state: string; loadbalancer_id: string }[];
+    provider: { loadbalancers: { id: string; name: string }[]; subnets: { id: string; name: string }[]; certificates: { id: string; name: string }[]; pools: { id: string; name: string }[] };
+    lbAttachments: { id: string; autoscaling_group_id: string; pool_id: string; state: string; group_balancer_id?: string }[];
+  }
+  let h: Record<string, string>;
+  let token: string;
+  beforeAll(async () => {
+    token = (await mock.inject({ method: 'POST', url: '/__mock/sessions', payload: { scenario: 'balancers' } })).json().token;
+    h = { 'x-auth-token': token, 'content-type': 'application/json' };
+  });
+  const state = async () => (await mock.inject({ method: 'GET', url: `/__mock/sessions/${token}/state` })).json() as State;
+  const call = (method: 'GET' | 'PATCH' | 'DELETE', url: string, body?: unknown) => mock.inject({ method, url: `/autoscaling${url}`, headers: h, payload: body ? JSON.stringify(body) : undefined });
+  const named = async (name: string) => ((await call('GET', '/v2/groups')).json() as { id: string; name: string; load_balancer: Record<string, unknown> | null }[]).find((g) => g.name === name)!;
+  const balancers = async (id: string) => (await call('GET', `/v2/groups/${id}/load-balancer`)).json() as { name: string; state: string; current: boolean; vip_address: string }[];
+
+  it('has the ones of the seed', async () => {
+    expect(await balancers((await named('shop')).id)).toMatchObject([{ name: 'asg-shop', state: 'Active', current: true, vip_address: '10.10.0.200' }]);
+    expect(await balancers((await named('dns')).id)).toMatchObject([{ name: 'asg-dns', state: 'Error' }]);
+    // two listeners on one port of the VMs share the pool
+    const shop = (await named('shop')).id;
+    expect((await state()).lbAttachments.filter((a) => a.autoscaling_group_id === shop)).toHaveLength(1);
+  });
+
+  it('checks the setting as the service does', async () => {
+    const s = await state();
+    const batch = await named('batch-workers');
+    const subnet = s.provider.subnets.find((x) => x.name === 'frontend-v4')!.id;
+    const put = (load_balancer: unknown, id = batch.id) => call('PATCH', `/v2/groups/${id}`, { load_balancer });
+    const http = { protocol: 'HTTP', port: 80, target_port: 80 };
+    const tcp = { protocol: 'TCP', port: 80, target_port: 80 };
+    const certificate_id = s.provider.certificates.find((x) => x.name === 'prod-ingress')!.id;
+    for (const [setting, text] of [
+      [{ type: 'application', subnet_id: subnet, listeners: [tcp] }, 'application load balancers have HTTP and HTTPS'],
+      [{ type: 'network', subnet_id: subnet, listeners: [tcp, tcp] }, 'every port may be given once'],
+      [{ type: 'application', subnet_id: subnet, listeners: [{ ...http, protocol: 'HTTPS' }] }, 'HTTPS needs one'],
+      [{ type: 'network', subnet_id: subnet, listeners: [tcp], health_check: { type: 'TCP', interval: 5, timeout: 6 } }, 'timeout must not be more than interval'],
+      [{ type: 'network', subnet_id: batch.id, listeners: [tcp] }, `Subnet ${batch.id} does not exist`],
+      [{ type: 'application', subnet_id: subnet, listeners: [{ ...http, protocol: 'HTTPS', certificate_id }] }, 'managed by Kubernetes'],
+    ] as const) {
+      const r = await put(setting);
+      expect(r.statusCode).toBe(422);
+      expect(JSON.stringify(r.json().detail)).toContain(text);
+    }
+    const shop = await named('shop');
+    expect((await put({ ...shop.load_balancer, type: 'network', algorithm: null, health_check: null, listeners: [tcp] }, shop.id)).json().detail).toMatch(/^load_balancer: type cannot be changed/);
+  });
+
+  it('changes its pools with the setting only, and deletes it once they have drained', async () => {
+    const shop = await named('shop');
+    const [own] = (await state()).lbAttachments.filter((a) => a.autoscaling_group_id === shop.id);
+    expect((await call('DELETE', `/v2/load-balancer-attachments/${own.id}`)).statusCode).toBe(409);
+    const listeners = [{ protocol: 'HTTP', port: 80, target_port: 9090, certificate_id: null }];
+    expect((await call('PATCH', `/v2/groups/${shop.id}`, { load_balancer: { ...shop.load_balancer, listeners } })).statusCode).toBe(200);
+    const mine = (await state()).lbAttachments.filter((a) => a.autoscaling_group_id === shop.id);
+    expect(mine.map((a) => a.state).sort()).toEqual(['Added', 'Removing']);
+    expect((await call('PATCH', `/v2/groups/${shop.id}`, { load_balancer: null })).json().load_balancer).toBeNull();
+    expect(await balancers(shop.id)).toMatchObject([{ state: 'Deleting', current: false }]);
+  });
+
+  it('answers inside the contract', async () => {
+    const v = (await violations()) as { kind: string; token?: string }[];
+    expect(v.filter((x) => x.token === token)).toEqual([]);
+  });
+});
+
 describe('affinity of groups', () => {
   let tok = '';
   const call = (method: 'GET' | 'POST' | 'PATCH', url: string, body?: unknown) =>

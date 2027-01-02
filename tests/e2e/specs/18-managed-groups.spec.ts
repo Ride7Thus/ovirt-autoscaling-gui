@@ -85,7 +85,7 @@ test.describe('Objects managed by other services', () => {
     await page.getByTestId('tab-notifications').click();
     await expectDisabled(page, ['notification-new']);
     await page.getByTestId('tab-load-balancing').click();
-    await expectDisabled(page, ['lb-attach']);
+    await expectDisabled(page, ['balancer-new', 'lb-attach']);
     await page.getByTestId('tab-instance-refresh').click();
     await expectDisabled(page, ['refresh-start', 'refresh-cancel', 'refresh-rollback']);
 
@@ -97,6 +97,7 @@ test.describe('Objects managed by other services', () => {
     await at(`/launch-templates/${nodes.launch_template_id}/versions`);
     await expect(notice).toContainText('Managed by Kubernetes');
     await expectDisabled(page, ['action-edit', 'action-new-version-header', 'action-remove', 'action-new-version']);
+    await expect(page.getByTestId('tab-versions')).toContainText('(1)');
     await shot(page, S, '07-launch-template');
 
     // a service with its UI on another host

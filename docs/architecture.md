@@ -104,6 +104,17 @@ Standalone (no `embedded=1`) the UI shows a login form and calls
   catalog answers 503, the tab shows the IDs and the attach dialog takes a
   pool ID. The BFF only reads the provider: changes go through the service,
   which checks the pool, the subnet and the NICs of the launch template.
+- Load balancer of a group. It is the setting `load_balancer` of the group:
+  the UI only PATCHes the group (`null` removes it), and the service makes
+  the load balancer, its listeners and pools. `/v2/groups/{id}/load-balancer`
+  gives what there is: the current one and former ones being deleted, each
+  with its state and error. The pools it attaches are among the attachments of
+  the group, where they cannot be edited or detached. Type and address subnet
+  are fixed once it exists. Application load balancers are offered when the
+  provider lists `envoy` in `<endpoint>/v2/lbaas/providers`
+  (`applicationLoadBalancers` of the catalog): then the catalog has the
+  certificates too, from `/v1/certificates` of ovirt-loadbalancing-provider.
+  Load balancers with an `operator` are left out of the attach dialog.
 - Health. `lifecycle_state` adds `EnteringStandby`, `Standby` (phase
   Standby: it neither serves nor counts) and `Detaching` (counted as
   terminating), while the members drain. `health_status` `Unhealthy` with

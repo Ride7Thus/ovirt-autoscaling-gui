@@ -61,6 +61,11 @@ export type LoadBalancerAttachment = R['LoadBalancerAttachment'];
 export type LoadBalancerAttachmentCreate = W['LoadBalancerAttachmentCreate'];
 export type LoadBalancerAttachmentUpdate = W['LoadBalancerAttachmentUpdate'];
 export type LoadBalancerMember = R['LoadBalancerMember'];
+/** The load balancer the service makes for a group: what it is like (load_balancer) ... */
+export type GroupLoadBalancer = W['GroupLoadBalancer'];
+export type LoadBalancerListener = W['LoadBalancerListener'];
+/** ... and the one it made */
+export type GroupBalancer = R['GroupBalancer'];
 export type InstanceRefresh = R['InstanceRefresh'];
 export type InstanceRefreshCreate = W['InstanceRefreshCreate'];
 export type RefreshPreferences = W['RefreshPreferences'];
@@ -156,6 +161,10 @@ export interface ProviderLoadBalancer {
   vipSubnetId?: string;
   provisioningStatus?: string;
   operatingStatus?: string;
+  /** ovn: also in the UI of ovirt-provider-ovn; envoy: only at ovirt-loadbalancing-provider */
+  provider?: string;
+  /** name of the service that manages it: only that one attaches groups to its pools */
+  operator?: string;
 }
 
 export interface ProviderListener {
@@ -188,11 +197,6 @@ export interface ProviderSubnet {
   network?: string;
 }
 
-/**
- * GET /api/provider/catalog: load balancers, listeners, pools and subnets of
- * ovirt-provider-ovn, for the attach dialog and the names of attachments.
- * Subnets the provider could not give are empty and named in `unavailable`.
- */
 /** A security group of ovirt-provider-ovn, for the network interfaces of groups. */
 export interface ProviderSecurityGroup {
   id: string;
@@ -200,6 +204,21 @@ export interface ProviderSecurityGroup {
   description?: string;
 }
 
+/** A certificate of ovirt-loadbalancing-provider, for the HTTPS listeners of groups. */
+export interface ProviderCertificate {
+  id: string;
+  name: string;
+  hostnames: string[];
+  notAfter?: string;
+  /** name of the service that manages it: only that one may use it */
+  operator?: string;
+}
+
+/**
+ * GET /api/provider/catalog: load balancers, listeners, pools and subnets of
+ * ovirt-provider-ovn, for the attach dialog and the names of attachments.
+ * Subnets the provider could not give are empty and named in `unavailable`.
+ */
 export interface ProviderCatalog {
   loadBalancers: ProviderLoadBalancer[];
   listeners: ProviderListener[];
@@ -207,6 +226,10 @@ export interface ProviderCatalog {
   subnets: ProviderSubnet[];
   /** optional, like subnets: named in `unavailable` when the provider does not give them */
   securityGroups: ProviderSecurityGroup[];
+  /** application load balancers can be made: ovirt-loadbalancing-provider only */
+  applicationLoadBalancers: boolean;
+  /** empty when application load balancers cannot be made; optional, like subnets */
+  certificates: ProviderCertificate[];
   unavailable: string[];
 }
 

@@ -4,12 +4,14 @@
 // attached pool; a leaving one takes no new connections for the deregistration
 // delay first. The names of load balancers, listeners, pools and subnets come
 // from the provider through the BFF (/api/provider/catalog); without it the
-// tab shows ids and the attach dialog takes them.
+// tab shows ids and the attach dialog takes them. The load balancer the service
+// makes for the group is above them (GroupBalancer.tsx); its pools are in the
+// list too, but follow its settings.
 import { Alert, AlertActionCloseButton, Button, FormSelect, FormSelectOption, Stack, StackItem, TextInput, Title } from '@patternfly/react-core';
 import { useState } from 'react';
 import { errorMessage, type Group, type Instance, type LoadBalancerAttachment, type LoadBalancerMember, type ProviderCatalog, type ProviderPool } from '@asg-ui/shared';
 import { useApi } from '../../app/auth';
-import { keys, useApiMutation, useInstanceMembers, useLbMembers, useLoadBalancers, useProviderCatalog } from '../../app/data';
+import { keys, useApiMutation, useGroupBalancers, useInstanceMembers, useLbMembers, useLoadBalancers, useProviderCatalog } from '../../app/data';
 import { formatTime } from '../../app/format';
 import { isManaged } from '../../app/managed';
 import { Mono, Muted, NameLink, Tag } from '../../components/Bits';
@@ -20,6 +22,7 @@ import { ResourceList, type Column } from '../../components/ResourceList';
 import { useT, type T } from '../../i18n';
 import type { MessageKey } from '../../i18n/en';
 import { useInstanceCtx } from '../instances/Instances';
+import { BalancerCard, BalancerDialog, RemoveBalancerDialog } from './GroupBalancer';
 import { duration } from './Hooks';
 import { digits, fieldError, fieldWarning, isInt, Narrow, UUID_RE } from './fields';
 
@@ -61,11 +64,14 @@ export function poolLabel(c: Catalog, poolId: string, loadBalancerId?: string | 
   return `${named(pool, poolId)} (${named(lb, loadBalancerId ?? pool?.loadBalancerId)})`;
 }
 
+/** An application load balancer (envoy) has no page in the UI of ovirt-provider-ovn. */
+const inOvn = (c: Catalog, loadBalancerId: string) => c.loadBalancers.get(loadBalancerId)?.provider !== 'envoy';
+
 /** A pool as a link to its members in the UI of the provider; unknown to the provider: the id. */
 function PoolLink({ c, id }: { c: Catalog; id: string }) {
   const pool = c.pools.get(id);
   if (!pool) return <Mono>{id}</Mono>;
-  if (!pool.loadBalancerId) return <span title={id}>{named(pool, id)}</span>;
+  if (!pool.loadBalancerId || !inOvn(c, pool.loadBalancerId)) return <span title={id}>{named(pool, id)}</span>;
   return (
     <ExternalLink to={target.pool(pool.loadBalancerId)} id={id}>
       {named(pool, id)}
@@ -76,6 +82,7 @@ function PoolLink({ c, id }: { c: Catalog; id: string }) {
 function LoadBalancerLink({ c, id }: { c: Catalog; id: string | null | undefined }) {
   const lb = c.loadBalancers.get(id ?? '');
   if (!lb) return <Mono>{id ?? '—'}</Mono>;
+  if (!inOvn(c, lb.id)) return <span title={lb.id}>{named(lb, lb.id)}</span>;
   return (
     <ExternalLink to={target.loadBalancer(lb.id)} id={lb.id}>
       {named(lb, lb.id)}
@@ -139,10 +146,12 @@ export function LoadBalancingTab({ group }: { group: Group }) {
   const { t } = useT();
   const api = useApi();
   const attachments = useLoadBalancers(group.id);
+  const balancers = useGroupBalancers(group.id);
   const managed = isManaged(group);
+  const off = group.marked_for_deletion || managed;
   const catalog = useProviderCatalog();
   const [selected, setSelected] = useState<LoadBalancerAttachment | undefined>();
-  const [dialog, setDialog] = useState<{ kind: 'attach' } | { kind: 'edit' | 'detach'; a: LoadBalancerAttachment } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: 'attach' | 'balancer' | 'balancer-remove' } | { kind: 'edit' | 'detach'; a: LoadBalancerAttachment } | null>(null);
   const [warnings, setWarnings] = useState<{ pool: string; items: string[] } | null>(null);
   const label = (a: LoadBalancerAttachment) => poolLabel(catalog, a.pool_id, a.loadbalancer_id);
   const shown = selected ? attachments.data?.find((a) => a.id === selected.id) : attachments.data?.length === 1 ? attachments.data[0] : undefined;
@@ -205,7 +214,26 @@ export function LoadBalancingTab({ group }: { group: Group }) {
 
   return (
     <Stack hasGutter>
-      {group.health_check_type === 'lb' && attachments.data?.length === 0 && (
+      {(group.load_balancer || !!balancers.data?.length) && (
+        <StackItem>
+          <BalancerCard
+            group={group}
+            balancers={balancers.data}
+            catalog={catalog}
+            actions={
+              <>
+                <Button variant="secondary" isDisabled={off} onClick={() => setDialog({ kind: 'balancer' })} data-testid="balancer-edit">
+                  {t('common.edit')}
+                </Button>
+                <Button variant="secondary" isDisabled={off} onClick={() => setDialog({ kind: 'balancer-remove' })} data-testid="balancer-remove">
+                  {t('common.remove')}
+                </Button>
+              </>
+            }
+          />
+        </StackItem>
+      )}
+      {group.health_check_type === 'lb' && attachments.data?.length === 0 && !group.load_balancer && (
         <StackItem>
           <Alert variant="warning" isInline isPlain title={t('lb.lbCheckNoPools')} data-testid="lb-check-no-pools" />
         </StackItem>
@@ -244,6 +272,7 @@ export function LoadBalancingTab({ group }: { group: Group }) {
           onRetry={() => attachments.refetch()}
           onRefresh={() => {
             attachments.refetch();
+            balancers.refetch();
             catalog.refetch();
           }}
           onSelect={setSelected}
@@ -252,13 +281,18 @@ export function LoadBalancingTab({ group }: { group: Group }) {
           defaultSort={{ key: 'pool', dir: 'asc' }}
           actions={(sel) => (
             <>
-              <Button variant="secondary" isDisabled={group.marked_for_deletion || managed} onClick={() => setDialog({ kind: 'attach' })} data-testid="lb-attach">
+              {!group.load_balancer && (
+                <Button variant="secondary" isDisabled={off} onClick={() => setDialog({ kind: 'balancer' })} data-testid="balancer-new">
+                  {t('balancer.create')}
+                </Button>
+              )}
+              <Button variant="secondary" isDisabled={off} onClick={() => setDialog({ kind: 'attach' })} data-testid="lb-attach">
                 {t('lb.attach')}
               </Button>
-              <Button variant="secondary" isDisabled={!sel || sel.state === 'Removing' || managed} onClick={() => sel && setDialog({ kind: 'edit', a: sel })} data-testid="lb-edit">
+              <Button variant="secondary" isDisabled={!sel || sel.state === 'Removing' || !!sel.group_balancer_id || managed} onClick={() => sel && setDialog({ kind: 'edit', a: sel })} data-testid="lb-edit">
                 {t('common.edit')}
               </Button>
-              <Button variant="secondary" isDisabled={!sel || sel.state === 'Removing' || managed} onClick={() => sel && setDialog({ kind: 'detach', a: sel })} data-testid="lb-detach">
+              <Button variant="secondary" isDisabled={!sel || sel.state === 'Removing' || !!sel.group_balancer_id || managed} onClick={() => sel && setDialog({ kind: 'detach', a: sel })} data-testid="lb-detach">
                 {t('lb.detach')}
               </Button>
             </>
@@ -270,6 +304,8 @@ export function LoadBalancingTab({ group }: { group: Group }) {
           <MembersOf attachment={shown} label={label(shown)} />
         </StackItem>
       )}
+      {dialog?.kind === 'balancer' && <BalancerDialog group={group} catalog={catalog} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'balancer-remove' && <RemoveBalancerDialog group={group} balancer={balancers.data?.find((x) => x.current)} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'attach' && <AttachDialog group={group} catalog={catalog} onClose={() => setDialog(null)} onWarnings={(pool, items) => setWarnings(items.length ? { pool, items } : null)} />}
       {dialog?.kind === 'edit' && <DelayDialog attachment={dialog.a} label={label(dialog.a)} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'detach' && (
@@ -390,6 +426,8 @@ function AttachDialog({ group, catalog, onClose, onWarnings }: { group: Group; c
   const [subnetId, setSubnetId] = useState('');
   const [delay, setDelay] = useState('300');
   const d = catalog.data;
+  // to the pools of a managed one only its service attaches groups (403)
+  const loadBalancers = (d?.loadBalancers ?? []).filter((x) => !x.operator);
   const listeners = (d?.listeners ?? []).filter((l) => l.loadBalancerId === lbId);
   const pools = (d?.pools ?? []).filter((p) => p.loadBalancerId === lbId && (!listenerId || p.listenerIds.includes(listenerId)));
   const lb = catalog.loadBalancers.get(lbId);
@@ -453,8 +491,8 @@ function AttachDialog({ group, catalog, onClose, onWarnings }: { group: Group; c
         <>
           <FormGroup label={t('lb.loadBalancer')} fieldId="lb-lb" isRequired>
             <FormSelect id="lb-lb" value={lbId} onChange={(_e, v) => chooseLb(v)}>
-              <FormSelectOption value="" label={d!.loadBalancers.length ? t('lb.chooseLb') : t('lb.noLbs')} isPlaceholder isDisabled />
-              {d!.loadBalancers.map((x) => (
+              <FormSelectOption value="" label={loadBalancers.length ? t('lb.chooseLb') : t('lb.noLbs')} isPlaceholder isDisabled />
+              {loadBalancers.map((x) => (
                 <FormSelectOption key={x.id} value={x.id} label={`${x.name || x.id.slice(0, 8)}${x.vipAddress ? ` — ${x.vipAddress}` : ''}`} />
               ))}
             </FormSelect>

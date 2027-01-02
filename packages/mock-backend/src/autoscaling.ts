@@ -4,9 +4,10 @@
 // handlers add the checks the backend makes in code (422 with a message,
 // 404, 409). There is no controller: desired_capacity changes, instances do
 // not follow.
-import type { ClusterProfile, Group, GroupAffinity, Instance, Policy, ProcessName } from '@asg-ui/shared';
+import type { ClusterProfile, Group, GroupAffinity, GroupLoadBalancer, Instance, Policy, ProcessName } from '@asg-ui/shared';
 import { affinityHandlers, affinitySetting, checkAffinity, reconcileAffinity } from './affinity';
 import { balancingHandlers } from './balancing';
+import { balancerSetting, checkBalancer, checkChange, groupBalancerHandlers, reconcileBalancer } from './groupBalancers';
 import { checkLaunch, DEFAULT_VERSION, launchHandlers } from './launch';
 import { abandonActions, addActivity, lifecycleHandlers } from './lifecycle';
 import { managedFilter } from './managed';
@@ -131,6 +132,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       checkMaintenance(b.instance_maintenance_policy);
       checkLifetime(b.max_instance_lifetime);
       const affinity = affinitySetting(b.affinity);
+      const balancer = balancerSetting(b.load_balancer);
       const suspended = (b.suspended_processes ?? []) as { process: ProcessName; reason?: string | null }[];
       if (new Set(suspended.map((p) => p.process)).size < suspended.length) {
         throw Object.assign(new HttpError(422, ''), { detail: [{ loc: ['body', 'suspended_processes'], msg: 'Value error, each process only once', type: 'value_error' }] });
@@ -140,6 +142,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       checkLaunch(s, b.launch_template_id, version, b.naming_template);
       checkNetworks(s, b.network_interfaces, b.launch_template_id, version, b.name);
       const warnings = checkAffinity(s, affinity, b.launch_template_id, version, b.name, b.max_size);
+      warnings.push(...checkBalancer(s, balancer, { ...b, launch_template_version: version }));
       checkGroupName(s, b.name);
       const at = s.now();
       const g: Group = {
@@ -162,6 +165,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
         max_instance_lifetime: b.max_instance_lifetime || null,
         network_interfaces: b.network_interfaces ?? [],
         affinity,
+        load_balancer: balancer,
         suspended_processes: suspended.map((p) => ({ process: p.process, reason: p.reason || null, suspended_at: at })),
         operator: b.operator ?? null,
         id: s.uuid(),
@@ -172,6 +176,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       s.groups.set(g.id, g);
       reconcileNetworks(s, g);
       reconcileAffinity(s, g);
+      reconcileBalancer(s, g);
       return ok({ ...g, warnings }, 201);
     },
     get_group: (s, r) => ok(group(s, r.params.group_id)),
@@ -183,10 +188,14 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       checkMaintenance(b.instance_maintenance_policy as Group['instance_maintenance_policy']);
       checkLifetime(b.max_instance_lifetime);
       // like the API: null leaves a field as it is, but removes the maintenance policy, the
-      // maximum instance lifetime (0 too), the affinity and the operator
-      const removable = ['instance_maintenance_policy', 'max_instance_lifetime', 'affinity', 'operator'];
+      // maximum instance lifetime (0 too), the affinity, the load balancer and the operator
+      const removable = ['instance_maintenance_policy', 'max_instance_lifetime', 'affinity', 'load_balancer', 'operator'];
       const data = Object.fromEntries(Object.entries(b).filter(([k, v]) => v !== null || removable.includes(k)));
       if ('affinity' in data) data.affinity = affinitySetting(data.affinity as GroupAffinity | null);
+      if ('load_balancer' in data) {
+        data.load_balancer = balancerSetting(data.load_balancer as Group['load_balancer']);
+        checkChange(g.load_balancer, data.load_balancer as GroupLoadBalancer | null);
+      }
       if ('max_instance_lifetime' in data) data.max_instance_lifetime = data.max_instance_lifetime || null;
       if (['launch_template_id', 'launch_template_version'].some((k) => k in data) && activeRefresh(s, g.id)) {
         throw new HttpError(409, 'The group has an instance refresh that has not ended: its launch template cannot change until it ends (cancel or roll it back)');
@@ -225,10 +234,12 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
             g.id,
           )
         : [];
+      if ('load_balancer' in data) warnings.push(...checkBalancer(s, data.load_balancer as GroupLoadBalancer | null, { ...g, ...data } as Group));
       if (typeof data.name === 'string') checkGroupName(s, data.name, g.id);
       Object.assign(g, data, { updated_at: s.now() });
       reconcileNetworks(s, g);
       reconcileAffinity(s, g);
+      reconcileBalancer(s, g);
       return ok({ ...g, warnings });
     },
     delete_group: (s, r) => {
@@ -238,6 +249,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
       // an instance refresh that has not ended is cancelled
       const active = activeRefresh(s, g.id);
       if (active) endRefresh(s, active, 'Cancelled', 'The group is being deleted');
+      reconcileBalancer(s, g);
       return ok(g, 202);
     },
     set_desired_capacity: (s, r) => {
@@ -403,6 +415,7 @@ export function asgHandlers(auth: AuthDeps): Record<string, Handler> {
     ...launchHandlers,
     ...lifecycleHandlers,
     ...balancingHandlers,
+    ...groupBalancerHandlers,
     ...networkHandlers,
     ...affinityHandlers,
     ...refreshHandlers,
